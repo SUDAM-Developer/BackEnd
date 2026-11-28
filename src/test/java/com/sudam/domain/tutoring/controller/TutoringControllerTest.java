@@ -3,8 +3,10 @@ package com.sudam.domain.tutoring.controller;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
+import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
 import com.sudam.domain.tutoring.enums.PresetType;
+import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.global.idempotency.InMemoryIdempotencyStore;
@@ -33,6 +35,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -40,6 +44,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,6 +57,7 @@ class TutoringControllerTest {
 
     private static final Long TEACHER_ID = 1L;
     private static final String URL = "/api/v1/tutorings";
+    private static final String LAST_ACCOUNT_URL = "/api/v1/tutorings/last-account";
     private static final String KEY = "11111111-1111-4111-8111-111111111111";
     private static final String VALID_PARENTS = "[{\"phone\": \"010-1234-5678\"}]";
 
@@ -63,6 +69,9 @@ class TutoringControllerTest {
 
     @MockitoBean
     private TutoringCreateService tutoringCreateService;
+
+    @MockitoBean
+    private LastAccountService lastAccountService;
 
     @BeforeEach
     void clearStore() {
@@ -174,6 +183,47 @@ class TutoringControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(tutoringCreateService);
+    }
+
+    @Test
+    @DisplayName("지난 과외 계좌는 200 · TUTORING200_1과 계좌 필드를 돌려준다")
+    void 지난_계좌_200() throws Exception {
+        // given
+        given(lastAccountService.find(TEACHER_ID)).willReturn(new LastAccountResponse(
+                new LastAccountResponse.Account("국민", "110123456789", "한서윤", 145L)));
+
+        // when & then
+        mockMvc.perform(get(LAST_ACCOUNT_URL).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("TUTORING200_1"))
+                .andExpect(jsonPath("$.result.account.bankName").value("국민"))
+                .andExpect(jsonPath("$.result.account.accountNumber").value("110123456789"))
+                .andExpect(jsonPath("$.result.account.accountHolder").value("한서윤"))
+                .andExpect(jsonPath("$.result.account.fromTutoringId").value(145));
+    }
+
+    @Test
+    @DisplayName("과외가 없으면 account 키는 남고 값은 null이다")
+    void 과외_없으면_account_null() throws Exception {
+        // given
+        given(lastAccountService.find(TEACHER_ID)).willReturn(LastAccountResponse.empty());
+
+        // when & then
+        mockMvc.perform(get(LAST_ACCOUNT_URL).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("TUTORING200_1"))
+                .andExpect(jsonPath("$.result", hasKey("account")))
+                .andExpect(jsonPath("$.result.account").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("지난 과외 계좌도 인증 없이 요청하면 401이다")
+    void 지난_계좌_미인증_401() throws Exception {
+        mockMvc.perform(get(LAST_ACCOUNT_URL))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(lastAccountService);
     }
 
     private static MockHttpServletRequestBuilder request(String json) {

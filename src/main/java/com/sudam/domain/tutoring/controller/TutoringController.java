@@ -1,8 +1,10 @@
 package com.sudam.domain.tutoring.controller;
 
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
+import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
 import com.sudam.domain.tutoring.exception.code.TutoringSuccessCode;
+import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
 import com.sudam.global.ApiResponse;
 import com.sudam.global.idempotency.Idempotent;
@@ -17,18 +19,20 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "과외", description = "과외 생성 API")
+@Tag(name = "과외", description = "과외 생성 · 조회 API")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/tutorings")
 public class TutoringController {
 
     private final TutoringCreateService tutoringCreateService;
+    private final LastAccountService lastAccountService;
 
     @Operation(summary = "과외 만들기",
             description = "선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. "
@@ -44,5 +48,14 @@ public class TutoringController {
         return ResponseEntity
                 .status(TutoringSuccessCode.CREATED.getStatus())
                 .body(ApiResponse.onSuccess(TutoringSuccessCode.CREATED, response));
+    }
+
+    // 계좌번호 전체를 돌려주므로 로그를 남기지 않는다.
+    @Operation(summary = "지난 과외 계좌 조회",
+            description = "선생님의 가장 최근 과외(삭제 제외, 종료 포함)의 최신 계좌를 돌려준다. "
+                    + "과외 만들기 4/5를 미리 채우는 데 쓰며, 과외가 없으면 account가 null이다.")
+    @GetMapping("/last-account")
+    public ApiResponse<LastAccountResponse> findLastAccount(@AuthenticationPrincipal CustomOAuth2User principal) {
+        return ApiResponse.onSuccess(TutoringSuccessCode.LAST_ACCOUNT_FOUND, lastAccountService.find(principal.getUserId()));
     }
 }
