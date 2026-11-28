@@ -129,6 +129,17 @@ public class LessonCalendar {
     }
 
     /***
+     * 함수 기능: 과외별 현재 사이클 타임라인만 만든다. 예정 회차를 펼치지 않으므로 다음 사이클 예측(cycleOf)은 쓰지 않는
+     *          쪽 — 현재 사이클 번호 · 인정 수 · 정산 회차만 필요한 학생 목록 등 — 이 부른다.
+     * @param tutorings 대상 과외
+     * @return 과외 ID → 타임라인
+     */
+    public Map<Long, CycleTimeline> timelines(Collection<Tutoring> tutorings) {
+        // until이 오늘보다 앞이면 펼치지 않는다 (아래 timelines의 분기). 사이클 · 인정 회차 · 정책 IN 쿼리만 남는다.
+        return timelines(tutorings, LocalDate.now(clock).minusDays(1));
+    }
+
+    /***
      * 함수 기능: 과외별 사이클 타임라인을 만든다. 오늘부터 until까지의 예정 회차로 다음 사이클을 예측한다.
      *          사이클 · 인정 회차 · 정책 · 일정 · 저장 행을 과외 수와 상관없이 IN 쿼리로 한 번씩만 읽는다.
      * @param tutorings 대상 과외
