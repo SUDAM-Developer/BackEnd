@@ -26,6 +26,16 @@ public final class BankCatalog {
                 .findFirst();
     }
 
+    // 금융결제원 코드가 정확히 같은 은행을 찾는다. 저장된 bank_code를 목록 표시 이름으로 바꿀 때 쓴다.
+    public static Optional<Bank> findByCode(String code) {
+        if (code == null || code.isEmpty()) {
+            return Optional.empty();
+        }
+        return Arrays.stream(Bank.values())
+                .filter(bank -> bank.getCode().equals(code))
+                .findFirst();
+    }
+
     private static String normalize(String name) {
         String stripped = name.replaceAll("[\\s\\u00A0]+", "");
         return stripped.endsWith(BANK_SUFFIX)
