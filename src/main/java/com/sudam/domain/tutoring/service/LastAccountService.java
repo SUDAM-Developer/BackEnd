@@ -26,6 +26,7 @@ public class LastAccountService {
      * @return 계좌. 과외가 없으면 account가 null
      */
     public LastAccountResponse find(Long teacherId) {
+        // 과외 만들기가 정책을 같은 트랜잭션에서 저장하므로 최근 과외에는 항상 정책이 있다. 없으면 이전 과외로 넘어가지 않고 null로 둔다.
         return tutoringRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(teacherId)
                 .flatMap(tutoring -> policyRepository.findTopByTutoringIdOrderByEffectiveCycleNoDescIdDesc(tutoring.getId())
                         .map(policy -> toAccount(tutoring, policy)))

@@ -60,6 +60,10 @@ class LastAccountServiceIntegrationTest {
     }
 
     private void policy(Tutoring tutoring, int effectiveCycleNo, String accountNumber) {
+        policy(tutoring, effectiveCycleNo, accountNumber, "한서윤");
+    }
+
+    private void policy(Tutoring tutoring, int effectiveCycleNo, String accountNumber, String accountHolder) {
         em.persist(TutoringPolicy.builder()
                 .tutoring(tutoring)
                 .effectiveCycleNo(effectiveCycleNo)
@@ -69,7 +73,7 @@ class LastAccountServiceIntegrationTest {
                 .bankCode("004")
                 .bankName("국민은행")
                 .accountNumber(accountNumber)
-                .accountHolder("한서윤")
+                .accountHolder(accountHolder)
                 .build());
     }
 
@@ -85,7 +89,7 @@ class LastAccountServiceIntegrationTest {
         // given
         Tutoring ended = tutoring(teacherA);
         ended.end(NOW);
-        policy(ended, 1, "111122223333");
+        policy(ended, 1, "111122223333", "김종료");
         Tutoring deleted = tutoring(teacherA);
         policy(deleted, 1, "444455556666");
         deleted.delete(NOW);
@@ -97,6 +101,7 @@ class LastAccountServiceIntegrationTest {
         assertThat(account.fromTutoringId()).isEqualTo(ended.getId());
         assertThat(account.accountNumber()).isEqualTo("111122223333");
         assertThat(account.bankName()).isEqualTo("국민");
+        assertThat(account.accountHolder()).isEqualTo("김종료");
     }
 
     @Test
@@ -115,7 +120,23 @@ class LastAccountServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("다른 선생님 과외는 id가 더 커도 나오지 않고, 과외가 없는 선생님은 null")
+    @DisplayName("적용 회차가 같은 정책이 둘이면 나중에 만든 정책(id 큰 것)의 계좌를 준다")
+    void 적용_회차가_같으면_id가_큰_정책() {
+        // given
+        Tutoring tutoring = tutoring(teacherA);
+        policy(tutoring, 2, "111122223333", "먼저");
+        policy(tutoring, 2, "555566667777", "나중");
+
+        // when
+        LastAccountResponse.Account account = findAccount(teacherA);
+
+        // then
+        assertThat(account.accountNumber()).isEqualTo("555566667777");
+        assertThat(account.accountHolder()).isEqualTo("나중");
+    }
+
+    @Test
+    @DisplayName("다른 선생님 과외는 id가 더 커도 나오지 않는다")
     void 남의_과외는_나오지_않는다() {
         // given
         Tutoring mine = tutoring(teacherA);
@@ -123,10 +144,34 @@ class LastAccountServiceIntegrationTest {
         TeacherProfile teacherB = teacher("last-account-it-b");
         Tutoring others = tutoring(teacherB);
         policy(others, 1, "444455556666");
+
+        // when
+        LastAccountResponse.Account account = findAccount(teacherA);
+
+        // then
+        assertThat(account.fromTutoringId()).isEqualTo(mine.getId());
+        assertThat(account.accountNumber()).isEqualTo("111122223333");
+    }
+
+    @Test
+    @DisplayName("과외가 없는 선생님은 다른 선생님에게 과외가 있어도 account가 null이다")
+    void 과외가_없는_선생님은_null() {
+        // given
+        policy(tutoring(teacherA), 1, "111122223333");
         TeacherProfile teacherC = teacher("last-account-it-c");
 
         // when / then
-        assertThat(findAccount(teacherA).fromTutoringId()).isEqualTo(mine.getId());
         assertThat(findAccount(teacherC)).isNull();
+    }
+
+    @Test
+    @DisplayName("가장 최근 과외에 정책이 없으면 이전 과외로 넘어가지 않고 account가 null이다 (과외 만들기가 정책을 함께 저장하므로 실제로는 생기지 않는 상태)")
+    void 최근_과외에_정책이_없으면_null() {
+        // given
+        policy(tutoring(teacherA), 1, "111122223333");
+        tutoring(teacherA);
+
+        // when / then
+        assertThat(findAccount(teacherA)).isNull();
     }
 }
