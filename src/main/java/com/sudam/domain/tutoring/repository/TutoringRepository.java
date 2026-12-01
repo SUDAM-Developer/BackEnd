@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,16 @@ public interface TutoringRepository extends JpaRepository<Tutoring, Long> {
     // 선생님에게 과외가 하나라도 있는지 (삭제 · 종료 포함). 시연용 가상 데이터 실행기가 이미 만들었는지 판단할 때 쓴다.
     boolean existsByTeacherId(Long teacherId);
 
+    // 선생님의 가장 최근 과외 (삭제 제외, 종료 포함). id는 생성 순서와 같다. 과외 만들기 4/5의 지난 계좌 불러오기에 쓴다.
+    Optional<Tutoring> findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(Long teacherId);
+
     // 선생님의 과외 중 상태가 같고 삭제되지 않은 것 (tutoringId 오름차순). 수업 중 과외는 status = ACTIVE로 부른다.
     List<Tutoring> findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(Long teacherId, TutoringStatus status);
+
+    // 선생님의 과외 중 상태가 statuses에 들고 삭제되지 않은 것 (tutoringId 오름차순). 학생 목록의 status 필터에 쓴다.
+    List<Tutoring> findAllByTeacherIdAndStatusInAndDeletedAtIsNullOrderById(Long teacherId,
+                                                                           Collection<TutoringStatus> statuses);
+
+    // 선생님의 삭제되지 않은 과외 중 상태가 같은 것의 수. 학생 목록 activeCount(수업 중 과외 수)에 쓴다.
+    long countByTeacherIdAndStatusAndDeletedAtIsNull(Long teacherId, TutoringStatus status);
 }
