@@ -3,9 +3,12 @@ package com.sudam.domain.tutoring.controller;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
+import com.sudam.domain.tutoring.dto.response.TutoringListResponse;
+import com.sudam.domain.tutoring.enums.TutoringListStatus;
 import com.sudam.domain.tutoring.exception.code.TutoringSuccessCode;
 import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
+import com.sudam.domain.tutoring.service.TutoringListService;
 import com.sudam.global.ApiResponse;
 import com.sudam.global.idempotency.Idempotent;
 import com.sudam.global.idempotency.IdempotencyInterceptor;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Tag(name = "과외", description = "과외 생성 · 조회 API")
@@ -33,6 +37,7 @@ public class TutoringController {
 
     private final TutoringCreateService tutoringCreateService;
     private final LastAccountService lastAccountService;
+    private final TutoringListService tutoringListService;
 
     @Operation(summary = "과외 만들기",
             description = "선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. "
@@ -57,5 +62,17 @@ public class TutoringController {
     @GetMapping("/last-account")
     public ApiResponse<LastAccountResponse> findLastAccount(@AuthenticationPrincipal CustomOAuth2User principal) {
         return ApiResponse.onSuccess(TutoringSuccessCode.LAST_ACCOUNT_FOUND, lastAccountService.find(principal.getUserId()));
+    }
+
+    @Operation(summary = "학생 목록",
+            description = "선생님의 과외(삭제 제외)를 학생 탭 카드 목록으로 돌려준다 (tutoringId 오름차순). "
+                    + "activeCount는 status와 상관없이 수업 중 과외 수다.")
+    @GetMapping
+    public ApiResponse<TutoringListResponse> findAll(
+            @AuthenticationPrincipal CustomOAuth2User principal,
+            @Parameter(description = "ACTIVE(기본) · ENDED · ALL")
+            @RequestParam(defaultValue = "ACTIVE") TutoringListStatus status) {
+        return ApiResponse.onSuccess(TutoringSuccessCode.LIST_FOUND,
+                tutoringListService.find(principal.getUserId(), status));
     }
 }

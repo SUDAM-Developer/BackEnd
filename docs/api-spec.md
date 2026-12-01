@@ -29,6 +29,7 @@
 | `USER201_1` | 201 | 약관 동의가 저장되었습니다. |
 | `USER201_2` | 201 | 프로필이 등록되었습니다. |
 | `TUTORING200_1` | 200 | 지난 과외 계좌를 조회했습니다. |
+| `TUTORING200_2` | 200 | 학생 목록을 조회했습니다. |
 | `TUTORING201_1` | 201 | 과외가 만들어졌습니다. |
 | `RECORD200_1` | 200 | 기록 화면 정보를 조회했습니다. |
 | `RECORD201_1` | 201 | 수업 기록을 저장했습니다. |
@@ -340,6 +341,50 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 - `accountNumber`: 복호화한 계좌번호 전체(숫자만). 선생님 본인 요청에만 내려주며 서버 로그에 남기지 않는다.
 - 에러: 인증 실패 401(공통)만 있다.
 - Notion 명세와 다른 점: 성공 코드 `TUTORING200_3` → `TUTORING200_1`(코드 규칙의 첫 200), 삭제된 과외 제외, `bankName` 목록 이름으로 정규화.
+
+### 학생 목록 — `GET /api/v1/tutorings?status=` (`200`, `TUTORING200_2`)
+
+학생 탭 '수업 중 N' 카드 목록 (HI-FI 3-1차 T-16). 카드: '윤서아 고1 · 영어' / '월 · 수 · 금 18:00' / '7/8회차' / '수신 동의함' 태그. '수업 중 N'은 `activeCount`.
+같은 화면 위쪽의 '승인 대기' · '승인 완료' 카드(저장해 둔 과외)는 이 API가 아니라 `GET /api/v1/tutoring-drafts/current`(PR-14) 몫이다.
+
+| Query | 필수 | 설명 |
+| --- | --- | --- |
+| `status` | X | `ACTIVE`(기본) · `ENDED`('종료' 목록) · `ALL`. 대소문자를 구분하며 그 외 값은 `400 COMMON400` + `result.status` |
+
+```json
+{
+  "activeCount": 2,
+  "items": [
+    {
+      "tutoringId": 31, "studentName": "윤서아", "subjectName": "영어",
+      "gradeLevel": 10, "gradeLabel": "고1", "status": "ACTIVE",
+      "schedules": [ { "dayOfWeek": 1, "startTime": "18:00", "endTime": "19:30" } ],
+      "cycle": { "cycleNo": 1, "recognizedCount": 7, "settlementSessionCount": 8 },
+      "parentStatus": "ACCEPTED"
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `activeCount` | Long | 수업 중 과외 수. `status`와 상관없다 ([+ 과외 만들기] 시트 문구 · 구독 판단) |
+| `items[].tutoringId` | Long | 정렬: 오름차순 (달력 학생 색 순서와 같음) |
+| `items[].studentName` | String | |
+| `items[].subjectName` | String | 과목을 ' · '로 이은 이름 (예: `영어 · 수학`), 기타는 직접 입력값 |
+| `items[].gradeLevel` | Integer | 오늘 기준 학년 = 저장 학년 + (올해 학년도 − 저장 학년도). 학년도는 3월 시작. 0 = 기타, 13 이상 = 고3을 넘김 |
+| `items[].gradeLabel` | String | `초1`~`초6` · `중1`~`중3` · `고1`~`고3`, 13 이상은 `졸업`, 기타는 직접 입력값 |
+| `items[].status` | String | `ACTIVE` / `ENDED` |
+| `items[].schedules[]` | Array | **오늘 적용 중인** 반복 일정 (`dayOfWeek` 1=월~7=일, `startTime` · `endTime` HH:mm). 요일 → 시작 시각 순 |
+| `items[].cycle` | Object | 진행 중 사이클의 `cycleNo` · `recognizedCount`(인정 회차) · `settlementSessionCount`(정산 회차). `GET /schedules/daily`와 같은 계산 |
+| `items[].parentStatus` | String | 삭제되지 않은 학부모 중 한 명이라도 수신 동의(`AGREED`)면 `ACCEPTED`('수신 동의'), 아니면 `PENDING`('동의 대기') |
+
+- 대상: 선생님 본인의 **삭제되지 않은** 과외. 과외가 없으면 `items: []` (프론트는 [과외 만들기] 버튼 표시).
+- 종료 과외도 같은 모양으로 내려준다. 진행 중 사이클이 없으므로 `cycle`은 마지막 사이클 다음 번호 · 인정 0이다 ('종료' 목록 화면은 이름 + '수업 종료'만 쓴다).
+- 페이징 없음: 선생님당 과외 수가 작고 카드 전부를 한 화면에 보여 준다. 쿼리 수는 과외 수와 상관없이 고정이다 (일정 · 사이클 · 학부모를 과외 id IN으로 묶어 조회).
+- 참여자별 상태(receiveStatus)는 학생 상세 `GET /tutorings/{id}`에만 있다.
+- 에러: 잘못된 `status` 400, 인증 실패 401(공통).
+- Notion 명세와 다른 점: 성공 코드 `TUTORING200_1` → `TUTORING200_2`(200_1은 지난 과외 계좌가 사용), `gradeLabel` '졸업' 규칙 추가, 종료 과외 `cycle` 규칙 명시.
 
 ---
 

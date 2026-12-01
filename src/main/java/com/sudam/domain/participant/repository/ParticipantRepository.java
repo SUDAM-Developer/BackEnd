@@ -28,4 +28,15 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             order by p.tutoring.id, p.id
             """)
     List<Participant> findShareableParents(@Param("tutoringIds") Collection<Long> tutoringIds);
+
+    // 과외들의 학부모 중 삭제되지 않은 것 (링크 토큰 유무와 무관). 과외 순 · 등록 순.
+    // 학생 목록이 학부모 연결 요약(parentStatus)을 과외 수와 상관없이 한 번에 계산할 때 쓴다.
+    @Query("""
+            select p from Participant p
+            where p.tutoring.id in :tutoringIds
+              and p.role = com.sudam.domain.participant.enums.ParticipantRole.PARENT
+              and p.removedAt is null
+            order by p.tutoring.id, p.id
+            """)
+    List<Participant> findActiveParents(@Param("tutoringIds") Collection<Long> tutoringIds);
 }

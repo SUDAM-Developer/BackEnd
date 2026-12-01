@@ -5,15 +5,21 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
+import com.sudam.domain.tutoring.dto.response.TutoringListResponse;
 import com.sudam.domain.tutoring.enums.PresetType;
+import com.sudam.domain.tutoring.enums.TutoringListStatus;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
+import com.sudam.domain.tutoring.service.TutoringListService;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.global.idempotency.InMemoryIdempotencyStore;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -72,6 +78,9 @@ class TutoringControllerTest {
 
     @MockitoBean
     private LastAccountService lastAccountService;
+
+    @MockitoBean
+    private TutoringListService tutoringListService;
 
     @BeforeEach
     void clearStore() {
@@ -224,6 +233,84 @@ class TutoringControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(lastAccountService);
+    }
+
+    @Test
+    @DisplayName("학생 목록은 200 · TUTORING200_2와 카드 필드를 돌려준다 (시각은 HH:mm)")
+    void 학생_목록_200() throws Exception {
+        // given
+        given(tutoringListService.find(TEACHER_ID, TutoringListStatus.ACTIVE)).willReturn(new TutoringListResponse(2,
+                List.of(new TutoringListResponse.Item(31L, "윤서아", "영어", 10, "고1", TutoringStatus.ACTIVE,
+                        List.of(new TutoringListResponse.ScheduleItem(1, LocalTime.of(18, 0), LocalTime.of(19, 30))),
+                        new TutoringListResponse.CycleItem(1, 7, 8),
+                        TutoringListResponse.ParentStatus.ACCEPTED))));
+
+        // when & then
+        mockMvc.perform(get(URL).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("TUTORING200_2"))
+                .andExpect(jsonPath("$.result.activeCount").value(2))
+                .andExpect(jsonPath("$.result.items[0].tutoringId").value(31))
+                .andExpect(jsonPath("$.result.items[0].gradeLabel").value("고1"))
+                .andExpect(jsonPath("$.result.items[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$.result.items[0].schedules[0].dayOfWeek").value(1))
+                .andExpect(jsonPath("$.result.items[0].schedules[0].startTime").value("18:00"))
+                .andExpect(jsonPath("$.result.items[0].schedules[0].endTime").value("19:30"))
+                .andExpect(jsonPath("$.result.items[0].cycle.recognizedCount").value(7))
+                .andExpect(jsonPath("$.result.items[0].cycle.settlementSessionCount").value(8))
+                .andExpect(jsonPath("$.result.items[0].parentStatus").value("ACCEPTED"));
+    }
+
+    @Test
+    @DisplayName("status를 생략하면 ACTIVE로 조회한다")
+    void 학생_목록_기본은_ACTIVE() throws Exception {
+        // given
+        given(tutoringListService.find(eq(TEACHER_ID), any())).willReturn(new TutoringListResponse(0, List.of()));
+
+        // when
+        mockMvc.perform(get(URL).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.items").isEmpty());
+
+        // then
+        verify(tutoringListService).find(TEACHER_ID, TutoringListStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("status=ENDED면 ENDED로 조회한다")
+    void 학생_목록_ENDED() throws Exception {
+        // given
+        given(tutoringListService.find(eq(TEACHER_ID), any())).willReturn(new TutoringListResponse(0, List.of()));
+
+        // when
+        mockMvc.perform(get(URL).param("status", "ENDED").with(teacher()))
+                .andExpect(status().isOk());
+
+        // then
+        verify(tutoringListService).find(TEACHER_ID, TutoringListStatus.ENDED);
+    }
+
+    @ParameterizedTest(name = "status={0}")
+    @ValueSource(strings = {"FOO", "active"})
+    @DisplayName("잘못된 status는 400이고 result에 status 키가 담긴다")
+    void 학생_목록_잘못된_status_400(String status) throws Exception {
+        mockMvc.perform(get(URL).param("status", status).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result", hasKey("status")));
+
+        verifyNoInteractions(tutoringListService);
+    }
+
+    @Test
+    @DisplayName("학생 목록도 인증 없이 요청하면 401이다")
+    void 학생_목록_미인증_401() throws Exception {
+        mockMvc.perform(get(URL))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(tutoringListService);
     }
 
     private static MockHttpServletRequestBuilder request(String json) {
