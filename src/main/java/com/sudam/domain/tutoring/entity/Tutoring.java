@@ -137,7 +137,7 @@ public class Tutoring extends BaseTimeEntity {
 
     /***
      * 함수 기능: 기준 날짜의 현재 학년을 구한다. 학년은 매 학년도(3월 시작)마다 하나씩 오른다.
-     * @param date 기준 날짜 (daily에서는 고른 날짜)
+     * @param date 기준 날짜 (daily에서는 카드 날짜)
      * @return 0(기타)은 그대로 0, 그 외는 1~12. 고3(12)을 넘으면 12로 고정
      */
     public int currentGradeLevel(LocalDate date) {

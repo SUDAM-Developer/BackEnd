@@ -38,7 +38,8 @@ public class ScheduleController {
     }
 
     @Operation(summary = "그날 일정 · 수업 조회",
-            description = "그날 수업(시각순)과, 오늘이면 지금 이후 다가오는 수업 3건을 돌려준다. date가 없으면 오늘. ")
+            description = "그날 수업(시각순)과, 오늘이면 지금 이후 다가오는 수업 3건을 돌려준다. date가 없으면 오늘. "
+                         + "tutoringId가 내 과외가 아니면 SCHEDULE404_1.")
     @GetMapping("/daily")
     public ApiResponse<DailyScheduleResponse> daily(
             @AuthenticationPrincipal CustomOAuth2User principal,
