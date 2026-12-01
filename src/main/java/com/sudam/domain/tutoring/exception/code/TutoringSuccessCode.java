@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum TutoringSuccessCode implements BaseSuccessCode {
 
+    LAST_ACCOUNT_FOUND(HttpStatus.OK, "TUTORING200_1", "지난 과외 계좌를 조회했습니다."),
     CREATED(HttpStatus.CREATED, "TUTORING201_1", "과외가 만들어졌습니다."),
     ;
 

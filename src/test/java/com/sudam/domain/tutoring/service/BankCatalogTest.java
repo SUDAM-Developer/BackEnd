@@ -67,4 +67,20 @@ class BankCatalogTest {
             assertThat(BankCatalog.find(bank.getDisplayName())).contains(bank);
         }
     }
+
+    @Test
+    @DisplayName("코드로 은행을 찾는다")
+    void 코드로_국민을_찾는다() {
+        // given / when / then
+        assertThat(BankCatalog.findByCode("004")).contains(Bank.KOOKMIN);
+    }
+
+    @Test
+    @DisplayName("없는 코드 · null · 빈 문자열은 빈 값")
+    void 없는_코드는_빈_값() {
+        // given / when / then
+        assertThat(BankCatalog.findByCode("999")).isEmpty();
+        assertThat(BankCatalog.findByCode(null)).isEmpty();
+        assertThat(BankCatalog.findByCode("")).isEmpty();
+    }
 }
