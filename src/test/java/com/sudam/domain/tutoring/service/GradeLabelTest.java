@@ -30,6 +30,12 @@ class GradeLabelTest {
     }
 
     @Test
+    @DisplayName("고3을 넘기면 12에 멈추지 않고 13 이상이 된다 (라벨 '졸업')")
+    void 고3을_넘기면_13_이상() {
+        assertThat(GradeLabel.currentLevel(10, 2026, LocalDate.of(2029, 3, 1))).isEqualTo(13);
+    }
+
+    @Test
     @DisplayName("기타(0)는 해가 바뀌어도 0이다")
     void 기타는_계속_0() {
         assertThat(GradeLabel.currentLevel(0, 2025, LocalDate.of(2027, 3, 1))).isZero();

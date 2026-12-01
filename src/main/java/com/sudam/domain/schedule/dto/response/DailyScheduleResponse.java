@@ -9,6 +9,7 @@ import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SlotCycle;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
+import com.sudam.domain.tutoring.service.GradeLabel;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
@@ -52,11 +53,11 @@ public record DailyScheduleResponse(
             boolean timeChanged,                    // 시간을 바꾼 회차
             boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 카톡을 안 보냄. 시간 변경(PR-10) 전까지 false
             Object makeup,                          // 휴강 회차에 걸린 보강 요청. 보강 기능 전까지 null
-            @Schema(description = "카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타). 3월마다 하나씩 오르고 고3을 넘으면 12",
+            @Schema(description = "카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타). 3월마다 하나씩 오르고 13 이상은 고3을 넘김(졸업)",
                     example = "8")
-            int gradeLevel,                         // 카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타)
-            @Schema(description = "학년 '기타' 직접 입력값. 기타가 아니면 null", example = "재수생", nullable = true)
-            String gradeOther,                      // 학년 '기타' 직접 입력값
+            int gradeLevel,                         // 카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타, 13 이상 = 졸업)
+            @Schema(description = "학년 라벨 (초1~고3, 13 이상은 졸업, 기타는 직접 입력값)", example = "중2")
+            String gradeLabel,                      // 학년 라벨 (초1~고3, 13 이상은 졸업, 기타는 직접 입력값)
             @Schema(description = "카드 날짜에 적용 중인 과외의 정규 일정, 요일 → 시작 시각순. 홈 카드의 '매주 월 · 금 18:00'")
             List<RegularSchedule> regularSchedules, // 카드 날짜에 적용 중인 정규 일정, 요일 → 시작 시각순
             Cycle cycle,                            // 'n/N회차' · '새 사이클 n회차'
@@ -76,6 +77,8 @@ public record DailyScheduleResponse(
          */
         public static Lesson of(LessonSlot slot, Tutoring tutoring, SlotCycle cycle,
                                 List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action) {
+            int gradeLevel = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(),
+                    slot.date());
             return Lesson.builder()
                     .sessionId(slot.sessionId())
                     .scheduleId(slot.scheduleId())
@@ -90,8 +93,8 @@ public record DailyScheduleResponse(
                     .status(slot.status())
                     .hasRecord(hasRecord)
                     .timeChanged(slot.timeChanged())
-                    .gradeLevel(tutoring.currentGradeLevel(slot.date()))
-                    .gradeOther(tutoring.getGradeOther())
+                    .gradeLevel(gradeLevel)
+                    .gradeLabel(GradeLabel.label(gradeLevel, tutoring.getGradeOther()))
                     .regularSchedules(regularSchedules)
                     .cycle(Cycle.from(cycle))
                     .action(action)

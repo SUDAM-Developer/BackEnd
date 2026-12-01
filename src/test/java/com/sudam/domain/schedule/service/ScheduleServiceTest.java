@@ -300,7 +300,7 @@ class ScheduleServiceTest {
             // then
             assertThat(response.sessions()).singleElement().satisfies(lesson -> {
                 assertThat(lesson.gradeLevel()).isEqualTo(9);
-                assertThat(lesson.gradeOther()).isNull();
+                assertThat(lesson.gradeLabel()).isEqualTo("중3");
             });
         }
 

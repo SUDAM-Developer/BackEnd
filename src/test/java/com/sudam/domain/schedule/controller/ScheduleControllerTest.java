@@ -107,7 +107,7 @@ class ScheduleControllerTest {
                 .startTime(LocalTime.of(20, 30)).endTime(LocalTime.of(22, 0))
                 .tutoringId(35L).studentName("이도윤").subjectName("영어")
                 .sessionType(SessionType.REGULAR).status(SessionStatus.SCHEDULED)
-                .gradeLevel(8)
+                .gradeLevel(8).gradeLabel("중2")
                 .regularSchedules(List.of(
                         new DailyScheduleResponse.RegularSchedule(3, LocalTime.of(20, 30), LocalTime.of(22, 0))))
                 .cycle(new DailyScheduleResponse.Cycle(1, 3, 2, 4, false, true))
@@ -129,7 +129,7 @@ class ScheduleControllerTest {
                 .andExpect(jsonPath("$.result.sessions[0].endTime").value("22:00"))
                 .andExpect(jsonPath("$.result.sessions[0].subjectName").value("영어"))
                 .andExpect(jsonPath("$.result.sessions[0].gradeLevel").value(8))
-                .andExpect(jsonPath("$.result.sessions[0].gradeOther").doesNotExist())
+                .andExpect(jsonPath("$.result.sessions[0].gradeLabel").value("중2"))
                 .andExpect(jsonPath("$.result.sessions[0].regularSchedules[0].dayOfWeek").value(3))
                 .andExpect(jsonPath("$.result.sessions[0].regularSchedules[0].startTime").value("20:30"))
                 .andExpect(jsonPath("$.result.sessions[0].regularSchedules[0].endTime").value("22:00"))
