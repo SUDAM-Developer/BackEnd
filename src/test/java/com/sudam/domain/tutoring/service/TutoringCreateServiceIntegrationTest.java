@@ -96,7 +96,7 @@ class TutoringCreateServiceIntegrationTest {
                 List.of(new ScheduleItem(2, LocalTime.of(17, 0), LocalTime.of(18, 30)),
                         new ScheduleItem(5, LocalTime.of(17, 0), LocalTime.of(18, 30))),
                 new Policy(8, timing, 360000),
-                new Account("국민은행", "123456-01-401492", "한서윤"),
+                new Account(null, "국민은행", "123456-01-401492", "한서윤"),
                 new Settings(ParentUpdateFrequency.EVERY_SESSION, true, false),
                 new Invite(List.of(new ParentItem("010-2468-0525", ParticipantLabel.MOTHER),
                         new ParentItem("010-2468-0526", ParticipantLabel.FATHER)), studentPhone),
