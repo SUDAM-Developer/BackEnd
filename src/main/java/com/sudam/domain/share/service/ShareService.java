@@ -48,8 +48,6 @@ public class ShareService {
 
     private static final String REPORT_BUTTON = "링크로 보기";
     private static final String INVOICE_BUTTON = "교육비 보기";
-    private static final String LESSON_UPDATE_BUTTON = "오늘 수업 내용 보기";
-    private static final String HOMEWORK_BUTTON = "숙제 보기";
     private static final String SEPARATOR = " · ";
 
     private final SettlementReportRepository settlementReportRepository;
@@ -152,7 +150,8 @@ public class ShareService {
                 .build();
     }
 
-    // 오늘 근황 · 다음 숙제: 기록한 회차만 보낼 수 있다. 둘 다 같은 회차 화면으로 보낸다.
+    // 오늘 근황 · 다음 숙제: 기록한 회차만 보낼 수 있다. 메시지만으로 다 보여 주므로 따로 화면이 없고 버튼도 없다.
+    // 카카오 피드 템플릿은 링크가 필수라 받는 사람 링크 루트를 넣는다.
     private ShareResponse shareSessionRecord(Long teacherId, ShareKind kind, Long sessionId, Long participantId) {
 
         // 해당 회차id로 선생님 본인 과외의 회차 기록을 가져온다.
@@ -173,14 +172,13 @@ public class ShareService {
 
         return ShareResponse.builder()
                 .shareId(share.getId())
-                .url(shareLinkFactory.sessionUrl(recipient.getLinkToken(), sessionId))
+                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
                 .title(tutoring.getStudentName() + (homework ? " 학생 다음 숙제" : " 학생 오늘 수업 근황"))
                 .description(homework ? record.getNextHomework() : lessonSummary(record))
-                .buttonTitle(homework ? HOMEWORK_BUTTON : LESSON_UPDATE_BUTTON)
                 .build();
     }
 
-    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽". 값이 없는 부분은 뺀다.
+    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 "집중력이 좋았어요"". 값이 없는 부분은 뺀다.
     private static String lessonSummary(SessionRecord record) {
         List<String> parts = new ArrayList<>();
         parts.add("이해도 " + switch (record.getUnderstanding()) {
@@ -197,6 +195,10 @@ public class ShareService {
         }
         if (StringUtils.hasText(record.getNextHomework())) {
             parts.add("다음 숙제 " + record.getNextHomework());
+        }
+        // 관찰 한 줄은 선생님이 쓴 문장 그대로 공개한다 (ERD 2.3.2 '선생님 한 줄').
+        if (StringUtils.hasText(record.getObservationMemo())) {
+            parts.add("선생님 한 줄 \"" + record.getObservationMemo() + "\"");
         }
         return String.join(SEPARATOR, parts);
     }

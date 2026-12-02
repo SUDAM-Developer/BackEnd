@@ -16,5 +16,5 @@ public record ShareResponse(
 
         String description, // 메시지 설명
 
-        String buttonTitle // 버튼 문구
+        String buttonTitle // 버튼 문구. 근황 · 숙제는 버튼 없이 보내므로 null
 ) {}

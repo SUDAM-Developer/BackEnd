@@ -307,7 +307,7 @@ public class TutoringCreateService {
 
     private TutoringCreateResponse.ParticipantItem toParticipantItem(Participant participant) {
         return new TutoringCreateResponse.ParticipantItem(participant.getId(), participant.getRole(),
-                participant.getLabel(), shareLinkFactory.inviteUrl(participant.getLinkToken()));
+                participant.getLabel(), shareLinkFactory.rootUrl(participant.getLinkToken()));
     }
 
     private TutoringCreateResponse.FirstInvoice toFirstInvoice(Invoice invoice, int settlementSessionCount) {
