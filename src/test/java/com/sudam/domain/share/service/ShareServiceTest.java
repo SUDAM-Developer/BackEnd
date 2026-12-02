@@ -239,7 +239,7 @@ class ShareServiceTest {
     class SessionRecordShare {
 
         @Test
-        @DisplayName("근황은 학부모 회차 URL과 이해도 · 지난 숙제 · 다음 숙제로 만든 메시지를 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
+        @DisplayName("근황은 링크 루트 URL과 이해도 · 지난 숙제 · 다음 숙제 · 관찰 한 줄로 만든 메시지를 버튼 없이 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
         void 근황_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -253,10 +253,10 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareResponse(701L,
-                    "https://sudam.app/l/mother-token/sessions/301",
+                    "https://sudam.app/l/mother-token",
                     "윤서아 학생 오늘 수업 근황",
-                    "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽",
-                    "오늘 수업 내용 보기"));
+                    "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 \"집중력이 좋았어요\"",
+                    null));
             LinkShare saved = savedShare();
             assertThat(saved.getKind()).isEqualTo(ShareKind.LESSON_UPDATE);
             assertThat(saved.getSourceType()).isEqualTo(ShareSourceType.SESSION);
@@ -267,11 +267,11 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("지난 숙제 결과와 다음 숙제가 없으면 근황 설명은 이해도만 담는다")
+        @DisplayName("지난 숙제 결과 · 다음 숙제 · 관찰 한 줄이 없으면 근황 설명은 이해도만 담는다")
         void 근황_값_없음() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
-                    .willReturn(Optional.of(sessionRecord(Understanding.MEDIUM, null, null)));
+                    .willReturn(Optional.of(sessionRecord(Understanding.MEDIUM, null, null, null)));
             given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
             givenSavedShareId(702L);
 
@@ -284,7 +284,7 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("숙제는 다음 숙제를 설명으로 담고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
+        @DisplayName("숙제는 다음 숙제만 설명으로 담아 버튼 없이 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
         void 숙제_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -298,10 +298,10 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareResponse(703L,
-                    "https://sudam.app/l/mother-token/sessions/301",
+                    "https://sudam.app/l/mother-token",
                     "윤서아 학생 다음 숙제",
                     "수학익힘 32~35쪽",
-                    "숙제 보기"));
+                    null));
             assertThat(savedShare().getKind()).isEqualTo(ShareKind.HOMEWORK);
             then(linkShareRepository).should().dismissRequested(ShareKind.HOMEWORK, ShareSourceType.SESSION,
                     SESSION_ID, PARENT_ID);
@@ -434,8 +434,13 @@ class ShareServiceTest {
 
     private SessionRecord sessionRecord(Understanding understanding, HomeworkResult previousHomeworkResult,
                                         String nextHomework) {
+        return sessionRecord(understanding, previousHomeworkResult, nextHomework, "집중력이 좋았어요");
+    }
+
+    private SessionRecord sessionRecord(Understanding understanding, HomeworkResult previousHomeworkResult,
+                                        String nextHomework, String observationMemo) {
         Session session = withId(Session.completeRegular(tutoring, null, null, LocalDate.of(2026, 10, 1)), SESSION_ID);
-        return SessionRecord.create(session, understanding, previousHomeworkResult, nextHomework, "집중력이 좋았어요");
+        return SessionRecord.create(session, understanding, previousHomeworkResult, nextHomework, observationMemo);
     }
 
     private Invoice invoice(InvoiceKind kind, int amount) {
