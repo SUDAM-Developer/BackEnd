@@ -30,6 +30,7 @@
 | `USER201_2` | 201 | 프로필이 등록되었습니다. |
 | `TUTORING200_1` | 200 | 지난 과외 계좌를 조회했습니다. |
 | `TUTORING200_2` | 200 | 학생 목록을 조회했습니다. |
+| `TUTORING200_3` | 200 | 은행 목록을 조회했습니다. |
 | `TUTORING201_1` | 201 | 과외가 만들어졌습니다. |
 | `RECORD200_1` | 200 | 기록 화면 정보를 조회했습니다. |
 | `RECORD201_1` | 201 | 수업 기록을 저장했습니다. |
@@ -73,6 +74,7 @@
 | `TUTORING400_3` | 400 | 같은 번호가 두 번 들어갔습니다. |
 | `TUTORING400_4` | 400 | 아직 지원하지 않는 항목입니다. |
 | `TUTORING400_5` | 400 | 입력값을 확인해 주세요. |
+| `TUTORING400_6` | 400 | 지원하지 않는 은행 코드입니다. |
 | `TUTORING404_1` | 404 | 선생님 프로필을 찾을 수 없습니다. |
 | `RECORD400_1` | 400 | 수업 일정에 없는 날짜입니다. |
 | `RECORD400_2` | 400 | 아직 하지 않은 수업은 기록할 수 없습니다. |
@@ -244,6 +246,7 @@
 | `policy.settlementSessionCount` | O | 1~20 |
 | `policy.paymentTiming` | O | `PREPAID`(선불) / `POSTPAID`(후불) |
 | `policy.tuitionFee` | O | 10,000~10,000,000 (원) |
+| `account.bankCode` | X | 숫자 3자리. 은행 목록(`GET /api/v1/banks`)의 `code`. '기타' 직접 입력이면 보내지 않는다 |
 | `account.bankName` | O | 1~20자 |
 | `account.accountNumber` | O | 숫자와 하이픈만, 숫자 10~14자리 |
 | `account.accountHolder` | O | 1~20자 |
@@ -263,7 +266,7 @@
   "textbooks": [ { "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "startPosition": 0 } ],
   "schedules": [ { "dayOfWeek": 3, "startTime": "18:00", "endTime": "19:30" } ],
   "policy": { "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 400000 },
-  "account": { "bankName": "카카오뱅크", "accountNumber": "3333-01-1234567", "accountHolder": "한서윤" },
+  "account": { "bankCode": "090", "bankName": "카카오뱅크", "accountNumber": "3333-01-1234567", "accountHolder": "한서윤" },
   "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": true },
   "invite": { "parents": [ { "phone": "010-1234-5678", "label": "MOTHER" } ], "studentPhone": "010-2345-6789" }
 }
@@ -272,7 +275,8 @@
 - 검증은 두 단계다. **필드 규칙**(필수 · 길이 · 범위 · 형식, 학부모 3명 이상 포함)은 `COMMON400`이고 `result`에 필드별 메시지가 담긴다. **필드를 넘나드는 규칙**(기타 칸 · 운영 방식 답 · 요일 중복 · 수업 시간 · 번호 중복 · 미룬 필드)은 `TUTORING400_1`~`5`다. 저장 전에 모두 검사한다.
 - 학부모 3명 이상은 Notion의 409가 아니라 입력 규칙 위반이라 `COMMON400`이다.
 - 학생 번호(`invite.studentPhone`)가 없으면 학생 참여자를 만들지 않고, `homeworkNotifyEnabled`는 보낼 곳이 없어 `false`로 저장한다.
-- 은행 이름은 모든 공백과 끝의 '은행'을 지운 뒤 지원 은행 24곳과 맞춰 `bankCode`를 저장한다. 목록에 없으면 `bankCode`는 `null`이고 입력한 이름을 그대로 둔다.
+- 은행: `bankCode`가 있으면 그 코드가 기준이고, `bank_name`은 목록 이름으로 저장한다(보낸 `bankName`은 쓰지 않는다). 목록에 없는 코드면 `TUTORING400_6`.
+- `bankCode`가 없으면(이전 앱 · '기타' 직접 입력) 은행 이름에서 괄호 표기(`iM뱅크(대구)`의 `(대구)`) · 모든 공백 · 끝의 '은행'을 지운 뒤 지원 은행 24곳과 맞춰 `bankCode`를 저장한다. 이름은 입력값 그대로 둔다. 목록에 없으면 `bankCode`는 `null`.
 - `presetType` 판정: `skipped`면 `SIMPLE`, 아니면 `parentUpdateAnswer`로만 정한다 (`EVERY_SESSION` → `THOROUGH`, `AT_SETTLEMENT` → `SIMPLE`, `NONE` → `MINIMAL`). 숙제 알림은 영향을 주지 않는다.
 
 응답 (`201`):
@@ -312,6 +316,7 @@
 | 같은 번호 두 번 (학부모끼리 · 학부모와 학생, 하이픈을 지운 뒤 비교) | 400 | `TUTORING400_3` |
 | `draftId` · `consultStudentId` · `curriculumId`가 `null`이 아님 | 400 | `TUTORING400_4` |
 | 기타 칸 누락 (`gradeOther` · `subjectOther` · `customUnitLabel`) / `subjects` 중복 / `skipped=false`인데 `parentUpdateAnswer` 없음 | 400 | `TUTORING400_5` |
+| `account.bankCode`가 은행 목록에 없음 (형식 오류는 `COMMON400`) | 400 | `TUTORING400_6` |
 | 선생님 프로필 없음 (등록 전) | 404 | `TUTORING404_1` |
 
 Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도메인 + 상태 + 순번)을 따르고, 이름은 `TutoringErrorCode` 상수명이다.
@@ -324,6 +329,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `UNSUPPORTED_FIELD` | `TUTORING400_4` | |
 | `INVALID_INPUT` | `TUTORING400_5` | |
 | `TEACHER_PROFILE_NOT_FOUND` | `TUTORING404_1` | |
+| (없음) | `TUTORING400_6` | Notion 명세 이후 추가 (`account.bankCode`) |
 | 학부모 초과 (409) | `COMMON400` | 409가 아니라 입력 규칙 위반 400 |
 | `CYCLE409_2` | (없음) | 새 과외라 발생하지 않는다. 생기면 버그 |
 
@@ -332,15 +338,29 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 과외 만들기 4/5(정산 · 계좌)를 지난 과외 계좌로 미리 채울 때 부른다. 요청 파라미터는 없다. 응답 `account`는 과외 만들기 요청의 `account`에 **그대로 다시 보낼 수 있는 형태**다.
 
 ```json
-{ "account": { "bankName": "국민", "accountNumber": "12345601401492", "accountHolder": "한서윤", "fromTutoringId": 31 } }
+{ "account": { "bankCode": "004", "bankName": "국민", "accountNumber": "12345601401492", "accountHolder": "한서윤", "fromTutoringId": 31 } }
 ```
 
 - 어느 계좌인가: 선생님의 과외 중 **삭제되지 않은 것**(진행 · 종료 모두) 가운데 가장 최근에 만든 과외(id 최대)의, 적용 회차가 가장 큰 정책 계좌. 다른 선생님의 과외는 보지 않는다.
 - 과외가 없으면 `{ "account": null }` (키는 남는다).
 - `bankName`: 저장된 `bank_code`가 은행 목록에 있으면 목록 이름(예: 저장값 `국민은행` · `004` → `국민`), 없으면 저장된 이름 그대로. 다시 보내면 같은 `bank_code`로 저장된다.
+- `bankCode`: 저장된 은행 코드. '기타' 은행이면 `null`.
 - `accountNumber`: 복호화한 계좌번호 전체(숫자만). 선생님 본인 요청에만 내려주며 서버 로그에 남기지 않는다.
 - 에러: 인증 실패 401(공통)만 있다.
 - Notion 명세와 다른 점: 성공 코드 `TUTORING200_3` → `TUTORING200_1`(코드 규칙의 첫 200), 삭제된 과외 제외, `bankName` 목록 이름으로 정규화.
+
+### 은행 목록 — `GET /api/v1/banks` (`200`, `TUTORING200_3`)
+
+과외 만들기 4/5 은행 선택 시트(T-07)에 보여 줄 지원 은행 목록. 요청 파라미터는 없다. 은행 목록의 기준은 서버(`Bank` enum)이고, 은행 추가 · 이름 변경은 앱 업데이트 없이 서버 배포로 반영된다.
+
+```json
+{ "banks": [ { "code": "004", "name": "국민" }, { "code": "088", "name": "신한" }, { "code": "020", "name": "우리" } ] }
+```
+
+- 24곳을 화면 순서대로 준다 (위 예시는 앞 3곳만). 목록은 `docs/erd.md`의 은행 목록(2.2.4)과 같다.
+- `code`: 금융결제원 은행 코드. 과외 만들기 `account.bankCode`에 그대로 보낸다. 프론트는 `code`로 로고를 찾는다.
+- '기타'(직접 입력)는 목록에 없다. 프론트가 목록 끝에 붙이고, 고르면 `bankCode` 없이 `bankName`만 보낸다.
+- 에러: 인증 실패 401(공통)만 있다.
 
 ### 학생 목록 — `GET /api/v1/tutorings?status=` (`200`, `TUTORING200_2`)
 
