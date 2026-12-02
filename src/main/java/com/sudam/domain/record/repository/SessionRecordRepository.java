@@ -38,4 +38,13 @@ public interface SessionRecordRepository extends JpaRepository<SessionRecord, Lo
             where r.session.id in :sessionIds
             """)
     Set<Long> findRecordedSessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    // 회차의 기록. 기록이 없는 회차면 빈 값이다. 공유 메시지의 학생 이름 · 소유 확인에 쓰려고 회차 · 과외를 함께 가져온다.
+    @Query("""
+            select r from SessionRecord r
+            join fetch r.session s
+            join fetch s.tutoring
+            where s.id = :sessionId
+            """)
+    Optional<SessionRecord> findWithTutoringBySessionId(@Param("sessionId") Long sessionId);
 }

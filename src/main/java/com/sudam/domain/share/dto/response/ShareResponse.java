@@ -1,8 +1,11 @@
 package com.sudam.domain.share.dto.response;
 
+import lombok.Builder;
+
 /**
  * 카카오톡 공유 창에 넣을 정보. 프론트가 카카오 공유 템플릿(피드)에 그대로 넣는다.
  */
+@Builder
 public record ShareResponse(
 
         Long shareId, // 공유 기록 ID (카카오 serverCallbackArgs의 발송 ID)

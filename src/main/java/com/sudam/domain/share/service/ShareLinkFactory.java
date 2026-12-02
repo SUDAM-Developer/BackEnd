@@ -38,6 +38,16 @@ public class ShareLinkFactory {
     }
 
     /***
+     * 함수 기능: 학부모 회차(근황 · 숙제) 화면 URL을 만든다.
+     * @param linkToken 참여자 링크 토큰
+     * @param sessionId 회차 ID
+     * @return {base}/l/{token}/sessions/{sessionId}
+     */
+    public String sessionUrl(String linkToken, Long sessionId) {
+        return linkRoot(linkToken) + "/sessions/" + sessionId;
+    }
+
+    /***
      * 함수 기능: 과외 초대 링크(참여자 링크 루트) URL을 만든다.
      * @param linkToken 참여자 링크 토큰
      * @return {base}/l/{token}
