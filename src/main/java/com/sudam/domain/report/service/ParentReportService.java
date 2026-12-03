@@ -38,6 +38,7 @@ public class ParentReportService {
 
     /***
      * 함수 기능: 링크 토큰의 학부모가 자기 과외의 보낸 리포트를 연다. 첫 열람이면 열람 시각을 남긴다.
+     *          링크를 처음 연 것이면 초대 수락으로 처리한다 (리포트 링크로 먼저 들어온 경우).
      * @param linkToken 학부모 링크 토큰
      * @param reportId  정산 리포트 ID
      * @return 요약 · 진도 · 코멘트 · 교육비 안내
@@ -46,7 +47,11 @@ public class ParentReportService {
      */
     @Transactional
     public ParentReportResponse get(String linkToken, Long reportId) {
+
+        // linkToken으로 Participant를 특정.
+        // 처음 열었다면 NotificationConsent를 'PENDING' -> 'AGREED'로 변경
         Participant parent = participantLinkService.resolveParent(linkToken);
+        participantLinkService.acceptInvite(parent);
 
         // 보내기 전 리포트는 선생님이 코멘트를 확인하기 전일 수 있으므로 학부모에게는 '없음'으로 보인다.
         SettlementReport report = settlementReportRepository.findWithTutoringById(reportId)
