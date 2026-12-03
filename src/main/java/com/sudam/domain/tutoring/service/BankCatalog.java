@@ -12,7 +12,7 @@ public final class BankCatalog {
     private BankCatalog() {
     }
 
-    // 모든 공백을 제거하고 끝의 '은행' 하나를 제거한 뒤, 같은 정규화를 거친 표시 이름과 비교한다.
+    // 괄호 표기 · 모든 공백 · 끝의 '은행' 하나를 제거한 뒤, 같은 정규화를 거친 표시 이름과 비교한다.
     public static Optional<Bank> find(String bankName) {
         if (bankName == null) {
             return Optional.empty();
@@ -36,8 +36,10 @@ public final class BankCatalog {
                 .findFirst();
     }
 
+    // 이전 앱은 'iM뱅크(대구)'처럼 괄호로 지역 · 옛 이름을 덧붙여 보낸다. 괄호 부분은 은행을 가리지 않으므로 지운다.
     private static String normalize(String name) {
-        String stripped = name.replaceAll("[\\s\\u00A0]+", "");
+        String stripped = name.replaceAll("[(（][^)）]*[)）]", "")
+                .replaceAll("[\\s\\u00A0]+", "");
         return stripped.endsWith(BANK_SUFFIX)
                 ? stripped.substring(0, stripped.length() - BANK_SUFFIX.length())
                 : stripped;

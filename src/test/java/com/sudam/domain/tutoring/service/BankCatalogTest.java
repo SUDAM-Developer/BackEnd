@@ -45,7 +45,15 @@ class BankCatalogTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"KB", "기타", ""})
+    @ValueSource(strings = {"iM뱅크(대구)", "iM뱅크 (대구)", "iM뱅크（대구）", "iM뱅크(대구)은행"})
+    @DisplayName("괄호 표기는 무시한다 — 이전 앱의 'iM뱅크(대구)'도 031로 찾는다")
+    void 괄호_표기_무시(String input) {
+        // given / when / then
+        assertThat(BankCatalog.find(input)).contains(Bank.IM_BANK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KB", "기타", "", "(대구)"})
     @DisplayName("목록에 없는 이름은 빈 값")
     void 없는_이름은_empty(String input) {
         // given / when / then

@@ -7,7 +7,9 @@ public record LastAccountResponse(Account account) {
         return new LastAccountResponse(null);
     }
 
-    // bankName은 은행 코드가 목록에 있으면 목록 표시 이름, 아니면 저장된 이름. accountNumber는 복호화한 숫자 전체.
-    public record Account(String bankName, String accountNumber, String accountHolder, Long fromTutoringId) {
+    // bankCode는 저장된 은행 코드('기타'면 null). bankName은 은행 코드가 목록에 있으면 목록 표시 이름, 아니면 저장된 이름.
+    // accountNumber는 복호화한 숫자 전체.
+    public record Account(String bankCode, String bankName, String accountNumber, String accountHolder,
+                          Long fromTutoringId) {
     }
 }

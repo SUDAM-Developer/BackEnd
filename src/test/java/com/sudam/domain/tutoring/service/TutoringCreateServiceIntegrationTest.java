@@ -21,6 +21,7 @@ import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Settings;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Student;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.TextbookItem;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
+import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.enums.ParentUpdateFrequency;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -35,6 +36,7 @@ import com.sudam.global.exception.ProjectException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -96,7 +98,7 @@ class TutoringCreateServiceIntegrationTest {
                 List.of(new ScheduleItem(2, LocalTime.of(17, 0), LocalTime.of(18, 30)),
                         new ScheduleItem(5, LocalTime.of(17, 0), LocalTime.of(18, 30))),
                 new Policy(8, timing, 360000),
-                new Account("국민은행", "123456-01-401492", "한서윤"),
+                new Account(null, "국민은행", "123456-01-401492", "한서윤"),
                 new Settings(ParentUpdateFrequency.EVERY_SESSION, true, false),
                 new Invite(List.of(new ParentItem("010-2468-0525", ParticipantLabel.MOTHER),
                         new ParentItem("010-2468-0526", ParticipantLabel.FATHER)), studentPhone),
@@ -169,6 +171,17 @@ class TutoringCreateServiceIntegrationTest {
         assertThat(response.firstLesson().dayOfWeek()).isEqualTo(2);
         assertThat(response.firstLesson().startTime()).isEqualTo(LocalTime.of(17, 0));
         assertThat(response.firstInvoice()).isNull();
+    }
+
+    @Test
+    @DisplayName("과외 생성일(createdAt)은 실제 날짜가 아니라 주입한 Clock의 시각으로 찍힌다")
+    void 생성일은_주입한_시계() {
+        // given / when
+        TutoringCreateResponse response = service.create(teacherId, request(PaymentTiming.POSTPAID, null));
+
+        // then
+        Tutoring tutoring = em.find(Tutoring.class, response.tutoringId());
+        assertThat(tutoring.getCreatedAt()).isEqualTo(LocalDateTime.ofInstant(NOW, SEOUL));
     }
 
     @Test

@@ -162,6 +162,22 @@ class TutoringControllerTest {
         verifyNoInteractions(tutoringCreateService);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ab1", "02", "0200"})
+    @DisplayName("은행 코드가 숫자 3자리가 아니면 COMMON400이고 account.bankCode 메시지가 담긴다")
+    void 은행_코드_형식_검증_실패(String bankCode) throws Exception {
+        String json = body(VALID_PARENTS, "110123456789")
+                .replace("\"account\": {", "\"account\": {\"bankCode\": \"" + bankCode + "\", ");
+
+        mockMvc.perform(request(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result['account.bankCode']").value("은행 코드는 숫자 3자리로 입력해 주세요."));
+
+        verifyNoInteractions(tutoringCreateService);
+    }
+
     @Test
     @DisplayName("예금주가 공백뿐이면 COMMON400이고 account.accountHolder 메시지가 담긴다")
     void 예금주_공백_검증_실패() throws Exception {
@@ -199,13 +215,14 @@ class TutoringControllerTest {
     void 지난_계좌_200() throws Exception {
         // given
         given(lastAccountService.find(TEACHER_ID)).willReturn(new LastAccountResponse(
-                new LastAccountResponse.Account("국민", "110123456789", "한서윤", 145L)));
+                new LastAccountResponse.Account("004", "국민", "110123456789", "한서윤", 145L)));
 
         // when & then
         mockMvc.perform(get(LAST_ACCOUNT_URL).with(teacher()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.code").value("TUTORING200_1"))
+                .andExpect(jsonPath("$.result.account.bankCode").value("004"))
                 .andExpect(jsonPath("$.result.account.bankName").value("국민"))
                 .andExpect(jsonPath("$.result.account.accountNumber").value("110123456789"))
                 .andExpect(jsonPath("$.result.account.accountHolder").value("한서윤"))
