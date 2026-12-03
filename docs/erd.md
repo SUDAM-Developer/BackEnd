@@ -429,14 +429,15 @@ erDiagram
 | `link_issued_at` | DATETIME | NULL | 발급 · 재발급 시각 |
 | `link_expires_at` | DATETIME | NULL | 진행 중에는 NULL. 수업 종료 시 종료일 + 30일 |
 | `receive_method` | ENUM(‘LINK’,‘APP’,‘NONE’) | NOT NULL, DEFAULT ‘LINK’ | LINK = 링크 / APP = 앱 (P1) / NONE = 받지 않음 |
-| `notification_consent` | ENUM(‘PENDING’,‘AGREED’,‘REJECTED’) | NOT NULL, DEFAULT ‘PENDING’ | 첫 입장 수신 동의 (9.1.2). PENDING = ‘초대 수락 대기’ |
-| `notification_consent_at` | DATETIME | NULL | 동의 · 거부 시각. AGREED로 바뀔 때 선생님 ‘초대 수락’ 푸시 + 발송 기록 ‘초대 수락’(열람) |
+| `notification_consent` | ENUM(‘PENDING’,‘AGREED’,‘REJECTED’) | NOT NULL, DEFAULT ‘PENDING’ | 초대 수락 (9.1.2). PENDING = ‘초대 수락 대기’(링크 열기 전), AGREED = 링크를 처음 열어 초대 수락. 학부모가 고르는 동의 · 거부 화면은 없어요 (Hi-fi L-07) |
+| `notification_consent_at` | DATETIME | NULL | 수락 시각. AGREED로 바뀔 때 발송 기록 ‘초대 수락’(열람) + 선생님 ‘초대 수락’ 푸시(UT 이후) |
 | `guardian_consent_at` | DATETIME | NULL | 자녀 알림 동의 (STUDENT 행) |
 | `guardian_consent_by` | BIGINT UNSIGNED | NULL, FK → participants | 동의한 학부모 (STUDENT 행) |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 | `removed_at` | DATETIME | NULL | 논리 삭제. link_token도 NULL |
 - 제약: INDEX(tutoring_id, role), UNIQUE(tutoring_id, user_id). 앱 검증: PARENT면 phone 필수, guardian_consent_*는 STUDENT만. 과외 만들기 때 학부모 1명은 필수(2.4.1). 두 번째 학부모는 링크 관리(7.1.4)에서 추가.
-- 링크 열기 순서 (9.1.1): 토큰으로 참여자 조회 → 만료 · 삭제 · 과외 삭제 확인 → 처음이면 수신 동의 → 역할별 화면. 종료된 과외는 link_expires_at까지 보기만 가능.
+- 링크 열기 순서 (9.1.1): 토큰으로 참여자 조회 → 만료 · 삭제 · 과외 삭제 확인 → 처음 열면 초대 수락(PENDING → AGREED) → 역할별 화면. 종료된 과외는 link_expires_at까지 보기만 가능.
+- 구현 메모 (#77): 별도 API 없이 학부모 링크 조회 API가 `resolveParent` 다음에 `ParticipantLinkService.acceptInvite`를 호출해요 (지금은 리포트 열기, 이후 L-07 수업 계획서 · 과외 안내). `WHERE notification_consent = 'PENDING'` 조건부 UPDATE가 1행을 바꿨을 때만 link_shares에 INVITE_ACCEPTED를 남겨서 동시에 열려도 1건이에요. REJECTED를 만드는 경로는 아직 없어요.
 - 본인 인증(문자 인증)은 하지 않아요. 링크 토큰이 곧 열쇠예요. 보완: 추측할 수 없는 토큰, 재발급 · 폐기, 수업 종료 30일 후 만료, 링크 페이지 noindex · Referrer-Policy: no-referrer, 처음 열림 알림(초대 수락), 없는 토큰 반복 요청 제한(레디스).
 - 링크 재발급 · 참여자 삭제 때 그 참여자의 캘린더 구독(calendar_subscriptions)도 함께 폐기해요 (9.2.3).
 - 받는 사람 상태(7.2.2)는 계산해요. 학부모: 링크로 보는 중(AGREED) / 초대 수락 대기(PENDING) / 수신 거부(REJECTED). 학생: 링크로 보는 중 / 초대 안 함(번호 없음) / 자녀 동의 대기(학년 1~8이고 guardian_consent_at NULL). 받지 않음 = NONE.
@@ -950,6 +951,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 같은 원인(source_type · source_id) · 같은 참여자로 새 REQUESTED가 생기면 이전 REQUESTED는 DISMISSED로 바꿔요. 공유 창을 여러 번 열어도 할 일에는 1건만 보여요.
 - 후속 처리 (웹훅과 선생님 보냈어요 모두 같음, REQUESTED → SENT로 바뀐 경우에만): SETTLEMENT_REPORT → 리포트 발송 완료, FIRST_INVOICE · PAYMENT_RESEND → invoices.notified_at · renotified_at, TIME_CHANGE → session_time_changes 적용, MAKEUP → 보강 요청 발송 확인.
 - 구현 메모 (#47, UT): 엔티티 `LinkShare`, `POST /api/v1/shares`가 `SETTLEMENT_REPORT` · `PAYMENT_RESEND`만 REQUESTED로 만들어요. 웹훅 전이라 방향이 반대예요: 선생님 확인 API(리포트 `POST /reports/{id}/send`, 입금 안내 `POST /invoices/{id}/renotifications`)가 원인 데이터를 먼저 바꾸고, 같은 트랜잭션에서 그 원인 · 종류의 REQUESTED를 SENT(sent_via = MANUAL)로 바꿔요. 공유 창 없이 확인만 눌러도 원인 데이터는 바뀌어요. chat_type · hash_chat_id는 웹훅과 함께 채워요. 시드 리셋은 이 테이블을 가장 먼저 지워요.
+- 구현 메모 (#77): 초대 수락은 공유 창 없이 서버가 바로 남겨요. `LinkShare.inviteAccepted` = kind INVITE_ACCEPTED, channel LINK_PAGE, status VIEWED, sent_via SYSTEM, requested_at · sent_at = 수락 시각, source_type · source_id NULL.
 
 ### notification_jobs (선생님 알림 작업)
 
