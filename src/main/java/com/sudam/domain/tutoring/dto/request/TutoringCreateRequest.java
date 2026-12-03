@@ -139,7 +139,11 @@ public record TutoringCreateRequest(
     ) {
     }
 
+    // bankCode는 은행 목록(GET /api/v1/banks)에서 고른 코드. 있으면 코드가 기준이고, '기타' 직접 입력이면 비워 bankName만 보낸다.
     public record Account(
+            @Pattern(regexp = "^\\d{3}$", message = "은행 코드는 숫자 3자리로 입력해 주세요.")
+            String bankCode,
+
             @NotBlank(message = "은행을 입력해 주세요.")
             @Size(min = 1, max = 20, message = "은행 이름은 1~20자로 입력해 주세요.")
             String bankName,

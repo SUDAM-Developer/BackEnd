@@ -145,7 +145,7 @@ class TutoringCreateServiceTest {
         List<TextbookItem> textbooks = List.of(new TextbookItem("쎈 중2-1", ProgressUnit.SECTION, null, 1));
         List<ScheduleItem> schedules = List.of(new ScheduleItem(2, LocalTime.of(17, 0), LocalTime.of(18, 30)));
         Policy policy = new Policy(8, PaymentTiming.PREPAID, 360000);
-        Account account = new Account("국민은행", "123456-01-401492", "한서윤");
+        Account account = new Account(null, "국민은행", "123456-01-401492", "한서윤");
         Settings settings = new Settings(ParentUpdateFrequency.EVERY_SESSION, true, false);
         Invite invite = new Invite(List.of(new ParentItem("010-2468-0525", ParticipantLabel.MOTHER)), "010-5555-0192");
         Long draftId = null;
@@ -334,7 +334,7 @@ class TutoringCreateServiceTest {
         // given / when
         service.create(1L, request());
         service.create(1L, request(f -> {
-            f.account = new Account("KB", "123456-01-401492", "한서윤");
+            f.account = new Account(null, "KB", "123456-01-401492", "한서윤");
             return f;
         }));
 
@@ -351,7 +351,7 @@ class TutoringCreateServiceTest {
     void 은행_이름_공백_제거() {
         // given / when
         service.create(1L, request(f -> {
-            f.account = new Account(" 국민은행 ", "123456-01-401492", "한서윤");
+            f.account = new Account(null, " 국민은행 ", "123456-01-401492", "한서윤");
             return f;
         }));
 
@@ -360,6 +360,47 @@ class TutoringCreateServiceTest {
         verify(policyRepository).save(policy.capture());
         assertThat(policy.getValue().getBankName()).isEqualTo("국민은행");
         assertThat(policy.getValue().getBankCode()).isEqualTo("004");
+    }
+
+    @Test
+    @DisplayName("은행 코드가 오면 코드가 기준이고 이름은 목록 이름으로 저장한다")
+    void 은행_코드_우선() {
+        // given / when
+        service.create(1L, request(f -> {
+            f.account = new Account("020", "아무은행", "123456-01-401492", "한서윤");
+            return f;
+        }));
+
+        // then
+        ArgumentCaptor<TutoringPolicy> policy = ArgumentCaptor.forClass(TutoringPolicy.class);
+        verify(policyRepository).save(policy.capture());
+        assertThat(policy.getValue().getBankCode()).isEqualTo("020");
+        assertThat(policy.getValue().getBankName()).isEqualTo("우리");
+    }
+
+    @Test
+    @DisplayName("목록에 없는 은행 코드는 UNSUPPORTED_BANK_CODE이고 저장하지 않는다")
+    void 없는_은행_코드_거절() {
+        assertRejected(request(f -> {
+            f.account = new Account("999", "우리", "123456-01-401492", "한서윤");
+            return f;
+        }), TutoringErrorCode.UNSUPPORTED_BANK_CODE);
+    }
+
+    @Test
+    @DisplayName("코드 없이 이전 앱의 'iM뱅크(대구)'를 보내면 코드 031로 저장하고 이름은 입력값 그대로 둔다")
+    void 괄호_표기_은행_이름() {
+        // given / when
+        service.create(1L, request(f -> {
+            f.account = new Account(null, "iM뱅크(대구)", "123456-01-401492", "한서윤");
+            return f;
+        }));
+
+        // then
+        ArgumentCaptor<TutoringPolicy> policy = ArgumentCaptor.forClass(TutoringPolicy.class);
+        verify(policyRepository).save(policy.capture());
+        assertThat(policy.getValue().getBankCode()).isEqualTo("031");
+        assertThat(policy.getValue().getBankName()).isEqualTo("iM뱅크(대구)");
     }
 
     @Test

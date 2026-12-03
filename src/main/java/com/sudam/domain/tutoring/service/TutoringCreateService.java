@@ -138,6 +138,14 @@ public class TutoringCreateService {
         request.textbooks().forEach(this::validateTextbook);
         validateSchedules(request.schedules());
         validatePhones(request);
+        validateBankCode(request.account());
+    }
+
+    // 형식(숫자 3자리)은 DTO가 본다. 여기서는 목록에 있는 코드인지만 본다.
+    private void validateBankCode(TutoringCreateRequest.Account account) {
+        if (account.bankCode() != null && BankCatalog.findByCode(account.bankCode()).isEmpty()) {
+            throw new TutoringException(TutoringErrorCode.UNSUPPORTED_BANK_CODE);
+        }
     }
 
     private void validatePreset(TutoringCreateRequest.Preset preset) {
@@ -253,9 +261,19 @@ public class TutoringCreateService {
     private TutoringPolicy buildPolicy(Tutoring tutoring, TutoringCreateRequest request) {
         TutoringCreateRequest.Policy policy = request.policy();
         TutoringCreateRequest.Account account = request.account();
-        // 목록에 없는 은행은 bankCode NULL, 입력한 이름은 그대로 둔다.
-        String bankName = account.bankName().strip();
-        String bankCode = BankCatalog.find(bankName).map(Bank::getCode).orElse(null);
+        String bankCode;
+        String bankName;
+        if (account.bankCode() != null) {
+            // 코드가 기준이다 (validate에서 목록에 있음을 확인했다). 이름은 목록 이름으로 저장해 코드와 어긋나지 않게 한다.
+            Bank bank = BankCatalog.findByCode(account.bankCode())
+                    .orElseThrow(() -> new TutoringException(TutoringErrorCode.UNSUPPORTED_BANK_CODE));
+            bankCode = bank.getCode();
+            bankName = bank.getDisplayName();
+        } else {
+            // 코드 없이 이름만 보내는 이전 앱 · '기타' 직접 입력. 목록에 없으면 bankCode NULL, 이름은 입력값 그대로 둔다.
+            bankName = account.bankName().strip();
+            bankCode = BankCatalog.find(bankName).map(Bank::getCode).orElse(null);
+        }
         return TutoringPolicy.builder()
                 .tutoring(tutoring)
                 .effectiveCycleNo(1)

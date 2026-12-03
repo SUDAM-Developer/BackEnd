@@ -39,6 +39,7 @@ public class LastAccountService {
         String bankName = BankCatalog.findByCode(policy.getBankCode())
                 .map(Bank::getDisplayName)
                 .orElse(policy.getBankName());
-        return new Account(bankName, policy.getAccountNumber(), policy.getAccountHolder(), tutoring.getId());
+        return new Account(policy.getBankCode(), bankName, policy.getAccountNumber(), policy.getAccountHolder(),
+                tutoring.getId());
     }
 }

@@ -57,7 +57,7 @@ class LastAccountServiceTest {
         LastAccountResponse result = service.find(TEACHER_ID);
 
         // then
-        assertThat(result.account()).isEqualTo(new Account("국민", "110123456789", "한서윤", TUTORING_ID));
+        assertThat(result.account()).isEqualTo(new Account("004", "국민", "110123456789", "한서윤", TUTORING_ID));
     }
 
     @Test
@@ -68,6 +68,16 @@ class LastAccountServiceTest {
 
         // when / then
         assertThat(service.find(TEACHER_ID).account().bankName()).isEqualTo("새마을금고중앙회");
+    }
+
+    @Test
+    @DisplayName("'기타' 은행(코드 없음)은 bankCode가 null이다")
+    void 기타_은행은_bankCode_null() {
+        // given
+        givenLatestPolicy(null, "새마을금고중앙회");
+
+        // when / then
+        assertThat(service.find(TEACHER_ID).account().bankCode()).isNull();
     }
 
     @Test

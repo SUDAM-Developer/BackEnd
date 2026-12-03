@@ -15,6 +15,7 @@ public enum TutoringErrorCode implements BaseErrorCode {
     DUPLICATE_PHONE(HttpStatus.BAD_REQUEST, "TUTORING400_3", "같은 번호가 두 번 들어갔습니다."),
     UNSUPPORTED_FIELD(HttpStatus.BAD_REQUEST, "TUTORING400_4", "아직 지원하지 않는 항목입니다."),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "TUTORING400_5", "입력값을 확인해 주세요."),
+    UNSUPPORTED_BANK_CODE(HttpStatus.BAD_REQUEST, "TUTORING400_6", "지원하지 않는 은행 코드입니다."),
     TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_1", "선생님 프로필을 찾을 수 없습니다."),
     ;
 
