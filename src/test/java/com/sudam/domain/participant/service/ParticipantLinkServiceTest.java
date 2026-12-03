@@ -4,6 +4,12 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.share.entity.LinkShare;
+import com.sudam.domain.share.enums.ShareChannel;
+import com.sudam.domain.share.enums.ShareKind;
+import com.sudam.domain.share.enums.ShareSentVia;
+import com.sudam.domain.share.enums.ShareStatus;
+import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.exception.ProjectException;
@@ -11,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -23,25 +30,32 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("ParticipantLinkService 링크 토큰으로 학부모 찾기")
+@DisplayName("ParticipantLinkService 링크 토큰으로 학부모 찾기 · 초대 수락")
 class ParticipantLinkServiceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 18, 21, 0);
     private static final String TOKEN = "link-token";
+    private static final Long PARENT_ID = 31L;
 
     @Mock
     private ParticipantRepository participantRepository;
+
+    @Mock
+    private LinkShareRepository linkShareRepository;
 
     private ParticipantLinkService participantLinkService;
     private Tutoring tutoring;
 
     @BeforeEach
     void setUp() {
-        participantLinkService = new ParticipantLinkService(participantRepository,
+        participantLinkService = new ParticipantLinkService(participantRepository, linkShareRepository,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = Tutoring.builder().subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                 .gradeLevel(9).gradeSchoolYear(2026).build();
@@ -126,6 +140,44 @@ class ParticipantLinkServiceTest {
 
         // when & then
         assertLinkNotFound();
+    }
+
+    @Test
+    @DisplayName("처음 수락하면(PENDING이 바뀜) 발송 기록에 초대 수락(링크 화면 · 열람 · 서버 기록)을 1건 남긴다")
+    void 첫_초대_수락() {
+        // given
+        Participant parent = parent();
+        ReflectionTestUtils.setField(parent, "id", PARENT_ID);
+        given(participantRepository.acceptInvite(PARENT_ID, NOW)).willReturn(1);
+
+        // when
+        participantLinkService.acceptInvite(parent);
+
+        // then
+        ArgumentCaptor<LinkShare> captor = ArgumentCaptor.forClass(LinkShare.class);
+        then(linkShareRepository).should().save(captor.capture());
+        LinkShare share = captor.getValue();
+        assertThat(share.getParticipant()).isSameAs(parent);
+        assertThat(share.getKind()).isEqualTo(ShareKind.INVITE_ACCEPTED);
+        assertThat(share.getChannel()).isEqualTo(ShareChannel.LINK_PAGE);
+        assertThat(share.getStatus()).isEqualTo(ShareStatus.VIEWED);
+        assertThat(share.getSentVia()).isEqualTo(ShareSentVia.SYSTEM);
+        assertThat(share.getSentAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("바뀐 행이 없으면(이미 수락 · 거부, 동시 요청의 두 번째) 기록을 남기지 않는다")
+    void 이미_처리된_초대() {
+        // given
+        Participant parent = parent();
+        ReflectionTestUtils.setField(parent, "id", PARENT_ID);
+        given(participantRepository.acceptInvite(PARENT_ID, NOW)).willReturn(0);
+
+        // when
+        participantLinkService.acceptInvite(parent);
+
+        // then
+        then(linkShareRepository).should(never()).save(any());
     }
 
     private Participant parent() {
