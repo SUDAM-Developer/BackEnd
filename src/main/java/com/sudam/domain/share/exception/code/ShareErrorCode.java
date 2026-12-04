@@ -15,6 +15,7 @@ public enum ShareErrorCode implements BaseErrorCode {
     SESSION_RECORD_NOT_FOUND(HttpStatus.NOT_FOUND, "SHARE404_2", "기록한 수업을 찾을 수 없습니다."),
     RECIPIENT_REJECTED(HttpStatus.CONFLICT, "SHARE409_1", "수신을 거부한 받는 사람입니다."),
     HOMEWORK_EMPTY(HttpStatus.CONFLICT, "SHARE409_2", "다음 숙제가 없는 수업입니다."),
+    NOT_FIRST_INVOICE(HttpStatus.CONFLICT, "SHARE409_3", "첫 교육비 청구가 아닙니다."),
     ;
 
     private final HttpStatus status;

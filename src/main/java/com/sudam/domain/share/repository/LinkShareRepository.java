@@ -18,7 +18,9 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
     @Modifying
     @Query("""
             update LinkShare s set s.status = com.sudam.domain.share.enums.ShareStatus.DISMISSED
-            where s.kind = :kind and s.sourceType = :sourceType and s.sourceId = :sourceId
+            where s.kind = :kind
+              and (s.sourceType = :sourceType or (s.sourceType is null and :sourceType is null))
+              and (s.sourceId = :sourceId or (s.sourceId is null and :sourceId is null))
               and s.participant.id = :participantId
               and s.status = com.sudam.domain.share.enums.ShareStatus.REQUESTED
             """)

@@ -1,6 +1,7 @@
 package com.sudam.domain.share.service;
 
 import com.sudam.domain.invoice.entity.Invoice;
+import com.sudam.domain.invoice.enums.InvoiceKind;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
 import com.sudam.domain.invoice.exception.InvoiceException;
 import com.sudam.domain.invoice.exception.code.InvoiceErrorCode;
@@ -39,7 +40,8 @@ import java.util.Objects;
 /**
  * 카카오톡 공유 정보를 만든다. 선생님이 공유 창을 열기 직전에 불러 메시지(링크 · 제목 · 설명 · 버튼)를 받고,
  * 공유 기록(link_shares)을 REQUESTED로 남긴다. 보낸 것은 원인 데이터의 확인 API가 SENT로 바꾼다 (LinkShareRecorder).
- * 지금은 정산 리포트(SETTLEMENT_REPORT), 입금 안내 다시 보내기(PAYMENT_RESEND), 오늘 근황(LESSON_UPDATE), 다음 숙제(HOMEWORK)만 지원한다.
+ * 지금은 정산 리포트(SETTLEMENT_REPORT), 입금 안내 다시 보내기(PAYMENT_RESEND), 오늘 근황(LESSON_UPDATE), 다음 숙제(HOMEWORK),
+ * 과외 초대(INVITE) · 초대 다시(INVITE_RESEND), 첫 교육비 안내(FIRST_INVOICE)만 지원한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -48,6 +50,8 @@ public class ShareService {
 
     private static final String REPORT_BUTTON = "링크로 보기";
     private static final String INVOICE_BUTTON = "교육비 보기";
+    private static final String INVITE_BUTTON = "수업계획서 보기";
+    private static final String FIRST_INVOICE_BUTTON = "계좌 보기";
     private static final String SEPARATOR = " · ";
 
     private final SettlementReportRepository settlementReportRepository;
@@ -60,26 +64,25 @@ public class ShareService {
 
     /***
      * 함수 기능: 공유 종류에 맞는 메시지를 만들고 공유 기록을 REQUESTED로 남긴다.
-     *          같은 종류 · 같은 원인 · 같은 받는 사람의 이전 REQUESTED는 DISMISSED로 바꾼다 (공유 창을 여러 번 열어도 할 일은 1건).
      * @param teacherId 로그인한 선생님 (users.id)
      * @param request   종류 · 원인 ID · 받는 사람
      * @return 공유 기록 ID와 카카오톡 메시지
-     * @throws ShareException   sourceId 없음 SHARE400_2, 지원하지 않는 종류 SHARE400_1,
-     *                          받는 사람이 그 과외의 링크 있는 학부모가 아니면 SHARE404_1, 수신 거부 SHARE409_1,
-     *                          회차가 없거나 남의 회차 · 기록 전 회차 SHARE404_2, 다음 숙제가 빈 회차로 HOMEWORK SHARE409_2
-     * @throws ReportException  리포트가 없거나 남의 리포트 REPORT404_1, 코멘트 확인 전 REPORT409_2
-     * @throws InvoiceException 청구가 없거나 남의 청구 INVOICE404_1, 취소 INVOICE409_1, 완납 INVOICE409_3
      */
     @Transactional
     public ShareResponse create(Long teacherId, CreateShareRequest request) {
 
-        // sourceId가 없다면 예외를 반환한다. (현재는 무조건 sourceId가 존재. 추후 초대 링크에서는 없을 수도 있다)
+        // 초대 계열은 원인 데이터가 없어 sourceId를 받지 않는다 (보내도 무시).
+        if (request.kind() == ShareKind.INVITE || request.kind() == ShareKind.INVITE_RESEND) {
+            return shareInvite(teacherId, request.kind(), request.participantId());
+        }
+        // 나머지 종류는 sourceId가 있어야 한다.
         if (request.sourceId() == null) {
             throw new ShareException(ShareErrorCode.SOURCE_ID_REQUIRED);
         }
         return switch (request.kind()) {
             case SETTLEMENT_REPORT -> shareReport(teacherId, request.sourceId(), request.participantId());
             case PAYMENT_RESEND -> shareInvoiceReminder(teacherId, request.sourceId(), request.participantId());
+            case FIRST_INVOICE -> shareFirstInvoice(teacherId, request.sourceId(), request.participantId());
             case LESSON_UPDATE, HOMEWORK ->
                     shareSessionRecord(teacherId, request.kind(), request.sourceId(), request.participantId());
             default -> throw new ShareException(ShareErrorCode.UNSUPPORTED_KIND);
@@ -122,15 +125,7 @@ public class ShareService {
 
     // 입금 안내 다시 보내기: 아직 다 받지 않은 청구만.
     private ShareResponse shareInvoiceReminder(Long teacherId, Long invoiceId, Long participantId) {
-        Invoice invoice = invoiceRepository.findById(invoiceId)
-                .filter(found -> isOwnedBy(found.getTutoring(), teacherId))
-                .orElseThrow(() -> new InvoiceException(InvoiceErrorCode.INVOICE_NOT_FOUND));
-        if (invoice.getStatus() == InvoiceStatus.CANCELED) {
-            throw new InvoiceException(InvoiceErrorCode.INVOICE_CANCELED);
-        }
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new InvoiceException(InvoiceErrorCode.ALREADY_PAID);
-        }
+        Invoice invoice = findPayableInvoice(teacherId, invoiceId);
         Participant recipient = findRecipient(invoice.getTutoring(), participantId);
 
         // 예: "다음 8회차 교육비 360,000원", 일부 입금이면 " · 남은 금액 240,000원"을 붙인다.
@@ -148,6 +143,62 @@ public class ShareService {
                 .description(description)
                 .buttonTitle(INVOICE_BUTTON)
                 .build();
+    }
+
+    // 첫 교육비 안내: 과외를 만들 때 생긴 첫 청구(FIRST)만. 다음 청구는 입금 안내 다시 보내기(PAYMENT_RESEND)로 보낸다.
+    private ShareResponse shareFirstInvoice(Long teacherId, Long invoiceId, Long participantId) {
+        Invoice invoice = findPayableInvoice(teacherId, invoiceId);
+        if (invoice.getKind() != InvoiceKind.FIRST) {
+            throw new ShareException(ShareErrorCode.NOT_FIRST_INVOICE);
+        }
+        Participant recipient = findRecipient(invoice.getTutoring(), participantId);
+
+        LinkShare share = request(recipient, ShareKind.FIRST_INVOICE, ShareSourceType.INVOICE, invoiceId);
+
+        // 예: "윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌" (Figma S19 카톡 카드)
+        return ShareResponse.builder()
+                .shareId(share.getId())
+                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoiceId))
+                .title("첫 교육비 안내")
+                .description(invoice.getTutoring().getStudentName() + " 학생 " + invoice.displayName()
+                        + " 교육비 " + won(invoice.getAmount()) + SEPARATOR + "입금 계좌")
+                .buttonTitle(FIRST_INVOICE_BUTTON)
+                .build();
+    }
+
+    // 과외 초대 · 초대 다시: 링크 루트(L-07 수업 계획서 · 과외 안내)로 보낸다.
+    private ShareResponse shareInvite(Long teacherId, ShareKind kind, Long participantId) {
+        // 원인 데이터가 없으므로 받는 사람의 과외로 선생님 본인 과외인지 확인한다. 남의 과외 참여자도 '없음'으로 응답한다.
+        Tutoring tutoring = participantRepository.findById(participantId)
+                .map(Participant::getTutoring)
+                .filter(found -> isOwnedBy(found, teacherId))
+                .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
+        Participant recipient = findRecipient(tutoring, participantId);
+
+        LinkShare share = request(recipient, kind, null, null);
+
+        return ShareResponse.builder()
+                .shareId(share.getId())
+                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
+                .title("과외 초대")
+                .description(tutoring.getTeacher().getName() + " 선생님이 " + tutoring.getStudentName()
+                        + " 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.")
+                .buttonTitle(INVITE_BUTTON)
+                .build();
+    }
+
+    // 선생님 본인 과외의 청구이고 아직 받을 돈이 남았는지(취소 · 완납이 아님) 확인한다.
+    private Invoice findPayableInvoice(Long teacherId, Long invoiceId) {
+        Invoice invoice = invoiceRepository.findById(invoiceId)
+                .filter(found -> isOwnedBy(found.getTutoring(), teacherId))
+                .orElseThrow(() -> new InvoiceException(InvoiceErrorCode.INVOICE_NOT_FOUND));
+        if (invoice.getStatus() == InvoiceStatus.CANCELED) {
+            throw new InvoiceException(InvoiceErrorCode.INVOICE_CANCELED);
+        }
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new InvoiceException(InvoiceErrorCode.ALREADY_PAID);
+        }
+        return invoice;
     }
 
     // 오늘 근황 · 다음 숙제: 기록한 회차만 보낼 수 있다. 메시지만으로 다 보여 주므로 따로 화면이 없고 버튼도 없다.
