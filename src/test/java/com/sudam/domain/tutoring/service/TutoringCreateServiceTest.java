@@ -122,7 +122,7 @@ class TutoringCreateServiceTest {
             mother.issueLinkToken("tokenA", NOW);
             return List.of(mother);
         });
-        given(shareLinkFactory.inviteUrl(anyString()))
+        given(shareLinkFactory.rootUrl(anyString()))
                 .willAnswer(inv -> "https://sudam.app/l/" + inv.getArgument(0));
         given(invoice.getId()).willReturn(502L);
         given(invoice.getAmount()).willReturn(360000);

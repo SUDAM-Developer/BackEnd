@@ -30,12 +30,12 @@ class ShareLinkFactoryTest {
     }
 
     @Test
-    @DisplayName("초대 링크는 /l/{token}이고 주소 끝 '/'가 있어도 '//'가 생기지 않는다")
-    void 초대_URL() {
+    @DisplayName("링크 루트는 /l/{token}이고 주소 끝 '/'가 있어도 '//'가 생기지 않는다")
+    void 링크_루트_URL() {
         // given
         ShareLinkFactory factory = new ShareLinkFactory("https://sudam.app/");
 
         // when & then
-        assertThat(factory.inviteUrl("abc")).isEqualTo("https://sudam.app/l/abc");
+        assertThat(factory.rootUrl("abc")).isEqualTo("https://sudam.app/l/abc");
     }
 }

@@ -9,8 +9,13 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.record.entity.SessionRecord;
+import com.sudam.domain.record.enums.HomeworkResult;
+import com.sudam.domain.record.enums.Understanding;
+import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.repository.SettlementReportRepository;
+import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.entity.LinkShare;
@@ -61,11 +66,13 @@ class ShareServiceTest {
     private static final Long OTHER_TEACHER_ID = 2L;
     private static final Long REPORT_ID = 21L;
     private static final Long INVOICE_ID = 12L;
+    private static final Long SESSION_ID = 301L;
     private static final Long PARENT_ID = 31L;
     private static final String TOKEN = "mother-token";
 
     @Mock private SettlementReportRepository settlementReportRepository;
     @Mock private InvoiceRepository invoiceRepository;
+    @Mock private SessionRecordRepository sessionRecordRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private LinkShareRepository linkShareRepository;
 
@@ -75,8 +82,8 @@ class ShareServiceTest {
 
     @BeforeEach
     void setUp() {
-        shareService = new ShareService(settlementReportRepository, invoiceRepository, participantRepository,
-                linkShareRepository, new ShareLinkFactory("https://sudam.app"),
+        shareService = new ShareService(settlementReportRepository, invoiceRepository, sessionRecordRepository,
+                participantRepository, linkShareRepository, new ShareLinkFactory("https://sudam.app"),
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -120,7 +127,8 @@ class ShareServiceTest {
             assertThat(saved.getTutoring()).isSameAs(tutoring);
             assertThat(saved.getStatus()).isEqualTo(ShareStatus.REQUESTED);
             assertThat(saved.getRequestedAt()).isEqualTo(NOW);
-            then(linkShareRepository).should().dismissRequested(ShareSourceType.REPORT, REPORT_ID, PARENT_ID);
+            then(linkShareRepository).should().dismissRequested(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT,
+                    REPORT_ID, PARENT_ID);
         }
 
         @Test
@@ -227,6 +235,116 @@ class ShareServiceTest {
     }
 
     @Nested
+    @DisplayName("LESSON_UPDATE · HOMEWORK")
+    class SessionRecordShare {
+
+        @Test
+        @DisplayName("근황은 링크 루트 URL과 이해도 · 지난 숙제 · 다음 숙제 · 관찰 한 줄로 만든 메시지를 버튼 없이 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
+        void 근황_공유() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.HIGH, HomeworkResult.DONE, "수학익힘 32~35쪽")));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(701L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.LESSON_UPDATE, SESSION_ID, PARENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(701L,
+                    "https://sudam.app/l/mother-token",
+                    "윤서아 학생 오늘 수업 근황",
+                    "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 \"집중력이 좋았어요\"",
+                    null));
+            LinkShare saved = savedShare();
+            assertThat(saved.getKind()).isEqualTo(ShareKind.LESSON_UPDATE);
+            assertThat(saved.getSourceType()).isEqualTo(ShareSourceType.SESSION);
+            assertThat(saved.getSourceId()).isEqualTo(SESSION_ID);
+            assertThat(saved.getStatus()).isEqualTo(ShareStatus.REQUESTED);
+            then(linkShareRepository).should().dismissRequested(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION,
+                    SESSION_ID, PARENT_ID);
+        }
+
+        @Test
+        @DisplayName("지난 숙제 결과 · 다음 숙제 · 관찰 한 줄이 없으면 근황 설명은 이해도만 담는다")
+        void 근황_값_없음() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.MEDIUM, null, null, null)));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(702L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.LESSON_UPDATE, SESSION_ID, PARENT_ID));
+
+            // then
+            assertThat(response.description()).isEqualTo("이해도 중");
+        }
+
+        @Test
+        @DisplayName("숙제는 다음 숙제만 설명으로 담아 버튼 없이 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
+        void 숙제_공유() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.HIGH, HomeworkResult.DONE, "수학익힘 32~35쪽")));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(703L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, PARENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(703L,
+                    "https://sudam.app/l/mother-token",
+                    "윤서아 학생 다음 숙제",
+                    "수학익힘 32~35쪽",
+                    null));
+            assertThat(savedShare().getKind()).isEqualTo(ShareKind.HOMEWORK);
+            then(linkShareRepository).should().dismissRequested(ShareKind.HOMEWORK, ShareSourceType.SESSION,
+                    SESSION_ID, PARENT_ID);
+        }
+
+        @Test
+        @DisplayName("다음 숙제가 빈 회차로 HOMEWORK를 요청하면 SHARE409_2이고 공유 기록을 남기지 않는다")
+        void 숙제_없음() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.HIGH, null, " ")));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, PARENT_ID)), "SHARE409_2");
+            then(linkShareRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("회차가 없거나 기록되지 않은 회차면 SHARE404_2")
+        void 기록_없음() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID)).willReturn(Optional.empty());
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.LESSON_UPDATE, SESSION_ID, PARENT_ID)), "SHARE404_2");
+        }
+
+        @Test
+        @DisplayName("남의 과외 회차면 SHARE404_2")
+        void 남의_회차() {
+            // given
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.HIGH, null, "수학익힘 32~35쪽")));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(OTHER_TEACHER_ID,
+                    new CreateShareRequest(ShareKind.LESSON_UPDATE, SESSION_ID, PARENT_ID)), "SHARE404_2");
+        }
+    }
+
+    @Nested
     @DisplayName("받는 사람 · 요청 검증")
     class Recipient {
 
@@ -275,11 +393,11 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("아직 지원하지 않는 종류(LESSON_UPDATE)면 SHARE400_1")
+        @DisplayName("아직 지원하지 않는 종류(INVITE)면 SHARE400_1")
         void 지원하지_않는_종류() {
             // when & then
             assertErrorCode(() -> shareService.create(TEACHER_ID,
-                    new CreateShareRequest(ShareKind.LESSON_UPDATE, 5L, PARENT_ID)), "SHARE400_1");
+                    new CreateShareRequest(ShareKind.INVITE, 5L, PARENT_ID)), "SHARE400_1");
         }
 
         @Test
@@ -312,6 +430,17 @@ class ShareServiceTest {
         SettlementReport report = report(homeworkRate);
         report.reviewComment("이번 달 서아는 …", NOW.minusHours(1));
         return report;
+    }
+
+    private SessionRecord sessionRecord(Understanding understanding, HomeworkResult previousHomeworkResult,
+                                        String nextHomework) {
+        return sessionRecord(understanding, previousHomeworkResult, nextHomework, "집중력이 좋았어요");
+    }
+
+    private SessionRecord sessionRecord(Understanding understanding, HomeworkResult previousHomeworkResult,
+                                        String nextHomework, String observationMemo) {
+        Session session = withId(Session.completeRegular(tutoring, null, null, LocalDate.of(2026, 10, 1)), SESSION_ID);
+        return SessionRecord.create(session, understanding, previousHomeworkResult, nextHomework, observationMemo);
     }
 
     private Invoice invoice(InvoiceKind kind, int amount) {
