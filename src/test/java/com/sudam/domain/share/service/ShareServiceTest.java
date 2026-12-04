@@ -345,6 +345,112 @@ class ShareServiceTest {
     }
 
     @Nested
+    @DisplayName("INVITE · INVITE_RESEND")
+    class InviteShare {
+
+        private static final String INVITE_DESCRIPTION = "한서윤 선생님이 윤서아 학생 과외에 초대했습니다. "
+                + "첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.";
+
+        @Test
+        @DisplayName("sourceId 없이 초대하면 링크 루트 URL과 초대 메시지를 돌려주고 원인 없이(NULL) REQUESTED를 남긴다")
+        void 초대_공유() {
+            // given
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(801L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE, null, PARENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(801L,
+                    "https://sudam.app/l/mother-token",
+                    "과외 초대",
+                    INVITE_DESCRIPTION,
+                    "수업계획서 보기"));
+            LinkShare saved = savedShare();
+            assertThat(saved.getKind()).isEqualTo(ShareKind.INVITE);
+            assertThat(saved.getSourceType()).isNull();
+            assertThat(saved.getSourceId()).isNull();
+            assertThat(saved.getStatus()).isEqualTo(ShareStatus.REQUESTED);
+            then(linkShareRepository).should().dismissRequested(ShareKind.INVITE, null, null, PARENT_ID);
+        }
+
+        @Test
+        @DisplayName("이미 초대를 수락한 학부모에게도 초대 다시를 만들 수 있고, 보낸 sourceId는 무시한다")
+        void 수락한_학부모_초대_다시() {
+            // given
+            ReflectionTestUtils.setField(parent, "notificationConsent", NotificationConsent.AGREED);
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(802L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE_RESEND, 5L, PARENT_ID));
+
+            // then
+            assertThat(response.description()).isEqualTo(INVITE_DESCRIPTION);
+            LinkShare saved = savedShare();
+            assertThat(saved.getKind()).isEqualTo(ShareKind.INVITE_RESEND);
+            assertThat(saved.getSourceId()).isNull();
+            then(linkShareRepository).should().dismissRequested(ShareKind.INVITE_RESEND, null, null, PARENT_ID);
+        }
+
+        @Test
+        @DisplayName("다른 선생님 과외의 학부모면 SHARE404_1이고 공유 기록을 남기지 않는다")
+        void 남의_과외_초대() {
+            // given
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(OTHER_TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE, null, PARENT_ID)), "SHARE404_1");
+            then(linkShareRepository).should(never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("FIRST_INVOICE")
+    class FirstInvoiceShare {
+
+        @Test
+        @DisplayName("첫 청구면 학부모 교육비 URL과 첫 교육비 안내 메시지를 돌려주고 INVOICE 원인으로 REQUESTED를 남긴다")
+        void 첫_교육비_안내() {
+            // given
+            given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(invoice(InvoiceKind.FIRST, 360_000)));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(901L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.FIRST_INVOICE, INVOICE_ID, PARENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(901L,
+                    "https://sudam.app/l/mother-token/invoices/12",
+                    "첫 교육비 안내",
+                    "윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌",
+                    "계좌 보기"));
+            LinkShare saved = savedShare();
+            assertThat(saved.getKind()).isEqualTo(ShareKind.FIRST_INVOICE);
+            assertThat(saved.getSourceType()).isEqualTo(ShareSourceType.INVOICE);
+            assertThat(saved.getSourceId()).isEqualTo(INVOICE_ID);
+        }
+
+        @Test
+        @DisplayName("다음 청구(NEXT)면 SHARE409_3이고 공유 기록을 남기지 않는다")
+        void 첫_청구_아님() {
+            // given
+            given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(invoice(InvoiceKind.NEXT, 360_000)));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.FIRST_INVOICE, INVOICE_ID, PARENT_ID)), "SHARE409_3");
+            then(linkShareRepository).should(never()).save(any());
+        }
+    }
+
+    @Nested
     @DisplayName("받는 사람 · 요청 검증")
     class Recipient {
 
@@ -393,11 +499,11 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("아직 지원하지 않는 종류(INVITE)면 SHARE400_1")
+        @DisplayName("아직 지원하지 않는 종류(MAKEUP)면 SHARE400_1")
         void 지원하지_않는_종류() {
             // when & then
             assertErrorCode(() -> shareService.create(TEACHER_ID,
-                    new CreateShareRequest(ShareKind.INVITE, 5L, PARENT_ID)), "SHARE400_1");
+                    new CreateShareRequest(ShareKind.MAKEUP, 5L, PARENT_ID)), "SHARE400_1");
         }
 
         @Test
