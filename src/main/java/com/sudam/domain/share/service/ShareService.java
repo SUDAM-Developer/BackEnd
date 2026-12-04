@@ -10,6 +10,8 @@ import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.enums.ReceiveMethod;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.record.entity.SessionRecord;
+import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.exception.ReportException;
 import com.sudam.domain.report.exception.code.ReportErrorCode;
@@ -26,6 +28,7 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -36,7 +39,7 @@ import java.util.Objects;
 /**
  * 카카오톡 공유 정보를 만든다. 선생님이 공유 창을 열기 직전에 불러 메시지(링크 · 제목 · 설명 · 버튼)를 받고,
  * 공유 기록(link_shares)을 REQUESTED로 남긴다. 보낸 것은 원인 데이터의 확인 API가 SENT로 바꾼다 (LinkShareRecorder).
- * 지금은 정산 리포트(SETTLEMENT_REPORT)와 입금 안내 다시 보내기(PAYMENT_RESEND)만 지원한다.
+ * 지금은 정산 리포트(SETTLEMENT_REPORT), 입금 안내 다시 보내기(PAYMENT_RESEND), 오늘 근황(LESSON_UPDATE), 다음 숙제(HOMEWORK)만 지원한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -49,6 +52,7 @@ public class ShareService {
 
     private final SettlementReportRepository settlementReportRepository;
     private final InvoiceRepository invoiceRepository;
+    private final SessionRecordRepository sessionRecordRepository;
     private final ParticipantRepository participantRepository;
     private final LinkShareRepository linkShareRepository;
     private final ShareLinkFactory shareLinkFactory;
@@ -56,29 +60,30 @@ public class ShareService {
 
     /***
      * 함수 기능: 공유 종류에 맞는 메시지를 만들고 공유 기록을 REQUESTED로 남긴다.
-     *          같은 원인 · 같은 받는 사람의 이전 REQUESTED는 DISMISSED로 바꾼다 (공유 창을 여러 번 열어도 할 일은 1건).
+     *          같은 종류 · 같은 원인 · 같은 받는 사람의 이전 REQUESTED는 DISMISSED로 바꾼다 (공유 창을 여러 번 열어도 할 일은 1건).
      * @param teacherId 로그인한 선생님 (users.id)
      * @param request   종류 · 원인 ID · 받는 사람
      * @return 공유 기록 ID와 카카오톡 메시지
-     * @throws ShareException   지원하지 않는 종류 SHARE400_1, sourceId 없음 SHARE400_2,
-     *                          받는 사람이 그 과외의 링크 있는 학부모가 아니면 SHARE404_1, 수신 거부 SHARE409_1
+     * @throws ShareException   sourceId 없음 SHARE400_2, 지원하지 않는 종류 SHARE400_1,
+     *                          받는 사람이 그 과외의 링크 있는 학부모가 아니면 SHARE404_1, 수신 거부 SHARE409_1,
+     *                          회차가 없거나 남의 회차 · 기록 전 회차 SHARE404_2, 다음 숙제가 빈 회차로 HOMEWORK SHARE409_2
      * @throws ReportException  리포트가 없거나 남의 리포트 REPORT404_1, 코멘트 확인 전 REPORT409_2
      * @throws InvoiceException 청구가 없거나 남의 청구 INVOICE404_1, 취소 INVOICE409_1, 완납 INVOICE409_3
      */
     @Transactional
     public ShareResponse create(Long teacherId, CreateShareRequest request) {
 
-        // 존재하지 않는 공유 종류(ex 정산 리포트, 입금 안내 등)면 예외를 반환한다.
-        if (request.kind() != ShareKind.SETTLEMENT_REPORT && request.kind() != ShareKind.PAYMENT_RESEND) {
-            throw new ShareException(ShareErrorCode.UNSUPPORTED_KIND);
-        }
         // sourceId가 없다면 예외를 반환한다. (현재는 무조건 sourceId가 존재. 추후 초대 링크에서는 없을 수도 있다)
         if (request.sourceId() == null) {
             throw new ShareException(ShareErrorCode.SOURCE_ID_REQUIRED);
         }
-        return request.kind() == ShareKind.SETTLEMENT_REPORT
-                ? shareReport(teacherId, request.sourceId(), request.participantId())
-                : shareInvoiceReminder(teacherId, request.sourceId(), request.participantId());
+        return switch (request.kind()) {
+            case SETTLEMENT_REPORT -> shareReport(teacherId, request.sourceId(), request.participantId());
+            case PAYMENT_RESEND -> shareInvoiceReminder(teacherId, request.sourceId(), request.participantId());
+            case LESSON_UPDATE, HOMEWORK ->
+                    shareSessionRecord(teacherId, request.kind(), request.sourceId(), request.participantId());
+            default -> throw new ShareException(ShareErrorCode.UNSUPPORTED_KIND);
+        };
     }
 
     // 정산 리포트: 코멘트를 확인한 리포트만 보낼 수 있다 (발송 확인과 같은 규칙). 이미 보낸 리포트도 다시 공유할 수 있다.
@@ -105,11 +110,14 @@ public class ShareService {
                 .ifPresent(invoice -> parts.add(invoice.displayName() + " 교육비 " + won(invoice.getAmount())));
 
         LinkShare share = request(recipient, ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, reportId);
-        return new ShareResponse(share.getId(),
-                shareLinkFactory.reportUrl(recipient.getLinkToken(), reportId),
-                report.getTutoring().getStudentName() + " 학생 " + report.getTargetCount() + "회차 정산 리포트",
-                String.join(SEPARATOR, parts),
-                REPORT_BUTTON);
+
+        return ShareResponse.builder()
+                .shareId(share.getId())
+                .url(shareLinkFactory.reportUrl(recipient.getLinkToken(), reportId))
+                .title(report.getTutoring().getStudentName() + " 학생 " + report.getTargetCount() + "회차 정산 리포트")
+                .description(String.join(SEPARATOR, parts))
+                .buttonTitle(REPORT_BUTTON)
+                .build();
     }
 
     // 입금 안내 다시 보내기: 아직 다 받지 않은 청구만.
@@ -132,31 +140,92 @@ public class ShareService {
         }
 
         LinkShare share = request(recipient, ShareKind.PAYMENT_RESEND, ShareSourceType.INVOICE, invoiceId);
-        return new ShareResponse(share.getId(),
-                shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoiceId),
-                invoice.getTutoring().getStudentName() + " 학생 교육비 안내",
-                description,
-                INVOICE_BUTTON);
+
+        return ShareResponse.builder()
+                .shareId(share.getId())
+                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoiceId))
+                .title(invoice.getTutoring().getStudentName() + " 학생 교육비 안내")
+                .description(description)
+                .buttonTitle(INVOICE_BUTTON)
+                .build();
+    }
+
+    // 오늘 근황 · 다음 숙제: 기록한 회차만 보낼 수 있다. 메시지만으로 다 보여 주므로 따로 화면이 없고 버튼도 없다.
+    // 카카오 피드 템플릿은 링크가 필수라 받는 사람 링크 루트를 넣는다.
+    private ShareResponse shareSessionRecord(Long teacherId, ShareKind kind, Long sessionId, Long participantId) {
+
+        // 해당 회차id로 선생님 본인 과외의 회차 기록을 가져온다.
+        SessionRecord record = sessionRecordRepository.findWithTutoringBySessionId(sessionId)
+                .filter(found -> isOwnedBy(found.getSession().getTutoring(), teacherId))
+                .orElseThrow(() -> new ShareException(ShareErrorCode.SESSION_RECORD_NOT_FOUND));
+
+        // 공유 목적이 HOMEWORK일 때, 다음 숙제가 없다면 예외를 반환한다.
+        boolean homework = kind == ShareKind.HOMEWORK;
+        if (homework && !StringUtils.hasText(record.getNextHomework())) {
+            throw new ShareException(ShareErrorCode.HOMEWORK_EMPTY);
+        }
+
+        Tutoring tutoring = record.getSession().getTutoring();
+        Participant recipient = findRecipient(tutoring, participantId);
+
+        LinkShare share = request(recipient, kind, ShareSourceType.SESSION, sessionId);
+
+        return ShareResponse.builder()
+                .shareId(share.getId())
+                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
+                .title(tutoring.getStudentName() + (homework ? " 학생 다음 숙제" : " 학생 오늘 수업 근황"))
+                .description(homework ? record.getNextHomework() : lessonSummary(record))
+                .build();
+    }
+
+    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 "집중력이 좋았어요"". 값이 없는 부분은 뺀다.
+    private static String lessonSummary(SessionRecord record) {
+        List<String> parts = new ArrayList<>();
+        parts.add("이해도 " + switch (record.getUnderstanding()) {
+            case HIGH -> "상";
+            case MEDIUM -> "중";
+            case LOW -> "하";
+        });
+        if (record.getPreviousHomeworkResult() != null) {
+            parts.add("지난 숙제 " + switch (record.getPreviousHomeworkResult()) {
+                case DONE -> "완료";
+                case PARTIAL -> "일부 완료";
+                case NOT_DONE -> "안 함";
+            });
+        }
+        if (StringUtils.hasText(record.getNextHomework())) {
+            parts.add("다음 숙제 " + record.getNextHomework());
+        }
+        // 관찰 한 줄은 선생님이 쓴 문장 그대로 공개한다 (ERD 2.3.2 '선생님 한 줄').
+        if (StringUtils.hasText(record.getObservationMemo())) {
+            parts.add("선생님 한 줄 \"" + record.getObservationMemo() + "\"");
+        }
+        return String.join(SEPARATOR, parts);
     }
 
     // 받는 사람: 그 과외의 삭제되지 않은 학부모이고 링크 토큰이 있어야 한다. 남의 과외 참여자도 '없음'으로 응답한다.
     private Participant findRecipient(Tutoring tutoring, Long participantId) {
+
         Participant recipient = participantRepository.findById(participantId)
                 .filter(found -> Objects.equals(found.getTutoring().getId(), tutoring.getId()))
                 .filter(found -> found.getRemovedAt() == null)
                 .filter(found -> found.getRole() == ParticipantRole.PARENT)
                 .filter(found -> found.getLinkToken() != null)
                 .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
+
         // 받지 않기로 했거나 첫 입장에서 수신을 거부한 사람에게는 보내지 않는다 (초대 수락 대기는 보낼 수 있다).
         if (recipient.getReceiveMethod() == ReceiveMethod.NONE
                 || recipient.getNotificationConsent() == NotificationConsent.REJECTED) {
             throw new ShareException(ShareErrorCode.RECIPIENT_REJECTED);
         }
+
         return recipient;
     }
 
+    // 선생님이 '링크 복사' 버튼을 여러번 클릭 -> 같은 LinkShare가 여러번 생성 -> '안 보낸 카톡'에 같은 근황이 3건이 뜨게된다.
+    // 이러한 상황을 막기 위해, 새 REQUESTED를 만들 때 같은 조건의 이전 REQUESTED는 DISMISSED로 바꿔 최신 1건만 남긴다.
     private LinkShare request(Participant recipient, ShareKind kind, ShareSourceType sourceType, Long sourceId) {
-        linkShareRepository.dismissRequested(sourceType, sourceId, recipient.getId());
+        linkShareRepository.dismissRequested(kind, sourceType, sourceId, recipient.getId());
         return linkShareRepository.save(LinkShare.request(recipient, kind, sourceType, sourceId,
                 LocalDateTime.now(clock)));
     }

@@ -38,11 +38,11 @@ public class ShareLinkFactory {
     }
 
     /***
-     * 함수 기능: 과외 초대 링크(참여자 링크 루트) URL을 만든다.
+     * 함수 기능: 참여자 링크 루트 URL을 만든다. 과외 초대와, 따로 화면이 없는 근황 · 숙제 메시지의 링크로 쓴다.
      * @param linkToken 참여자 링크 토큰
      * @return {base}/l/{token}
      */
-    public String inviteUrl(String linkToken) {
+    public String rootUrl(String linkToken) {
         return linkRoot(linkToken);
     }
 
