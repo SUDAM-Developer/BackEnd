@@ -122,4 +122,19 @@ public class LinkShare {
                                     Long sourceId, LocalDateTime requestedAt) {
         return new LinkShare(participant, kind, sourceType, sourceId, requestedAt);
     }
+
+    /***
+     * 함수 기능: 학부모가 링크를 처음 열어 초대를 수락한 기록을 만든다. 카톡으로 보낸 것이 아니라 서버가 남기는 열람 기록이다.
+     * @param participant 초대를 수락한 학부모 (과외 · 선생님을 함께 조회한 것)
+     * @param acceptedAt  수락 시각
+     * @return 저장 전 LinkShare
+     */
+    public static LinkShare inviteAccepted(Participant participant, LocalDateTime acceptedAt) {
+        LinkShare share = new LinkShare(participant, ShareKind.INVITE_ACCEPTED, null, null, acceptedAt);
+        share.channel = ShareChannel.LINK_PAGE;
+        share.status = ShareStatus.VIEWED;
+        share.sentVia = ShareSentVia.SYSTEM;
+        share.sentAt = acceptedAt;
+        return share;
+    }
 }

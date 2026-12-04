@@ -5,6 +5,8 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.share.entity.LinkShare;
+import com.sudam.domain.share.repository.LinkShareRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,7 +16,7 @@ import java.time.LocalDateTime;
 
 /**
  * 링크 토큰으로 참여자를 찾는다 (ERD 9.1.1 링크 열기 순서의 앞부분). 링크 토큰이 곧 열쇠라 로그인 없이 쓴다.
- * 첫 입장 수신 동의(9.1.2) · 없는 토큰 반복 요청 제한은 아직 하지 않는다.
+ * 링크를 처음 열면 초대 수락으로 본다 (Hi-fi L-07: 링크를 연 순간 초대 수락). 없는 토큰 반복 요청 제한은 아직 하지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -22,6 +24,7 @@ import java.time.LocalDateTime;
 public class ParticipantLinkService {
 
     private final ParticipantRepository participantRepository;
+    private final LinkShareRepository linkShareRepository;
     private final Clock clock;
 
     /***
@@ -40,5 +43,19 @@ public class ParticipantLinkService {
                         || participant.getLinkExpiresAt().isAfter(now))
                 .filter(participant -> participant.getRole() == ParticipantRole.PARENT)
                 .orElseThrow(() -> new ParticipantException(ParticipantErrorCode.LINK_NOT_FOUND));
+    }
+
+    /***
+     * 함수 기능: 학부모가 링크를 처음 열면 초대 수락(AGREED)으로 바꾸고 발송 기록에 '초대 수락'을 남긴다.
+     *          링크 조회 API가 resolveParent 다음에 호출한다. 이미 수락했거나 거부(REJECTED)면 아무것도 하지 않는다.
+     * @param parent resolveParent로 찾은 학부모
+     */
+    @Transactional
+    public void acceptInvite(Participant parent) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        // 바뀐 행이 있을 때만 첫 수락이다. 동시에 열려도 한 요청만 1행을 바꾸므로 기록은 1건만 남는다.
+        if (participantRepository.acceptInvite(parent.getId(), now) == 1) {
+            linkShareRepository.save(LinkShare.inviteAccepted(parent, now));
+        }
     }
 }

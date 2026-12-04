@@ -2,9 +2,11 @@ package com.sudam.domain.participant.repository;
 
 import com.sudam.domain.participant.entity.Participant;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -39,4 +41,15 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             order by p.tutoring.id, p.id
             """)
     List<Participant> findActiveParents(@Param("tutoringIds") Collection<Long> tutoringIds);
+
+    // 초대 수락: PENDING일 때만 AGREED로 바꾼다. 벌크 UPDATE
+    @Modifying
+    @Query("""
+            update Participant p
+            set p.notificationConsent = com.sudam.domain.participant.enums.NotificationConsent.AGREED,
+                p.notificationConsentAt = :now, p.updatedAt = :now
+            where p.id = :participantId
+              and p.notificationConsent = com.sudam.domain.participant.enums.NotificationConsent.PENDING
+            """)
+    int acceptInvite(@Param("participantId") Long participantId, @Param("now") LocalDateTime now);
 }
