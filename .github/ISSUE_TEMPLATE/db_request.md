@@ -55,5 +55,5 @@ assignees: ""
 
 - [ ] 엔티티와 테이블 제약(nullable / length / unique)이 일치함
 - [ ] 마이그레이션 SQL이 추가되고 애플리케이션이 정상 기동함 (`ddl-auto: validate` 통과)
-- [ ] `docs/erd.md`에 테이블 정의와 관계 반영
+- [ ] `docs/erd/`의 해당 도메인 파일에 테이블 정의, `README.md`에 관계 반영
 - [ ] 

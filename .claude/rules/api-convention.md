@@ -70,4 +70,4 @@ public ResponseEntity<ApiResponse<UserCreateResponse>> create(@Valid @RequestBod
 
 ## API를 추가·변경했으면
 
-`docs/api-spec.md`의 해당 엔드포인트 항목을 같은 PR에서 갱신한다.
+`docs/api/`의 해당 도메인 파일에서 엔드포인트 항목을 같은 PR에서 갱신한다.

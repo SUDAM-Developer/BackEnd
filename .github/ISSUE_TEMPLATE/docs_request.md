@@ -16,8 +16,8 @@ assignees: ""
 
 <!-- 해당하는 항목에 체크해주세요. -->
 
-- [ ] `docs/erd.md` — 테이블 정의 / 관계
-- [ ] `docs/api-spec.md` — 엔드포인트 명세
+- [ ] `docs/erd/` — 테이블 정의 / 관계
+- [ ] `docs/api/` — 엔드포인트 명세
 - [ ] `docs/architecture.md` — 구조 / 요청 흐름
 - [ ] `CLAUDE.md` — 항상 지킬 핵심 규칙
 - [ ] `.claude/rules/___.md` — 영역별 규칙
@@ -47,5 +47,5 @@ assignees: ""
 ## 6. 완료 조건 (Acceptance Criteria)
 
 - [ ] 문서 내용이 현재 코드와 일치함
-- [ ] 문서 상단의 "최종 수정" 날짜 갱신 (`docs/` 문서인 경우)
+- [ ] 문서 상단의 "최종 수정" 날짜 갱신 (`docs/erd/` · `docs/api/`는 폴더의 `README.md`)
 - [ ] 

@@ -1,7 +1,7 @@
 # 아키텍처
 
 > 최종 수정: 2026-11-14
-> 전체 구조와 요청 처리 흐름. 세부 규칙은 `.claude/rules/`, 테이블은 `docs/erd.md`, 엔드포인트는 `docs/api-spec.md`.
+> 전체 구조와 요청 처리 흐름. 세부 규칙은 `.claude/rules/`, 테이블은 `docs/erd/`, 엔드포인트는 `docs/api/`.
 
 ## 기술 스택
 
@@ -150,7 +150,7 @@ SecurityFilterChain(인증) → IdempotencyFilter
      5xx · 처리되지 않은 예외 → 그대로 둠(2분 만료) — 커밋 후 응답 실패의 즉시 재실행 방지
 ```
 
-새 POST에 적용할 때는 컨트롤러 메서드에 `@Idempotent`(프론트가 아직 헤더를 보내지 않는 기존 API면 `required = false`)와 Swagger 헤더 `@Parameter`를 붙이고 `docs/api-spec.md`에 필수 · 선택을 적는다.
+새 POST에 적용할 때는 컨트롤러 메서드에 `@Idempotent`(프론트가 아직 헤더를 보내지 않는 기존 API면 `required = false`)와 Swagger 헤더 `@Parameter`를 붙이고 `docs/api/`의 해당 도메인 파일에 필수 · 선택을 적는다.
 
 처리 중 TTL(2분)은 요청 하나가 걸릴 수 있는 최대 시간(청구 행 잠금 대기 — MySQL `innodb_lock_wait_timeout` 기본 50초 포함)보다 길어야 한다. 먼저 만료되면 같은 키의 재시도가 다시 실행된다. 처리 시간이 더 긴 API에 붙일 때는 이 값을 다시 본다.
 
@@ -198,7 +198,7 @@ GET  /api/v1/users/me/settings          profile · provider만 DB 값, 소개서
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.
-- Swagger: `/swagger-ui.html`, `/v3/api-docs`. `@Tag` · `@Operation` 요약만 담고 에러 코드별 응답은 `docs/api-spec.md`가 기준이다.
+- Swagger: `/swagger-ui.html`, `/v3/api-docs`. `@Tag` · `@Operation` 요약만 담고 에러 코드별 응답은 `docs/api/`가 기준이다.
 - 토큰 만료: AT 30분, RT 14일 (`application.yaml`의 `jwt.*`).
 
 ### DB 스키마 (Flyway)
