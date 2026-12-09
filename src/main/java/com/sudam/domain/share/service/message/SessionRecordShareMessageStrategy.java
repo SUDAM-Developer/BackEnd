@@ -1,0 +1,85 @@
+package com.sudam.domain.share.service.message;
+
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.record.entity.SessionRecord;
+import com.sudam.domain.record.repository.SessionRecordRepository;
+import com.sudam.domain.share.dto.request.CreateShareRequest;
+import com.sudam.domain.share.enums.ShareKind;
+import com.sudam.domain.share.enums.ShareSourceType;
+import com.sudam.domain.share.exception.ShareException;
+import com.sudam.domain.share.exception.code.ShareErrorCode;
+import com.sudam.domain.share.service.ShareLinkFactory;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+// 오늘 근황(LESSON_UPDATE) · 다음 숙제(HOMEWORK): 기록한 회차만 보낼 수 있다. 메시지만으로 다 보여 주므로 따로 화면이 없고 버튼도 없다.
+// 카카오 피드 템플릿은 링크가 필수라 받는 사람 링크 루트를 넣는다.
+@Component
+@RequiredArgsConstructor
+public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
+
+    private final SessionRecordRepository sessionRecordRepository;
+    private final ShareRecipientFinder recipientFinder;
+    private final ShareLinkFactory shareLinkFactory;
+
+    @Override
+    public Set<ShareKind> kinds() {
+        return Set.of(ShareKind.LESSON_UPDATE, ShareKind.HOMEWORK);
+    }
+
+    @Override
+    public ShareDraft create(Long teacherId, CreateShareRequest request) {
+        Long sessionId = request.sourceId();
+
+        // 해당 회차id로 선생님 본인 과외의 회차 기록을 가져온다.
+        SessionRecord record = sessionRecordRepository.findWithTutoringBySessionId(sessionId)
+                .filter(found -> ShareRecipientFinder.isOwnedBy(found.getSession().getTutoring(), teacherId))
+                .orElseThrow(() -> new ShareException(ShareErrorCode.SESSION_RECORD_NOT_FOUND));
+
+        // 공유 목적이 HOMEWORK일 때, 다음 숙제가 없다면 예외를 반환한다.
+        boolean homework = request.kind() == ShareKind.HOMEWORK;
+        if (homework && !StringUtils.hasText(record.getNextHomework())) {
+            throw new ShareException(ShareErrorCode.HOMEWORK_EMPTY);
+        }
+
+        Tutoring tutoring = record.getSession().getTutoring();
+        Participant recipient = recipientFinder.find(tutoring, request.participantId());
+
+        return new ShareDraft(recipient, ShareSourceType.SESSION, sessionId,
+                shareLinkFactory.rootUrl(recipient.getLinkToken()),
+                tutoring.getStudentName() + (homework ? " 학생 다음 숙제" : " 학생 오늘 수업 근황"),
+                homework ? record.getNextHomework() : lessonSummary(record),
+                null);
+    }
+
+    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 "집중력이 좋았어요"". 값이 없는 부분은 뺀다.
+    private static String lessonSummary(SessionRecord record) {
+        List<String> parts = new ArrayList<>();
+        parts.add("이해도 " + switch (record.getUnderstanding()) {
+            case HIGH -> "상";
+            case MEDIUM -> "중";
+            case LOW -> "하";
+        });
+        if (record.getPreviousHomeworkResult() != null) {
+            parts.add("지난 숙제 " + switch (record.getPreviousHomeworkResult()) {
+                case DONE -> "완료";
+                case PARTIAL -> "일부 완료";
+                case NOT_DONE -> "안 함";
+            });
+        }
+        if (StringUtils.hasText(record.getNextHomework())) {
+            parts.add("다음 숙제 " + record.getNextHomework());
+        }
+        // 관찰 한 줄은 선생님이 쓴 문장 그대로 공개한다 (ERD 2.3.2 '선생님 한 줄').
+        if (StringUtils.hasText(record.getObservationMemo())) {
+            parts.add("선생님 한 줄 \"" + record.getObservationMemo() + "\"");
+        }
+        return String.join(SEPARATOR, parts);
+    }
+}
