@@ -9,11 +9,15 @@ import java.time.LocalDate;
 public record LessonRef(Long sessionId, Long scheduleId, LocalDate originalDate) {
 
     public LessonRef {
-        boolean bySession = sessionId != null && scheduleId == null && originalDate == null;
-        boolean bySchedule = sessionId == null && scheduleId != null && originalDate != null;
-        if (!bySession && !bySchedule) {
+        if (!isValid(sessionId, scheduleId, originalDate)) {
             throw new IllegalArgumentException("sessionId 또는 (scheduleId, originalDate) 중 하나만 있어야 합니다.");
         }
+    }
+
+    public static boolean isValid(Long sessionId, Long scheduleId, LocalDate originalDate) {
+        boolean bySession = sessionId != null && scheduleId == null && originalDate == null;
+        boolean bySchedule = sessionId == null && scheduleId != null && originalDate != null;
+        return bySession || bySchedule;
     }
 
     public static LessonRef ofSession(Long sessionId) {

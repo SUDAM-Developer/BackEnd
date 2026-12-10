@@ -23,9 +23,7 @@ public record CancelSessionRequest(
     // LessonRef 생성자가 던지기 전에 400으로 막는다. 결과 키는 lessonRef다.
     @AssertTrue(message = "sessionId 또는 (scheduleId, originalDate) 중 하나만 보내 주세요.")
     public boolean isLessonRef() {
-        boolean bySession = sessionId != null && scheduleId == null && originalDate == null;
-        boolean bySchedule = sessionId == null && scheduleId != null && originalDate != null;
-        return bySession || bySchedule;
+        return LessonRef.isValid(sessionId, scheduleId, originalDate);
     }
 
     public LessonRef toLessonRef() {
