@@ -1,5 +1,6 @@
 package com.sudam.domain.record.service;
 
+import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.response.RecordFormResponse;
@@ -15,7 +16,10 @@ import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SlotCycle;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.entity.TutoringPolicies;
+import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
+import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,7 @@ public class RecordFormService {
     private final TutoringScheduleRepository tutoringScheduleRepository;
     private final LessonCalendar lessonCalendar;
     private final CycleRepository cycleRepository;
+    private final TutoringPolicyRepository tutoringPolicyRepository;
     private final TextbookRepository textbookRepository;
     private final SessionProgressRepository sessionProgressRepository;
     private final SessionRecordRepository sessionRecordRepository;
@@ -82,9 +87,8 @@ public class RecordFormService {
         }
 
         // 5. 사이클 확인: 진행 중 사이클이 없으면(수업 종료 등) 저장할 수 없으므로 RECORD409_2.
-        if (cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS).isEmpty()) {
-            throw new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE);
-        }
+        Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
+                .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
 
         // 6. 사이클 순번: 일정 탭과 같은 계산기로 구한다. 오늘 이후 회차는 예측으로 계산되므로
         //    예측 범위(until)가 그 날짜를 포함하도록, 지난 날짜면 오늘 · 오늘 이후면 그 날짜까지로 잡는다.
@@ -92,8 +96,14 @@ public class RecordFormService {
         LocalDate until = originalDate.isBefore(today) ? today : originalDate;
         SlotCycle cycle = lessonCalendar.timelines(List.of(tutoring), until).get(tutoringId).cycleOf(lesson);
 
-        // 7. 교재 · 지난 숙제를 모아 응답을 만든다.
-        return RecordFormResponse.of(lesson, tutoring.getStudentName(), cycle,
+        // 7. 휴강 시트 안내 문구: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부.
+        boolean sameDayCancelRecognized = TutoringPolicies.applicableTo(
+                        tutoringPolicyRepository.findAllByTutoringId(tutoringId), inProgress.getCycleNo())
+                .map(TutoringPolicy::isSameDayCancelRecognized)
+                .orElse(false);
+
+        // 8. 교재 · 지난 숙제를 모아 응답을 만든다.
+        return RecordFormResponse.of(lesson, tutoring.getStudentName(), sameDayCancelRecognized, cycle,
                 textbooksOf(tutoringId, originalDate), previousHomeworkOf(tutoringId, originalDate));
     }
 
