@@ -18,9 +18,11 @@ import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SlotCycle;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
+import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -71,6 +73,7 @@ class RecordFormServiceTest {
     @Mock private TutoringScheduleRepository tutoringScheduleRepository;
     @Mock private LessonCalendar lessonCalendar;
     @Mock private CycleRepository cycleRepository;
+    @Mock private TutoringPolicyRepository tutoringPolicyRepository;
     @Mock private TextbookRepository textbookRepository;
     @Mock private SessionProgressRepository sessionProgressRepository;
     @Mock private SessionRecordRepository sessionRecordRepository;
@@ -83,7 +86,8 @@ class RecordFormServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL);
         recordFormService = new RecordFormService(tutoringRepository, tutoringScheduleRepository, lessonCalendar,
-                cycleRepository, textbookRepository, sessionProgressRepository, sessionRecordRepository, clock);
+                cycleRepository, tutoringPolicyRepository, textbookRepository, sessionProgressRepository,
+                sessionRecordRepository, clock);
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -114,6 +118,7 @@ class RecordFormServiceTest {
         assertThat(response.endTime()).isEqualTo(LocalTime.of(19, 30));
         assertThat(response.sessionType()).isEqualTo(SessionType.REGULAR);
         assertThat(response.studentName()).isEqualTo("윤서아");
+        assertThat(response.sameDayCancelRecognized()).isTrue();
         assertThat(response.noInCycle()).isEqualTo(8);
         assertThat(response.cycle()).isEqualTo(new RecordFormResponse.CycleSummary(2, 7, 9));
         assertThat(response.textbooks()).isEmpty();
@@ -263,6 +268,10 @@ class RecordFormServiceTest {
         CycleTimeline timeline = mock(CycleTimeline.class);
         given(timeline.cycleOf(lesson)).willReturn(new SlotCycle(2, 8, 7, 9, false, true));
         given(lessonCalendar.timelines(any(), any())).willReturn(Map.of(TUTORING_ID, timeline));
+        // 정책 생성은 P0에서 항상 미인정이라, 값이 응답까지 이어지는지 보려고 인정 정책을 mock으로 둔다.
+        TutoringPolicy policy = mock(TutoringPolicy.class);
+        given(policy.isSameDayCancelRecognized()).willReturn(true);
+        given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy));
     }
 
     private void givenTutoringAndSchedule() {

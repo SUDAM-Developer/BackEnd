@@ -115,7 +115,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 인정 여부: 기록 · 보강 기록은 TRUE. 휴강은 사유가 STUDENT_SAME_DAY이고 정책의 same_day_cancel_recognized가 TRUE일 때만 TRUE, 나머지는 FALSE (2.2.5).
 - 시간을 바꾼 회차를 나중에 기록하면 같은 행이 COMPLETED로 바뀌고 time_changed_at은 남아요.
 - cycle_id를 미인정 휴강에 넣지 않는 이유: 다음 주 수업을 미리 휴강한 뒤 그 사이 정산이 되면, 처리 시점 사이클에 휴강이 잘못 잡혀요.
-- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.session.entity.Session`이에요. `cycle_id`는 `Cycle` 연관관계(`@ManyToOne(LAZY)`, NULL 허용)예요. 기록 API 범위의 컬럼만 두고 `cancel_reason` · `canceled_at` · `time_changed_at`은 휴강 · 시간 변경 기능에서 추가해요. 생성은 정규 회차 기록용 `Session.completeRegular`(REGULAR · COMPLETED · 인정 회차)만 있어요. UNSIGNED는 붙이지 않았어요.
+- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.session.entity.Session`이에요. `cycle_id`는 `Cycle` 연관관계(`@ManyToOne(LAZY)`, NULL 허용)예요. `time_changed_at`은 시간 변경 기능에서 추가해요. `cancel_reason` · `canceled_at`은 휴강(#91, V3)에서 추가했고 enum은 `CancelReason`이에요. 생성은 정적 팩토리로만 해요: 정규 회차 기록 `Session.completeRegular`(REGULAR · COMPLETED · 인정 회차), 저장 전 정규 회차 휴강 `Session.cancelRegular`(REGULAR · CANCELED). 저장된 SCHEDULED 행의 휴강은 `cancel`로 상태를 바꿔요. UNSIGNED는 붙이지 않았어요.
 
 ### makeup_requests (보강 요청)
 

@@ -1,6 +1,8 @@
 package com.sudam.domain.participant.repository;
 
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -41,6 +43,10 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             order by p.tutoring.id, p.id
             """)
     List<Participant> findActiveParents(@Param("tutoringIds") Collection<Long> tutoringIds);
+
+    // 과외에 이 수신 상태인 학부모(삭제 안 됨)가 있는지. 휴강 완료의 [보강 조율하기] 표시(AGREED)에 쓴다.
+    boolean existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(
+            Long tutoringId, ParticipantRole role, NotificationConsent notificationConsent);
 
     // 초대 수락: PENDING일 때만 AGREED로 바꾼다. 벌크 UPDATE
     @Modifying

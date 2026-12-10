@@ -17,7 +17,7 @@
 {
   "sessionId": null, "scheduleId": 31, "originalDate": "2026-09-30",
   "sessionDate": "2026-09-30", "startTime": "18:00", "endTime": "19:30",
-  "sessionType": "REGULAR", "studentName": "윤서아", "noInCycle": 8,
+  "sessionType": "REGULAR", "studentName": "윤서아", "sameDayCancelRecognized": false, "noInCycle": 8,
   "cycle": { "cycleNo": 1, "recognizedCount": 7, "settlementSessionCount": 8 },
   "textbooks": [
     { "textbookId": 11, "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "lastPosition": 6 },
@@ -33,6 +33,7 @@
 - `previousHomework`: 이 회차 날짜보다 앞선 직전 기록의 `nextHomework`. 직전 기록에 숙제가 없으면 더 이전으로 거슬러 가지 않고 `null`.
 - '앞선' 기준이라 지난 수업을 늦게 기록해도 그 시점의 진도 · 숙제가 나온다.
 - `sessionId` · `record`: 지금은 항상 `null` (`record`는 기록 수정에서 채운다).
+- `sameDayCancelRecognized`: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구("{학생} 학생의 정책은 {인정/미인정}")용이고, 실제 인정 여부는 휴강 저장 응답의 `isRecognized`를 쓴다.
 - 이미 정산된 날짜인지는 검사하지 않는다 (저장 API와 같음. 일정 탭은 그런 회차를 만들지 않는다).
 
 | 상황 | HTTP | code |
@@ -88,5 +89,54 @@
 | 정산할 정책 없음 (데이터 이상) | 500 | `SETTLEMENT500_1` |
 
 동시 요청은 고려하지 않는다. 같은 회차를 동시에 저장하면 늦은 요청은 유니크 제약으로 `COMMON500`.
+
+## 휴강
+
+### 휴강 저장 — `POST /api/v1/tutorings/{tutoringId}/cancellations` (`201`, `SESSION201_1`)
+
+회차 하나를 휴강으로 저장한다. 휴강 시트(T-10) [완료]에서 부르고, 응답은 휴강 완료 화면에 쓴다. 카톡은 보내지 않는다.
+
+| 요청 필드 | 필수 | 제약 |
+| --- | --- | --- |
+| `sessionId` | 조건부 | 저장된 회차 (보강 · 시간 변경) |
+| `scheduleId` · `originalDate` | 조건부 | 저장 전 정규 회차. `yyyy-MM-dd`, 일정 요일 · 적용 기간 · 과외 기간 안. 미래 날짜도 된다 |
+| `cancelReason` | O | `STUDENT_SAME_DAY`(학생 당일 취소) / `STUDENT_ADVANCE`(학생 사전 취소) / `TEACHER`(선생님 사정) / `HOLIDAY`(공휴일) |
+
+`sessionId` 또는 (`scheduleId`, `originalDate`) 중 하나만 보낸다.
+
+```json
+{ "scheduleId": 31, "originalDate": "2026-10-14", "cancelReason": "TEACHER" }
+```
+
+응답:
+
+```json
+{
+  "sessionId": 1201,
+  "cancelReason": "TEACHER",
+  "isRecognized": false,
+  "recognizedCount": 0,
+  "settlementSessionCount": 8,
+  "canRequestMakeup": true,
+  "settlement": { "settled": false, "cycleId": null, "reportId": null, "invoiceId": null }
+}
+```
+
+- 저장 전 정규 회차면 CANCELED 행을 만들고, 저장된 SCHEDULED 행이면 새 행 없이 그 행을 CANCELED로 바꾼다.
+- `isRecognized`: `STUDENT_SAME_DAY`이고 진행 중 사이클 정책의 `same_day_cancel_recognized`가 TRUE일 때만 true (P0 정책은 항상 FALSE). 인정 휴강은 진행 중 사이클에 들어가고, 미인정 휴강은 `cycle_id`가 NULL이다.
+- `recognizedCount` · `settlementSessionCount`: 진행 중 사이클의 인정 회차 / 정산 회차 ('인정 회차는 그대로 0/8'). 인정 휴강이면 이번 휴강을 포함한다. 정산했으면 방금 닫은 사이클 기준.
+- `canRequestMakeup`: [보강 조율하기]를 보여 줄지. 미인정 휴강이고 수신 동의(`AGREED`)한 학부모가 있을 때 true (사유 무관). false이면서 미인정이면 '학부모 연락처 동의 후 보강 날짜를 물어볼 수 있어요.'를 보여 준다.
+- `settlement`: 기록 저장 응답과 같은 형식. 인정 휴강으로 정산 회차에 닿았을 때만 같은 트랜잭션에서 정산하고 `settled: true`.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 회차 지정 방식 조합 오류 (`result.lessonRef`) / `cancelReason` 없음 (`result.cancelReason`) / 날짜 형식 · enum 오류 (`result: null`) | 400 | `COMMON400` |
+| 과외(없음 · 삭제 · 남의 과외) | 404 | `RECORD404_1` |
+| 회차 없음 · 다른 과외의 회차 · 일정에 없는 날짜 | 404 | `SESSION404_1` |
+| 이미 기록한 회차 / 이미 휴강한 회차 / 정산된 날짜 (마지막 정산 사이클의 마지막 인정 날짜 이하) | 409 | `SESSION409_1` / `_2` / `_3` |
+| 인정 휴강인데 진행 중 사이클 없음 | 409 | `RECORD409_2` |
+| 정산할 정책 없음 (데이터 이상) | 500 | `SETTLEMENT500_1` |
+
+동시 요청은 고려하지 않는다. 같은 저장 전 회차를 동시에 휴강하면 늦은 요청은 유니크 제약으로 `COMMON500`.
 
 ---

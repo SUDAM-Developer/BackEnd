@@ -36,6 +36,9 @@ public record RecordFormResponse(
 
         String studentName,
 
+        // 진행 중 사이클 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구용
+        boolean sameDayCancelRecognized,
+
         // 지금 기록하면 될 사이클 안 순번 (일정 탭 카드의 'n/N회차'와 같은 계산)
         int noInCycle,
 
@@ -106,13 +109,14 @@ public record RecordFormResponse(
      * 함수 기능: 기록 화면 응답을 만든다. 회차 · 사이클 필드는 예정 회차 계산기가 낸 값을 그대로 옮긴다.
      * @param lesson 기록할 회차 (LessonCalendar.findLesson 결과)
      * @param studentName 학생 이름
+     * @param sameDayCancelRecognized 진행 중 사이클 정책의 학생 당일 취소 인정 여부
      * @param cycle 회차의 사이클 정보 (CycleTimeline.cycleOf 결과)
      * @param textbooks 교재별 지난 진도
      * @param previousHomework 직전 기록의 다음 숙제
      * @return 기록 화면 응답
      */
-    public static RecordFormResponse of(LessonSlot lesson, String studentName, SlotCycle cycle,
-                                           List<TextbookItem> textbooks, String previousHomework) {
+    public static RecordFormResponse of(LessonSlot lesson, String studentName, boolean sameDayCancelRecognized,
+                                        SlotCycle cycle, List<TextbookItem> textbooks, String previousHomework) {
         return RecordFormResponse.builder()
                 .sessionId(lesson.sessionId())
                 .scheduleId(lesson.scheduleId())
@@ -122,6 +126,7 @@ public record RecordFormResponse(
                 .endTime(lesson.endTime())
                 .sessionType(lesson.sessionType())
                 .studentName(studentName)
+                .sameDayCancelRecognized(sameDayCancelRecognized)
                 .noInCycle(cycle.noInCycle())
                 .cycle(new CycleSummary(cycle.cycleNo(), cycle.recognizedCount(), cycle.settlementSessionCount()))
                 .textbooks(List.copyOf(textbooks))

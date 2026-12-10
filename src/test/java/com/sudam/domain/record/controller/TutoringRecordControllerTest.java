@@ -65,7 +65,7 @@ class TutoringRecordControllerTest {
     void 기록_화면_조회() throws Exception {
         // given
         RecordFormResponse response = new RecordFormResponse(null, 31L, WEDNESDAY, WEDNESDAY,
-                LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, "윤서아", 8,
+                LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, "윤서아", false, 8,
                 new RecordFormResponse.CycleSummary(1, 7, 8),
                 List.of(new RecordFormResponse.TextbookItem(11L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6)),
                 "6강 예습", null);
@@ -85,6 +85,7 @@ class TutoringRecordControllerTest {
                 .andExpect(jsonPath("$.result.endTime").value("19:30"))
                 .andExpect(jsonPath("$.result.sessionType").value("REGULAR"))
                 .andExpect(jsonPath("$.result.studentName").value("윤서아"))
+                .andExpect(jsonPath("$.result.sameDayCancelRecognized").value(false))
                 .andExpect(jsonPath("$.result.noInCycle").value(8))
                 .andExpect(jsonPath("$.result.cycle.cycleNo").value(1))
                 .andExpect(jsonPath("$.result.cycle.recognizedCount").value(7))
