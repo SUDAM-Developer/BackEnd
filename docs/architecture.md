@@ -1,6 +1,6 @@
 # 아키텍처
 
-> 최종 수정: 2026-11-14
+> 최종 수정: 2026-12-09
 > 전체 구조와 요청 처리 흐름. 세부 규칙은 `.claude/rules/`, 테이블은 `docs/erd/`, 엔드포인트는 `docs/api/`.
 
 ## 기술 스택
@@ -76,7 +76,8 @@ com.sudam
 │   │   ├── repository                  # InvoiceRepository는 잠금 조회 findByIdForUpdate 제공
 │   │   └── exception                   # InvoiceException, code/InvoiceErrorCode
 │   ├── share                           # 카카오톡 공유 기록(link_shares). POST /shares가 메시지를 만들고 REQUESTED를 남긴다
-│   │   ├── service                     # ShareService(공유 정보 생성), LinkShareRecorder(확인 API가 부르는 SENT 처리, MANDATORY), ShareLinkFactory(링크 URL)
+│   │   ├── service                     # ShareService(종류로 전략을 골라 실행 · 기록 저장), LinkShareRecorder(확인 API가 부르는 SENT 처리, MANDATORY), ShareLinkFactory(링크 URL)
+│   │   │   └── message                 # ShareMessageStrategy(종류별 검증 · 메시지) 구현체 4개, ShareDraft, ShareRecipientFinder. 새 종류는 구현체만 추가
 │   │   ├── entity/LinkShare.java       # request(받는 사람, 종류, 원인)
 │   │   └── exception                   # ShareException, code/ShareErrorCode · ShareSuccessCode
 │   └── settlement                      # 정산 실행 (컨트롤러 없음. 기록 저장이 같은 트랜잭션에서 호출)

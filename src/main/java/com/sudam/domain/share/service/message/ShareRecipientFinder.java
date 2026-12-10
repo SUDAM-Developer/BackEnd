@@ -1,0 +1,51 @@
+package com.sudam.domain.share.service.message;
+
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
+import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.participant.enums.ReceiveMethod;
+import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.share.exception.ShareException;
+import com.sudam.domain.share.exception.code.ShareErrorCode;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.Objects;
+
+@Component
+@RequiredArgsConstructor
+public class ShareRecipientFinder {
+
+    private final ParticipantRepository participantRepository;
+
+    /***
+     * 함수 기능: 그 과외의 삭제되지 않은 학부모이고 링크 토큰이 있으며 수신을 거부하지 않은 받는 사람을 찾는다.
+     * @param tutoring      공유할 원인 데이터의 과외
+     * @param participantId 받는 사람 (participants.id)
+     * @return 받는 사람
+     * @throws ShareException 없거나 남의 과외 참여자면 SHARE404_1, 수신을 거부했으면 SHARE409_1
+     */
+    public Participant find(Tutoring tutoring, Long participantId) {
+
+        Participant recipient = participantRepository.findById(participantId)
+                .filter(found -> Objects.equals(found.getTutoring().getId(), tutoring.getId()))
+                .filter(found -> found.getRemovedAt() == null)
+                .filter(found -> found.getRole() == ParticipantRole.PARENT)
+                .filter(found -> found.getLinkToken() != null)
+                .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
+
+        // 받지 않기로 했거나 첫 입장에서 수신을 거부한 사람에게는 보내지 않는다 (초대 수락 대기는 보낼 수 있다).
+        if (recipient.getReceiveMethod() == ReceiveMethod.NONE
+                || recipient.getNotificationConsent() == NotificationConsent.REJECTED) {
+            throw new ShareException(ShareErrorCode.RECIPIENT_REJECTED);
+        }
+
+        return recipient;
+    }
+
+    // 선생님 본인 과외이고 삭제되지 않은 과외인지 확인한다.
+    public static boolean isOwnedBy(Tutoring tutoring, Long teacherId) {
+        return Objects.equals(tutoring.getTeacher().getId(), teacherId) && !tutoring.isDeleted();
+    }
+}

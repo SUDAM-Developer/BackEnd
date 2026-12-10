@@ -23,6 +23,11 @@ import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.service.message.InviteShareMessageStrategy;
+import com.sudam.domain.share.service.message.InvoiceShareMessageStrategy;
+import com.sudam.domain.share.service.message.ReportShareMessageStrategy;
+import com.sudam.domain.share.service.message.SessionRecordShareMessageStrategy;
+import com.sudam.domain.share.service.message.ShareRecipientFinder;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -62,6 +67,7 @@ class ShareServiceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 1, 21, 0);
+    private static final Clock CLOCK = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
     private static final Long TEACHER_ID = 1L;
     private static final Long OTHER_TEACHER_ID = 2L;
     private static final Long REPORT_ID = 21L;
@@ -82,9 +88,15 @@ class ShareServiceTest {
 
     @BeforeEach
     void setUp() {
-        shareService = new ShareService(settlementReportRepository, invoiceRepository, sessionRecordRepository,
-                participantRepository, linkShareRepository, new ShareLinkFactory("https://sudam.app"),
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+        // 전략은 Mock이 아닌 실제 객체로 넣어 리팩토링 전과 같은 기대값으로 검증한다.
+        ShareRecipientFinder recipientFinder = new ShareRecipientFinder(participantRepository);
+        ShareLinkFactory linkFactory = new ShareLinkFactory("https://sudam.app");
+        shareService = new ShareService(List.of(
+                new ReportShareMessageStrategy(settlementReportRepository, invoiceRepository, recipientFinder, linkFactory),
+                new InvoiceShareMessageStrategy(invoiceRepository, recipientFinder, linkFactory),
+                new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory),
+                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory)),
+                linkShareRepository, CLOCK);
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
                 "한서윤", List.of(Subject.ENGLISH), null), TEACHER_ID);
@@ -513,6 +525,18 @@ class ShareServiceTest {
             assertErrorCode(() -> shareService.create(TEACHER_ID,
                     new CreateShareRequest(ShareKind.SETTLEMENT_REPORT, null, PARENT_ID)), "SHARE400_2");
         }
+    }
+
+    @Test
+    @DisplayName("같은 종류를 맡은 전략이 둘이면 생성할 때 IllegalStateException이 발생해 기동이 실패한다")
+    void 같은_종류_전략_중복() {
+        // given
+        InviteShareMessageStrategy invite = new InviteShareMessageStrategy(participantRepository,
+                new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"));
+
+        // when & then
+        assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, CLOCK))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private void givenSavedShareId(Long id) {
