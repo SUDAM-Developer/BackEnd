@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * 수입 탭 교육비 한 줄. 입금 현황 목록(GET /invoices)과 입금 확인 응답(POST /invoices/{id}/payments)이
- * 이 변환 하나를 같이 쓴다. 금액 이름의 뜻은 docs/api-spec.md '계산 값 이름'을 따른다.
+ * 이 변환 하나를 같이 쓴다. 금액 이름의 뜻은 docs/api/README.md '금액 이름'을 따른다.
  *
  * @param invoiceId            청구 ID
  * @param tutoringId           과외 ID

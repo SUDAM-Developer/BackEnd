@@ -1,0 +1,55 @@
+# API — 카카오톡 공유
+
+> 공통 규칙 · 응답 형식 · 성공/에러 코드: [README](./README.md)
+
+## 카카오톡 공유
+
+학부모 · 학생에게 가는 메시지는 모두 선생님의 카카오톡 공유로 나간다. 흐름: ① `POST /shares`로 메시지를 받고 공유 기록을 `REQUESTED`로 남긴다 → ② 프론트가 카카오 공유 창을 띄운다 → ③ 보낸 뒤 원인 데이터의 확인 API(리포트 `POST /reports/{id}/send`, 입금 안내 `POST /invoices/{id}/renotifications`)를 부르면 원인이 바뀌고 그 공유도 `SENT`(`MANUAL`)가 된다. 근황 · 숙제(`LESSON_UPDATE` · `HOMEWORK`)는 아직 확인 API가 없어 `REQUESTED`로 남는다. 카카오 웹훅(`WEBHOOK`)은 UT 이후.
+
+### 공유 정보 생성 — `POST /api/v1/shares` (`201`, `SHARE201_1`)
+
+```json
+{ "kind": "SETTLEMENT_REPORT", "sourceId": 21, "participantId": 12 }
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `kind` | String | O | 공유 종류. 지금은 `SETTLEMENT_REPORT`(정산 리포트) · `PAYMENT_RESEND`(입금 안내 다시) · `LESSON_UPDATE`(오늘 근황) · `HOMEWORK`(다음 숙제) · `INVITE`(과외 초대) · `INVITE_RESEND`(초대 다시) · `FIRST_INVOICE`(첫 교육비 안내)만 지원 |
+| `sourceId` | Long | 초대 계열 외 O | `SETTLEMENT_REPORT` = 리포트 ID, `PAYMENT_RESEND` · `FIRST_INVOICE` = 청구 ID(`FIRST_INVOICE`는 과외 만들기 응답의 `firstInvoice.invoiceId`), `LESSON_UPDATE` · `HOMEWORK` = 기록한 회차 ID(`sessions.id`, 기록 저장 응답의 `sessionId`). `INVITE` · `INVITE_RESEND`는 받지 않는다(보내도 무시) |
+| `participantId` | Long | O | 받는 사람 (그 과외의 학부모). 리포트 조회 · 입금 현황의 `parents[].participantId`, 과외 만들기 응답의 `participants[].participantId` |
+
+```json
+{
+  "shareId": 501,
+  "url": "https://sudam.app/l/{토큰}/reports/21",
+  "title": "윤서아 학생 8회차 정산 리포트",
+  "description": "수업 8/8회 · 숙제 수행률 88% · 다음 8회차 교육비 360,000원",
+  "buttonTitle": "링크로 보기"
+}
+```
+
+- `url`: 받는 사람의 링크 화면. `{app.link.base-url}/l/{token}/reports/{reportId}`(리포트) · `/l/{token}/invoices/{invoiceId}`(교육비) · `/l/{token}`(근황 · 숙제 · 초대, 링크 루트). base-url은 로컬 `http://localhost:8081`, 개발 서버 `${FRONT_BASE_URL}`. 토큰은 참여자마다 하나다.
+- `SETTLEMENT_REPORT`: 제목 `{학생} 학생 {정산 회차}회차 정산 리포트`, 설명 `수업 {진행}/{정산}회 · 숙제 수행률 {n}% · {청구 이름} 교육비 {금액}원`(숙제 결과 · 함께 보낸 청구가 없으면 그 부분은 뺀다), 버튼 `링크로 보기`. **코멘트를 확인한 리포트만** 공유할 수 있다(발송 확인과 같은 규칙). 이미 보낸 리포트도 다시 공유할 수 있다.
+- `PAYMENT_RESEND`: 제목 `{학생} 학생 교육비 안내`, 설명 `{청구 이름} 교육비 {금액}원`(일부 입금이면 ` · 남은 금액 {잔액}원`), 버튼 `교육비 보기`. 학부모 교육비 화면 API는 아직 없다.
+- `LESSON_UPDATE`: 제목 `{학생} 학생 오늘 수업 근황`, 설명 `이해도 {상/중/하} · 지난 숙제 {완료/일부 완료/안 함} · 다음 숙제 {내용} · 선생님 한 줄 "{관찰 한 줄}"`(지난 숙제 결과 · 다음 숙제 · 관찰 한 줄이 없으면 그 부분은 뺀다), 버튼 없음(`buttonTitle: null`).
+- `HOMEWORK`: 제목 `{학생} 학생 다음 숙제`, 설명 `{다음 숙제}`, 버튼 없음(`buttonTitle: null`). 다음 숙제가 빈 회차는 보낼 수 없다.
+- `INVITE` · `INVITE_RESEND`: 제목 `과외 초대`, 설명 `{선생님} 선생님이 {학생} 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.`, 버튼 `수업계획서 보기`(Figma `카카오톡 발송 예시/과외 초대`). 두 종류는 메시지가 같고 기록의 `kind`만 다르다. 원인 데이터가 없어 기록의 `source_type` · `source_id`는 `NULL`이다. **초대 수락 여부와 관계없이** 만들 수 있다: 수락은 어느 링크든 처음 열 때 처리되고(#77) 이미 `AGREED`면 다시 열어도 바뀌지 않는다. [초대 링크 다시 보내기]를 언제 보일지는 프론트가 받는 사람 상태로 정한다.
+- `FIRST_INVOICE`: 제목 `첫 교육비 안내`, 설명 `{학생} 학생 {청구 이름} 교육비 {금액}원 · 입금 계좌`(예: `윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌`), 버튼 `계좌 보기`(Figma S19). **첫 청구(`invoices.kind = FIRST`)만** 보낼 수 있고, 다음 청구는 `PAYMENT_RESEND`로 보낸다. 취소 · 입금 완료 청구는 `PAYMENT_RESEND`와 같이 막는다.
+- 근황 · 숙제는 **기록한 회차만** 공유할 수 있다. 과외의 근황 공유 빈도(`parent_update_frequency`)와 관계없이 보낼 수 있다. 받는 사람은 지금은 학부모만이다. **메시지만으로 다 보여 주므로 따로 회차 화면(조회 API)이 없다.** 프론트는 카카오 피드 템플릿에서 버튼을 빼고, 필수인 `content.link`에 `url`(링크 루트)을 넣는다. 피드 설명은 길면 잘린다.
+- 같은 종류 · 같은 원인 · 같은 받는 사람의 이전 `REQUESTED`는 `DISMISSED`로 바뀐다 (공유 창을 여러 번 열어도 할 일은 1건). 같은 회차의 근황과 숙제는 서로 정리하지 않는다. 초대처럼 원인이 `NULL`이면 `NULL`끼리 같은 원인으로 본다.
+- 받는 사람: 그 과외의 삭제되지 않은 학부모이고 링크 토큰이 있어야 한다. 받지 않기(`receive_method = NONE`) · 수신 거부(`notification_consent = REJECTED`)면 보낼 수 없다. 초대 수락 대기(`PENDING`)는 보낼 수 있다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `kind` · `participantId` 없음(`result`에 필드별 메시지), 없는 `kind` 값, 깨진 JSON | 400 | `COMMON400` |
+| 아직 지원하지 않는 종류 / `sourceId` 없음 | 400 | `SHARE400_1` / `SHARE400_2` |
+| 받는 사람이 없음 · 다른 과외 · 삭제됨 · 학부모 아님 · 링크 없음 | 404 | `SHARE404_1` |
+| 리포트 없음 · 남의 리포트 / 청구 없음 · 남의 청구 | 404 | `REPORT404_1` / `INVOICE404_1` |
+| 회차 없음 · 남의 과외 회차 · 기록하지 않은 회차 (근황 · 숙제) | 404 | `SHARE404_2` |
+| 코멘트 확인 전 리포트 | 409 | `REPORT409_2` |
+| 취소된 청구 / 입금 완료된 청구 | 409 | `INVOICE409_1` / `INVOICE409_3` |
+| 수신 거부한 받는 사람 | 409 | `SHARE409_1` |
+| 다음 숙제가 빈 회차로 `HOMEWORK` | 409 | `SHARE409_2` |
+| 첫 청구(`FIRST`)가 아닌 청구로 `FIRST_INVOICE` | 409 | `SHARE409_3` |
+
+---
