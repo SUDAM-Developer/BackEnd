@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "휴강", description = "휴강 API")
+@Tag(name = "휴강 · 보강", description = "휴강 · 보강 API")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/tutorings/{tutoringId}")
