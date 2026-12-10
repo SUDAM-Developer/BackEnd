@@ -122,7 +122,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 | 컬럼 | 타입 | 제약 | 설명 |
 | --- | --- | --- | --- |
 | `id` | BIGINT UNSIGNED | PK |  |
-| `canceled_session_id` | BIGINT UNSIGNED | NOT NULL, UNIQUE, FK → sessions | 선생님 사정 휴강 회차(미인정). 휴강 1건당 요청 1건 |
+| `canceled_session_id` | BIGINT UNSIGNED | NOT NULL, UNIQUE, FK → sessions | 미인정 휴강 회차(사유 무관). 휴강 1건당 요청 1건 |
 | `status` | ENUM(‘SENT’,‘SELECTED’,‘OTHER_DATE_REQUESTED’) | NOT NULL | 선택 대기 / 선택됨 / 다른 날짜 요청 |
 | `candidates` | JSON | NOT NULL | 선생님이 고른 후보 1~3개 [{“date”:“2026-11-20”,“startTime”:“18:00”}, …]. 종료 시각 = 시작 + 원래 수업 길이 |
 | `candidates_sent_at` | DATETIME | NOT NULL | 지금 후보를 보낸 시각. 다시 보내면 갱신하고 이전 카드의 후보는 비활성 (9.3.1) |
@@ -136,6 +136,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 학부모 선택: UPDATE … SET status = ‘SELECTED’ WHERE id = ? AND status = ‘SENT’. 영향받은 행이 0이면 409 ALREADY_SELECTED. 같은 트랜잭션에서 보강 회차(sessions, MAKEUP, SCHEDULED) 생성 후 makeup_session_id 연결. 지난 날짜 후보는 고를 수 없어요.
 - [다른 날짜 요청] → OTHER_DATE_REQUESTED + 선생님 푸시. 선생님이 후보를 다시 보내면 candidates · candidates_sent_at을 바꾸고 SENT로 돌아가요.
 - 48시간 무응답은 link_shares.sent_at으로, 후보 만료(모두 지남)는 조회 시점에 계산해요. 수업 종료(7.1.2) 때 선택 대기 · 다른 날짜 요청 상태의 요청은 삭제해요.
+- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.makeup.entity.MakeupRequest`, 테이블은 V4(#92)에서 만들었어요. `send_count`는 읽는 곳이 없고 후보 다시 보내기가 범위 밖이라 만들지 않았어요(그 기능에서 `DEFAULT 1`로 추가). `candidates` 원소는 `MakeupCandidate`(`date` · `startTime` · `endTime`)로 종료 시각까지 저장해요. 생성은 `MakeupRequest.send`(SENT)만 있어요. UNSIGNED는 붙이지 않았어요.
 
 ### teacher_events (선생님 일정)
 
