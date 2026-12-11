@@ -81,7 +81,7 @@ public class Session extends BaseTimeEntity {
     @Column(nullable = false)
     private LocalDate sessionDate;
 
-    // 시간을 바꾼 회차만 값이 있다 (수업 길이는 그대로).
+    // 시간을 바꾼 회차와 보강 · 추가 회차만 값이 있다 (시간을 바꿔도 수업 길이는 그대로).
     private LocalTime startTime;
 
     private LocalTime endTime;
@@ -101,14 +101,16 @@ public class Session extends BaseTimeEntity {
     
     @Builder(access = AccessLevel.PRIVATE)
     private Session(Tutoring tutoring, Cycle cycle, TutoringSchedule schedule, SessionType sessionType,
-                    SessionStatus status, LocalDate sessionDate, LocalDate originalDate, Boolean isRecognized,
-                    CancelReason cancelReason, LocalDateTime canceledAt) {
+                    SessionStatus status, LocalDate sessionDate, LocalTime startTime, LocalTime endTime,
+                    LocalDate originalDate, Boolean isRecognized, CancelReason cancelReason, LocalDateTime canceledAt) {
         this.tutoring = tutoring;
         this.cycle = cycle;
         this.schedule = schedule;
         this.sessionType = sessionType;
         this.status = status;
         this.sessionDate = sessionDate;
+        this.startTime = startTime;
+        this.endTime = endTime;
         this.originalDate = originalDate;
         this.isRecognized = isRecognized;
         this.cancelReason = cancelReason;
@@ -162,6 +164,25 @@ public class Session extends BaseTimeEntity {
                 .isRecognized(recognized)
                 .cancelReason(reason)
                 .canceledAt(canceledAt)
+                .build();
+    }
+
+    /***
+     * 함수 기능: 학부모가 고른 보강 후보로 보강 예정 회차를 만든다.
+     * @param tutoring 과외
+     * @param date 보강 날짜
+     * @param startTime 시작 시각
+     * @param endTime 종료 시각 (시작 + 휴강한 회차의 수업 길이, 후보에 저장된 값)
+     * @return MAKEUP · SCHEDULED 회차
+     */
+    public static Session scheduleMakeup(Tutoring tutoring, LocalDate date, LocalTime startTime, LocalTime endTime) {
+        return Session.builder()
+                .tutoring(tutoring)
+                .sessionType(SessionType.MAKEUP)
+                .status(SessionStatus.SCHEDULED)
+                .sessionDate(date)
+                .startTime(startTime)
+                .endTime(endTime)
                 .build();
     }
 
