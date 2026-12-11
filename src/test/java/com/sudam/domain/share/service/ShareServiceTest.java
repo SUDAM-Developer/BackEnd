@@ -5,6 +5,10 @@ import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.entity.InvoiceSnapshot;
 import com.sudam.domain.invoice.enums.InvoiceKind;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.makeup.entity.MakeupCandidate;
+import com.sudam.domain.makeup.entity.MakeupRequest;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
+import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
@@ -16,6 +20,7 @@ import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.entity.LinkShare;
@@ -25,6 +30,7 @@ import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.share.service.message.InviteShareMessageStrategy;
 import com.sudam.domain.share.service.message.InvoiceShareMessageStrategy;
+import com.sudam.domain.share.service.message.MakeupShareMessageStrategy;
 import com.sudam.domain.share.service.message.ReportShareMessageStrategy;
 import com.sudam.domain.share.service.message.SessionRecordShareMessageStrategy;
 import com.sudam.domain.share.service.message.ShareRecipientFinder;
@@ -50,6 +56,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -74,11 +81,13 @@ class ShareServiceTest {
     private static final Long INVOICE_ID = 12L;
     private static final Long SESSION_ID = 301L;
     private static final Long PARENT_ID = 31L;
+    private static final Long MAKEUP_REQUEST_ID = 41L;
     private static final String TOKEN = "mother-token";
 
     @Mock private SettlementReportRepository settlementReportRepository;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private SessionRecordRepository sessionRecordRepository;
+    @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private LinkShareRepository linkShareRepository;
 
@@ -95,7 +104,8 @@ class ShareServiceTest {
                 new ReportShareMessageStrategy(settlementReportRepository, invoiceRepository, recipientFinder, linkFactory),
                 new InvoiceShareMessageStrategy(invoiceRepository, recipientFinder, linkFactory),
                 new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory),
-                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory)),
+                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory),
+                new MakeupShareMessageStrategy(makeupRequestRepository, recipientFinder, linkFactory)),
                 linkShareRepository, CLOCK);
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -422,6 +432,68 @@ class ShareServiceTest {
     }
 
     @Nested
+    @DisplayName("MAKEUP")
+    class MakeupShare {
+
+        @Test
+        @DisplayName("초대 수락 전 학부모에게도 보강 링크 URL과 휴강 회차 날짜로 만든 메시지를 돌려주고 MAKEUP_REQUEST 원인으로 REQUESTED를 남긴다")
+        void 보강_공유() {
+            // given
+            given(makeupRequestRepository.findWithTutoringById(MAKEUP_REQUEST_ID)).willReturn(Optional.of(makeupRequest()));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(901L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.MAKEUP, MAKEUP_REQUEST_ID, PARENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(901L,
+                    "https://sudam.app/l/mother-token/makeup-requests/41",
+                    "보강 날짜를 골라주세요",
+                    "10월 8일 (목) 수업이 선생님 사정으로 휴강되었습니다. 편한 보강 날짜를 선택해주세요.",
+                    "날짜 고르기"));
+            LinkShare saved = savedShare();
+            assertThat(saved.getKind()).isEqualTo(ShareKind.MAKEUP);
+            assertThat(saved.getSourceType()).isEqualTo(ShareSourceType.MAKEUP_REQUEST);
+            assertThat(saved.getSourceId()).isEqualTo(MAKEUP_REQUEST_ID);
+            assertThat(saved.getStatus()).isEqualTo(ShareStatus.REQUESTED);
+            then(linkShareRepository).should().dismissRequested(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST,
+                    MAKEUP_REQUEST_ID, PARENT_ID);
+        }
+
+        @Test
+        @DisplayName("학부모가 이미 고른 보강 요청도 공유 정보를 만든다 (선택 여부는 학부모가 링크를 열 때 막는다)")
+        void 선택된_요청도_공유() {
+            // given
+            MakeupRequest selected = makeupRequest();
+            ReflectionTestUtils.setField(selected, "status", MakeupRequestStatus.SELECTED);
+            given(makeupRequestRepository.findWithTutoringById(MAKEUP_REQUEST_ID)).willReturn(Optional.of(selected));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            givenSavedShareId(902L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.MAKEUP, MAKEUP_REQUEST_ID, PARENT_ID));
+
+            // then
+            assertThat(response.shareId()).isEqualTo(902L);
+        }
+
+        @Test
+        @DisplayName("다른 선생님 과외의 보강 요청이면 MAKEUP404_2이고 공유 기록을 남기지 않는다")
+        void 남의_보강_요청() {
+            // given
+            given(makeupRequestRepository.findWithTutoringById(MAKEUP_REQUEST_ID)).willReturn(Optional.of(makeupRequest()));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(OTHER_TEACHER_ID,
+                    new CreateShareRequest(ShareKind.MAKEUP, MAKEUP_REQUEST_ID, PARENT_ID)), "MAKEUP404_2");
+            then(linkShareRepository).should(never()).save(any());
+        }
+    }
+
+    @Nested
     @DisplayName("FIRST_INVOICE")
     class FirstInvoiceShare {
 
@@ -511,11 +583,11 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("아직 지원하지 않는 종류(MAKEUP)면 SHARE400_1")
+        @DisplayName("아직 지원하지 않는 종류(TIME_CHANGE)면 SHARE400_1")
         void 지원하지_않는_종류() {
             // when & then
             assertErrorCode(() -> shareService.create(TEACHER_ID,
-                    new CreateShareRequest(ShareKind.MAKEUP, 5L, PARENT_ID)), "SHARE400_1");
+                    new CreateShareRequest(ShareKind.TIME_CHANGE, 5L, PARENT_ID)), "SHARE400_1");
         }
 
         @Test
@@ -571,6 +643,14 @@ class ShareServiceTest {
                                         String nextHomework, String observationMemo) {
         Session session = withId(Session.completeRegular(tutoring, null, null, LocalDate.of(2026, 10, 1)), SESSION_ID);
         return SessionRecord.create(session, understanding, previousHomeworkResult, nextHomework, observationMemo);
+    }
+
+    // 2026-10-08(목) 정규 회차를 선생님 사정으로 휴강하고 보낸 보강 요청
+    private MakeupRequest makeupRequest() {
+        Session canceled = withId(Session.cancelRegular(tutoring, null, null, LocalDate.of(2026, 10, 8),
+                CancelReason.TEACHER, false, NOW.minusHours(1)), SESSION_ID);
+        MakeupCandidate candidate = new MakeupCandidate(LocalDate.of(2026, 10, 10), LocalTime.of(18, 0), LocalTime.of(19, 30));
+        return withId(MakeupRequest.send(canceled, List.of(candidate), NOW.minusHours(1)), MAKEUP_REQUEST_ID);
     }
 
     private Invoice invoice(InvoiceKind kind, int amount) {

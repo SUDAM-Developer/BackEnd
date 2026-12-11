@@ -44,11 +44,13 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
                 .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
         Participant recipient = recipientFinder.find(tutoring, request.participantId());
 
-        return new ShareDraft(recipient, null, null,
-                shareLinkFactory.rootUrl(recipient.getLinkToken()),
-                "과외 초대",
-                tutoring.getTeacher().getName() + " 선생님이 " + tutoring.getStudentName()
-                        + " 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.",
-                INVITE_BUTTON);
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
+                .title("과외 초대")
+                .description(tutoring.getTeacher().getName() + " 선생님이 " + tutoring.getStudentName()
+                        + " 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.")
+                .buttonTitle(INVITE_BUTTON)
+                .build();
     }
 }

@@ -2,8 +2,9 @@ package com.sudam.domain.share.service.message;
 
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.share.enums.ShareSourceType;
+import lombok.Builder;
 
-// 공유 기록을 남기고 응답을 만드는 데 필요한 값. 공유 기록 ID만 ShareService가 저장 후 채운다.
+@Builder
 public record ShareDraft(
         Participant recipient, // 받는 사람
         ShareSourceType sourceType, // 원인 데이터 종류. 초대는 null

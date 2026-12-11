@@ -58,10 +58,14 @@ public class ReportShareMessageStrategy implements ShareMessageStrategy {
         invoiceRepository.findActiveByReportIdAndTeacherId(reportId, teacherId)
                 .ifPresent(invoice -> parts.add(invoice.displayName() + " 교육비 " + ShareMessageStrategy.won(invoice.getAmount())));
 
-        return new ShareDraft(recipient, ShareSourceType.REPORT, reportId,
-                shareLinkFactory.reportUrl(recipient.getLinkToken(), reportId),
-                report.getTutoring().getStudentName() + " 학생 " + report.getTargetCount() + "회차 정산 리포트",
-                String.join(SEPARATOR, parts),
-                REPORT_BUTTON);
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .sourceType(ShareSourceType.REPORT)
+                .sourceId(reportId)
+                .url(shareLinkFactory.reportUrl(recipient.getLinkToken(), reportId))
+                .title(report.getTutoring().getStudentName() + " 학생 " + report.getTargetCount() + "회차 정산 리포트")
+                .description(String.join(SEPARATOR, parts))
+                .buttonTitle(REPORT_BUTTON)
+                .build();
     }
 }

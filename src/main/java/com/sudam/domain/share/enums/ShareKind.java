@@ -1,6 +1,6 @@
 package com.sudam.domain.share.enums;
 
-// 카카오톡 공유 목적 (ERD link_shares.kind). 지금은 SETTLEMENT_REPORT · PAYMENT_RESEND · LESSON_UPDATE · HOMEWORK만 공유 정보를 만든다.
+// 카카오톡 공유 목적
 public enum ShareKind {
     INVITE, // 과외 초대
     INVITE_RESEND, // 과외 초대 다시

@@ -53,11 +53,15 @@ public class InvoiceShareMessageStrategy implements ShareMessageStrategy {
             description += SEPARATOR + "남은 금액 " + ShareMessageStrategy.won(invoice.balance());
         }
 
-        return new ShareDraft(recipient, ShareSourceType.INVOICE, invoice.getId(),
-                shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()),
-                invoice.getTutoring().getStudentName() + " 학생 교육비 안내",
-                description,
-                INVOICE_BUTTON);
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .sourceType(ShareSourceType.INVOICE)
+                .sourceId(invoice.getId())
+                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()))
+                .title(invoice.getTutoring().getStudentName() + " 학생 교육비 안내")
+                .description(description)
+                .buttonTitle(INVOICE_BUTTON)
+                .build();
     }
 
     // 첫 교육비 안내: 과외를 만들 때 생긴 첫 청구(FIRST)만. 다음 청구는 입금 안내 다시 보내기(PAYMENT_RESEND)로 보낸다.
@@ -68,12 +72,16 @@ public class InvoiceShareMessageStrategy implements ShareMessageStrategy {
         Participant recipient = recipientFinder.find(invoice.getTutoring(), participantId);
 
         // 예: "윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌" (Figma S19 카톡 카드)
-        return new ShareDraft(recipient, ShareSourceType.INVOICE, invoice.getId(),
-                shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()),
-                "첫 교육비 안내",
-                invoice.getTutoring().getStudentName() + " 학생 " + invoice.displayName()
-                        + " 교육비 " + ShareMessageStrategy.won(invoice.getAmount()) + SEPARATOR + "입금 계좌",
-                FIRST_INVOICE_BUTTON);
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .sourceType(ShareSourceType.INVOICE)
+                .sourceId(invoice.getId())
+                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()))
+                .title("첫 교육비 안내")
+                .description(invoice.getTutoring().getStudentName() + " 학생 " + invoice.displayName()
+                        + " 교육비 " + ShareMessageStrategy.won(invoice.getAmount()) + SEPARATOR + "입금 계좌")
+                .buttonTitle(FIRST_INVOICE_BUTTON)
+                .build();
     }
 
     // 선생님 본인 과외의 청구이고 아직 받을 돈이 남았는지(취소 · 완납이 아님) 확인한다.

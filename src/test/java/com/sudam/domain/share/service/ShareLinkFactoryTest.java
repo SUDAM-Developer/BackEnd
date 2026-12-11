@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShareLinkFactoryTest {
 
     @Test
-    @DisplayName("리포트 · 교육비 화면은 /l/{token} 뒤에 화면 경로를 붙인다")
+    @DisplayName("리포트 · 교육비 · 보강 화면은 /l/{token} 뒤에 화면 경로를 붙인다")
     void 화면별_URL() {
         // given
         ShareLinkFactory factory = new ShareLinkFactory("https://sudam.app");
@@ -17,6 +17,7 @@ class ShareLinkFactoryTest {
         // when & then
         assertThat(factory.reportUrl("Ab-_9z", 21L)).isEqualTo("https://sudam.app/l/Ab-_9z/reports/21");
         assertThat(factory.invoiceUrl("Ab-_9z", 12L)).isEqualTo("https://sudam.app/l/Ab-_9z/invoices/12");
+        assertThat(factory.makeupUrl("Ab-_9z", 41L)).isEqualTo("https://sudam.app/l/Ab-_9z/makeup-requests/41");
     }
 
     @Test
