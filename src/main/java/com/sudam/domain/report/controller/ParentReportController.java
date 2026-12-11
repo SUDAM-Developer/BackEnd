@@ -12,9 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 학부모 링크 화면용 API. 로그인 없이 참여자 링크 토큰으로 접근한다 (SecurityConfig.allowUris의 /api/v1/links/**).
- */
 @Tag(name = "학부모 링크", description = "카카오톡 링크로 여는 학부모 화면 API (로그인 없음, 링크 토큰이 열쇠)")
 @RestController
 @RequiredArgsConstructor

@@ -14,10 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 
-/**
- * 링크 토큰으로 참여자를 찾는다 (ERD 9.1.1 링크 열기 순서의 앞부분). 링크 토큰이 곧 열쇠라 로그인 없이 쓴다.
- * 링크를 처음 열면 초대 수락으로 본다 (Hi-fi L-07: 링크를 연 순간 초대 수락). 없는 토큰 반복 요청 제한은 아직 하지 않는다.
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -31,7 +27,6 @@ public class ParticipantLinkService {
      * 함수 기능: 링크 토큰으로 학부모 참여자를 찾는다. 과외 · 선생님을 함께 가져온다.
      * @param linkToken 링크 토큰 원문
      * @return 링크가 유효한 학부모
-     * @throws ParticipantException 없는 토큰, 삭제된 참여자 · 과외, 만료된 링크, 학부모가 아니면 PARTICIPANT404_1
      */
     public Participant resolveParent(String linkToken) {
         LocalDateTime now = LocalDateTime.now(clock);

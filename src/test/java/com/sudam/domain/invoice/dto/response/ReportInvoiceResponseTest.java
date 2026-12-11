@@ -29,7 +29,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 8, SEP_14, List.of()));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.invoiceId()).isEqualTo(301L);
@@ -52,7 +52,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 5, SEP_14, List.of()));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.deductionAmount()).isEqualTo(135_000);
@@ -68,7 +68,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, null, null, null));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.billedCycleStartDate()).isNull();
@@ -87,7 +87,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 8, SEP_14, canceled));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.canceledCount()).isEqualTo(2);
@@ -102,7 +102,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 3, SEP_14, List.of()));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.unitPrice()).isEqualTo(33_333);
@@ -118,7 +118,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 5, SEP_14, List.of()));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.recognizedCount()).isEqualTo(5);
@@ -137,7 +137,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, null, null, null));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.recognizedCount()).isNull();
@@ -161,7 +161,7 @@ class ReportInvoiceResponseTest {
                 InvoiceSnapshot.of(policy, 8, SEP_14, List.of()));
 
         // when
-        ReportInvoiceResponse response = ReportInvoiceResponse.of(invoice);
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice);
 
         // then
         assertThat(response.bankCode()).isNull();
