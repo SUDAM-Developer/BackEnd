@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum MakeupSuccessCode implements BaseSuccessCode {
 
+    PARENT_MAKEUP_FOUND(HttpStatus.OK, "MAKEUP200_1", "보강 요청을 조회했습니다."),
+    PARENT_MAKEUP_ANSWERED(HttpStatus.OK, "MAKEUP200_2", "보강 요청에 답변했습니다."),
     MAKEUP_REQUESTED(HttpStatus.CREATED, "MAKEUP201_1", "보강 요청을 만들었습니다."),
     ;
 
