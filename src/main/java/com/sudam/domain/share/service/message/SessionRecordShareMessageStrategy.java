@@ -51,11 +51,14 @@ public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
         Tutoring tutoring = record.getSession().getTutoring();
         Participant recipient = recipientFinder.find(tutoring, request.participantId());
 
-        return new ShareDraft(recipient, ShareSourceType.SESSION, sessionId,
-                shareLinkFactory.rootUrl(recipient.getLinkToken()),
-                tutoring.getStudentName() + (homework ? " 학생 다음 숙제" : " 학생 오늘 수업 근황"),
-                homework ? record.getNextHomework() : lessonSummary(record),
-                null);
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .sourceType(ShareSourceType.SESSION)
+                .sourceId(sessionId)
+                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
+                .title(tutoring.getStudentName() + (homework ? " 학생 다음 숙제" : " 학생 오늘 수업 근황"))
+                .description(homework ? record.getNextHomework() : lessonSummary(record))
+                .build();
     }
 
     // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 "집중력이 좋았어요"". 값이 없는 부분은 뺀다.
