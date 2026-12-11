@@ -38,6 +38,16 @@ public class ShareLinkFactory {
     }
 
     /***
+     * 함수 기능: 학부모 보강 날짜 선택 화면 URL을 만든다.
+     * @param linkToken       참여자 링크 토큰
+     * @param makeupRequestId 보강 요청 ID
+     * @return {base}/l/{token}/makeup-requests/{makeupRequestId}
+     */
+    public String makeupUrl(String linkToken, Long makeupRequestId) {
+        return linkRoot(linkToken) + "/makeup-requests/" + makeupRequestId;
+    }
+
+    /***
      * 함수 기능: 참여자 링크 루트 URL을 만든다. 과외 초대와, 따로 화면이 없는 근황 · 숙제 메시지의 링크로 쓴다.
      * @param linkToken 참여자 링크 토큰
      * @return {base}/l/{token}
