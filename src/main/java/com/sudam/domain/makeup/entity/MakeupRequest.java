@@ -1,6 +1,8 @@
 package com.sudam.domain.makeup.entity;
 
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
+import com.sudam.domain.makeup.exception.MakeupException;
+import com.sudam.domain.makeup.exception.code.MakeupErrorCode;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.global.entity.BaseTimeEntity;
@@ -92,5 +94,37 @@ public class MakeupRequest extends BaseTimeEntity {
                 .candidates(List.copyOf(candidates))
                 .candidatesSentAt(sentAt)
                 .build();
+    }
+
+    /***
+     * 함수 기능: 학부모가 고른 후보로 보강 일정을 확정한다.
+     * @param parent 후보를 고른 학부모
+     * @param makeupSession 고른 후보로 만든 보강 예정 회차
+     * @param selectedAt 고른 시각
+     * @throws MakeupException 선택 대기(SENT)가 아니면 MAKEUP409_4
+     */
+    public void select(Participant parent, Session makeupSession, LocalDateTime selectedAt) {
+        if (status != MakeupRequestStatus.SENT) {
+            throw new MakeupException(MakeupErrorCode.ALREADY_ANSWERED);
+        }
+        this.status = MakeupRequestStatus.SELECTED;
+        this.selectedBy = parent;
+        this.selectedAt = selectedAt;
+        this.makeupSession = makeupSession;
+    }
+
+    /***
+     * 함수 기능: 학부모가 다른 날짜를 요청한다. 이미 요청했으면 처음 요청 시각을 그대로 두고 성공으로 본다.
+     * @param requestedAt 요청한 시각
+     * @throws MakeupException 이미 확정이면 MAKEUP409_4
+     */
+    public void requestOtherDate(LocalDateTime requestedAt) {
+        if (status == MakeupRequestStatus.SELECTED) {
+            throw new MakeupException(MakeupErrorCode.ALREADY_ANSWERED);
+        }
+        if (status == MakeupRequestStatus.SENT) {
+            this.status = MakeupRequestStatus.OTHER_DATE_REQUESTED;
+            this.otherDateRequestedAt = requestedAt;
+        }
     }
 }

@@ -38,7 +38,7 @@ public class ReportInvoiceService {
      */
     public ReportInvoiceResponse getReportInvoice(Long teacherId, Long reportId) {
         return invoiceRepository.findActiveByReportIdAndTeacherId(reportId, teacherId)
-                .map(ReportInvoiceResponse::of)
+                .map(ReportInvoiceResponse::from)
                 .orElseThrow(() -> new InvoiceException(InvoiceErrorCode.INVOICE_NOT_FOUND));
     }
 
@@ -62,7 +62,7 @@ public class ReportInvoiceService {
         validateReportNotSent(invoice);
         invoice.adjustAmount(request.amount(), request.reason(), AdjustedBy.TEACHER);
 
-        return ReportInvoiceResponse.of(invoice);
+        return ReportInvoiceResponse.from(invoice);
     }
 
     // 발송한 리포트의 교육비는 학부모가 이미 본 금액이라 바꿀 수 없다. 리포트 엔티티가 이 도메인 밖이라 adjustAmount 대신 여기서 막는다.

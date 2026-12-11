@@ -8,7 +8,7 @@
 
 링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 지금은 리포트 열기에서만 처리하고, 수업 계획서 · 과외 안내(L-07) 조회 API도 같은 처리(`ParticipantLinkService.acceptInvite`)를 호출한다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 지금은 리포트 열기 · 보강 링크 열기에서 처리하고, 수업 계획서 · 과외 안내(L-07) 조회 API도 같은 처리(`ParticipantLinkService.acceptInvite`)를 호출한다.
 
 ### 학부모 정산 리포트 열기 — `GET /api/v1/links/{token}/reports/{reportId}` (`200`, `REPORT200_6`)
 
@@ -34,5 +34,60 @@
 | `reportId`가 숫자가 아님 | 400 | `COMMON400` |
 | 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
 | 리포트가 없음 · 다른 과외의 리포트 · 아직 보내지 않음 | 404 | `REPORT404_1` |
+
+### 학부모 보강 링크 열기 — `GET /api/v1/links/{token}/makeup-requests/{makeupRequestId}` (`200`, `MAKEUP200_1`)
+
+카카오톡 보강 카드(`kind = MAKEUP`)의 [날짜 고르기]로 여는 '보강 날짜 선택' 화면. 그 학부모 과외의 보강 요청만 열린다. 학부모가 링크를 처음 연 것이면 위 '첫 입장 초대 수락'도 함께 처리한다.
+
+```json
+{
+  "canceledDate": "2026-10-08",
+  "status": "SENT",
+  "candidates": [
+    { "index": 0, "date": "2026-10-10", "startTime": "18:00", "isExpired": false },
+    { "index": 1, "date": "2026-10-11", "startTime": "14:00", "isExpired": false }
+  ]
+}
+```
+
+- `canceledDate`: 휴강한 수업 날짜 (안내 문구 '{M월 D일 (요일)} 수업이 선생님 사정으로 휴강되었어요').
+- `status`: `SENT`(선택 대기) · `SELECTED`(확정, '이미 일정 확정' 화면) · `OTHER_DATE_REQUESTED`(다른 날짜 요청).
+- `candidates[].index`: 후보 순번. 답변의 `candidateIndex`로 보낸다.
+- `candidates[].isExpired`: 시작 시각이 서버 시각을 지난 후보. 모두 `true`면 '후보날짜 만료' 화면.
+- 학생 · 선생님 이름과 종료 시각은 화면에 없어 담지 않는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `makeupRequestId`가 숫자가 아님 | 400 | `COMMON400` |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 보강 요청이 없음 · 다른 과외의 요청 | 404 | `MAKEUP404_2` |
+
+### 학부모 보강 답변 — `PUT /api/v1/links/{token}/makeup-requests/{makeupRequestId}/answer` (`200`, `MAKEUP200_2`)
+
+후보 하나로 확정하거나 다른 날짜를 요청한다. 화면의 후보와 '다른 날짜'가 한 목록이고 하단 버튼 하나로 보내므로 API도 하나다. 응답은 보강 링크 열기와 같은 형식(답변 후 상태)이다.
+
+```json
+{ "choice": "CANDIDATE", "candidateIndex": 1 }
+{ "choice": "OTHER_DATE" }
+```
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `choice` | String | O | `CANDIDATE`(후보 확정) · `OTHER_DATE`(다른 날짜 요청) |
+| `candidateIndex` | Integer | `CANDIDATE`일 때 O | 고른 후보 순번 (0~2). `OTHER_DATE`면 무시 |
+
+- `CANDIDATE`: 고른 후보로 보강 예정 회차(`session_type = MAKEUP`, `status = SCHEDULED`, `schedule_id` NULL, 후보의 날짜 · 시작 · 종료 시각)를 만들고 요청을 `SELECTED`(`selected_by` · `selected_at` · `makeup_session_id`)로 바꾼다. 이 회차는 일정 daily에 보강으로 보인다.
+- `OTHER_DATE`: 요청을 `OTHER_DATE_REQUESTED`(`other_date_requested_at`)로 바꾼다. 후보가 모두 만료돼도 보낼 수 있고, 이미 `OTHER_DATE_REQUESTED`면 처음 요청 시각을 그대로 두고 성공한다.
+- 이미 확정(`SELECTED`)이면 어느 답변이든, 다른 날짜를 요청한 뒤 후보 확정이면 `MAKEUP409_4`. 실패하면 보강 회차도 남지 않는다.
+- 이미 확정된 요청에 지난 후보로 답하면 후보 검사가 먼저라 `MAKEUP400_4`가 나간다.
+- 두 학부모의 동시 선택은 아직 막지 않는다 (ERD `makeup_requests` 구현 메모).
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `choice` 없음 · 잘못된 값, `CANDIDATE`인데 `candidateIndex` 없음(`result.candidateIndexPresent`), 순번이 0~2 밖 | 400 | `COMMON400` |
+| 없는 후보 · 지난 후보 | 400 | `MAKEUP400_4` |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 보강 요청이 없음 · 다른 과외의 요청 | 404 | `MAKEUP404_2` |
+| 이미 답한 요청 (확정 뒤 어느 답변이든, 다른 날짜 요청 뒤 확정) | 409 | `MAKEUP409_4` |
 
 ---

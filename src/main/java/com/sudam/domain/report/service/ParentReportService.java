@@ -64,11 +64,10 @@ public class ParentReportService {
         // 함께 보낸 교육비 안내(취소되지 않은 청구). 리포트 화면이라 계좌는 끝 4자리만 담는다 (ERD: 전체 번호는 교육비 화면만).
         Long teacherId = parent.getTutoring().getTeacher().getId();
         ReportInvoiceResponse invoice = invoiceRepository.findActiveByReportIdAndTeacherId(reportId, teacherId)
-                .map(ReportInvoiceResponse::of)
+                .map(ReportInvoiceResponse::from)
                 .orElse(null);
 
         // 받는 사람 목록은 선생님 화면용이라 학부모에게는 내려주지 않는다.
-        return new ParentReportResponse(reportService.toResponse(report, List.of()), report.getComment(), invoice,
-                parent.getTutoring().getTeacher().getName(), report.getSentAt());
+        return ParentReportResponse.of(reportService.toResponse(report, List.of()), report, invoice);
     }
 }
