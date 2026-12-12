@@ -200,4 +200,15 @@ public class Session extends BaseTimeEntity {
         this.cancelReason = reason;
         this.canceledAt = canceledAt;
     }
+
+    /***
+     * 함수 기능: 저장된 예정 회차(보강 · 시간 변경, SCHEDULED)를 기록 완료로 바꾼다. 기록은 항상 인정 회차다.
+     *          날짜 · 시각 · 회차 타입은 그대로 두므로 시간을 바꾼 회차는 바뀐 시각이 남는다. 상태 검사는 호출하는 쪽이 한다.
+     * @param cycle 저장 시점의 진행 중 사이클
+     */
+    public void complete(Cycle cycle) {
+        this.cycle = cycle;
+        this.status = SessionStatus.COMPLETED;
+        this.isRecognized = true;
+    }
 }
