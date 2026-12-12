@@ -12,26 +12,23 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
-/**
- * 회차 기록 화면(T-10) 조회 응답. 기록할 회차와 그 회차의 사이클 순번, 교재별 지난 진도, 지난 숙제를 담는다.
- * 지금은 저장 전 정규 회차만 다루므로 sessionId · record는 항상 null이다 (저장된 회차 · 기록 수정은 2단계).
- */
+ // 회차 기록 화면 조회 응답. 기록할 회차와 그 회차의 사이클 순번, 교재별 지난 진도, 지난 숙제를 담는다.
 @Builder
 public record RecordFormResponse(
 
-        // 저장된 회차 ID. 저장 전 회차라 지금은 항상 null
+        // 저장된 예정 회차(보강 · 시간 변경)의 ID. 저장 전 정규 회차면 null
         Long sessionId,
 
-        // 반복 일정 ID와 일정상 원래 날짜. 저장 API(POST records)에 그대로 보낸다
+        // 반복 일정 ID와 일정상 원래 날짜. 보강 회차면 null.
         Long scheduleId,
         LocalDate originalDate,
 
-        // 실제 수업 날짜 · 시각. 정규 회차는 원래 날짜와 반복 일정 시각이다
+        // 실제 수업 날짜 · 시각. 정규 회차는 원래 날짜와 반복 일정 시각, 저장 회차는 그 행의 값(시간 변경이면 바뀐 시각)이다
         LocalDate sessionDate,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime,
 
-        // 정규 · 보강 · 추가. 지금은 항상 REGULAR
+        // 회차 타입 (정규, 보강, 추가)
         SessionType sessionType,
 
         String studentName,

@@ -21,12 +21,10 @@ import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
-import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -42,69 +40,48 @@ import java.util.Map;
 public class RecordFormService {
 
     private final TutoringRepository tutoringRepository;
-    private final TutoringScheduleRepository tutoringScheduleRepository;
+    private final RecordLessonFinder recordLessonFinder;
     private final LessonCalendar lessonCalendar;
     private final CycleRepository cycleRepository;
     private final TutoringPolicyRepository tutoringPolicyRepository;
     private final TextbookRepository textbookRepository;
     private final SessionProgressRepository sessionProgressRepository;
     private final SessionRecordRepository sessionRecordRepository;
-    private final Clock clock;
 
     /***
-     * 함수 기능: 저장 전 반복 일정 회차의 기록 화면 정보를 조회한다.
+     * 함수 기능: 기록할 회차의 기록 화면 정보를 조회한다.
      * @param teacherId 로그인한 선생님 (= users.id)
      * @param tutoringId 과외 ID
-     * @param scheduleId 반복 일정 ID
-     * @param originalDate 반복 일정상 원래 날짜
+     * @param ref sessionId 또는 (scheduleId, originalDate)
      * @return 기록 화면 정보
-     * @throws RecordException 과외 · 일정이 없으면 RECORD404_1 · RECORD404_2, 수업 날짜가 아니면 RECORD400_1,
-     *                         이미 저장된 회차면 RECORD409_1, 진행 중 사이클이 없으면 RECORD409_2
      */
-    public RecordFormResponse getRecordForm(Long teacherId, Long tutoringId, Long scheduleId, LocalDate originalDate) {
+    public RecordFormResponse getRecordForm(Long teacherId, Long tutoringId, LessonRef ref) {
 
         // 1. 과외 조회: 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
         Tutoring tutoring = tutoringRepository.findById(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
 
-        // 2. 일정 확인: 없거나 이 과외의 일정이 아니면 RECORD404_2.
-        boolean ownSchedule = tutoringScheduleRepository.findById(scheduleId)
-                .filter(schedule -> schedule.getTutoring().getId().equals(tutoringId))
-                .isPresent();
-        if (!ownSchedule) {
-            throw new RecordException(RecordErrorCode.SCHEDULE_NOT_FOUND);
-        }
+        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다.
+        LessonSlot lesson = recordLessonFinder.find(tutoring, ref);
 
-        // 3. 회차 찾기: 요일 · 일정 적용 기간 · 과외 기간이 맞지 않으면 RECORD400_1.
-        LessonSlot lesson = lessonCalendar.findLesson(tutoring, LessonRef.ofSchedule(scheduleId, originalDate))
-                .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_DATE_NOT_IN_SCHEDULE));
-
-        // 4. 중복 검사: 같은 일정 · 날짜로 저장된 행(기록 · 휴강 · 시간 변경)이 있으면 RECORD409_1.
-        //    저장 회차는 sessionId로 여는 2단계 범위다. 이 검사가 응답 생성보다 먼저라 순번(noInCycle)은 항상 값이 있다.
-        if (lesson.isStored()) {
-            throw new RecordException(RecordErrorCode.ALREADY_RECORDED);
-        }
-
-        // 5. 사이클 확인: 진행 중 사이클이 없으면(수업 종료 등) 저장할 수 없으므로 RECORD409_2.
+        // 3. 사이클 확인: 진행 중 사이클이 없으면(수업 종료 등) 저장할 수 없으므로 RECORD409_2.
         Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
                 .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
 
-        // 6. 사이클 순번: 일정 탭과 같은 계산기로 구한다. 오늘 이후 회차는 예측으로 계산되므로
-        //    예측 범위(until)가 그 날짜를 포함하도록, 지난 날짜면 오늘 · 오늘 이후면 그 날짜까지로 잡는다.
-        LocalDate today = LocalDate.now(clock);
-        LocalDate until = originalDate.isBefore(today) ? today : originalDate;
-        SlotCycle cycle = lessonCalendar.timelines(List.of(tutoring), until).get(tutoringId).cycleOf(lesson);
+        // 4. 사이클 순번: 일정 탭과 같은 계산기로 구한다. 예측 범위(until)를 이 회차 날짜로 넘긴다.
+        LocalDate date = lesson.date();
+        SlotCycle cycle = lessonCalendar.timelines(List.of(tutoring), date).get(tutoringId).cycleOf(lesson);
 
-        // 7. 휴강 시트 안내 문구: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부.
+        // 5. 휴강 시트 안내 문구: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부.
         boolean sameDayCancelRecognized = TutoringPolicies.applicableTo(
                         tutoringPolicyRepository.findAllByTutoringId(tutoringId), inProgress.getCycleNo())
                 .map(TutoringPolicy::isSameDayCancelRecognized)
                 .orElse(false);
 
-        // 8. 교재 · 지난 숙제를 모아 응답을 만든다.
+        // 6. 교재 · 지난 숙제를 모아 응답을 만든다.
         return RecordFormResponse.of(lesson, tutoring.getStudentName(), sameDayCancelRecognized, cycle,
-                textbooksOf(tutoringId, originalDate), previousHomeworkOf(tutoringId, originalDate));
+                textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date));
     }
 
     /***
