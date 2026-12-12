@@ -49,11 +49,11 @@ com.sudam
 │   │   └── exception                   # ScheduleException, code/ScheduleErrorCode · ScheduleSuccessCode
 │   ├── record                          # 수업 기록 · 회차 진도
 │   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원)
-│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산), RecordFormService(기록 화면, 예정 회차 계산기 LessonCalendar 사용)
+│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산), RecordFormService(기록 화면, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(두 API 공통 회차 · 상태 · 정산 검사)
 │   │   ├── entity                      # SessionRecord, SessionProgress (둘 다 회차를 가리킴)
 │   │   ├── enums                       # Understanding, HomeworkResult
 │   │   ├── repository                  # TextbookLastPosition: 지난 진도 조회 결과 타입
-│   │   ├── dto                         # request/SaveRecordRequest, response/SaveRecordResponse · RecordFormResponse
+│   │   ├── dto                         # request/SaveRecordRequest · RecordFormRequest, response/SaveRecordResponse · RecordFormResponse
 │   │   └── exception                   # RecordException, code/RecordErrorCode · RecordSuccessCode
 │   ├── report                          # 정산 리포트 (요약 · 진도)
 │   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService)
