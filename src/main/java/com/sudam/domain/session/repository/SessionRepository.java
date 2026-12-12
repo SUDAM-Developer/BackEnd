@@ -14,8 +14,6 @@ import java.util.Optional;
 
 public interface SessionRepository extends JpaRepository<Session, Long> {
 
-    boolean existsByScheduleIdAndOriginalDate(Long scheduleId, LocalDate originalDate);
-
     // 반복 일정 회차의 저장 행 (UNIQUE(schedule_id, original_date)라 최대 1개)
     Optional<Session> findByScheduleIdAndOriginalDate(Long scheduleId, LocalDate originalDate);
 

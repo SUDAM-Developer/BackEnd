@@ -6,6 +6,7 @@ import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.response.RecordFormResponse;
 import com.sudam.domain.record.dto.response.RecordFormResponse.TextbookItem;
 import com.sudam.domain.record.exception.RecordException;
+import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.record.repository.TextbookLastPosition;
@@ -19,12 +20,10 @@ import com.sudam.domain.session.service.SlotCycle;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
-import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
-import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -40,11 +39,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,15 +59,14 @@ import static org.mockito.Mockito.never;
 @DisplayName("RecordFormService 회차 기록 화면 조회")
 class RecordFormServiceTest {
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private static final LocalDate TODAY = LocalDate.of(2026, 10, 7);
     private static final LocalDate WEDNESDAY = LocalDate.of(2026, 9, 30);
     private static final Long TEACHER_ID = 1L;
     private static final Long TUTORING_ID = 10L;
     private static final Long SCHEDULE_ID = 31L;
+    private static final Long SESSION_ID = 1201L;
 
     @Mock private TutoringRepository tutoringRepository;
-    @Mock private TutoringScheduleRepository tutoringScheduleRepository;
+    @Mock private RecordLessonFinder recordLessonFinder;
     @Mock private LessonCalendar lessonCalendar;
     @Mock private CycleRepository cycleRepository;
     @Mock private TutoringPolicyRepository tutoringPolicyRepository;
@@ -80,20 +76,17 @@ class RecordFormServiceTest {
 
     private RecordFormService recordFormService;
     private Tutoring tutoring;
-    private TutoringSchedule schedule;
 
     @BeforeEach
     void setUp() {
-        Clock clock = Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL);
-        recordFormService = new RecordFormService(tutoringRepository, tutoringScheduleRepository, lessonCalendar,
+        recordFormService = new RecordFormService(tutoringRepository, recordLessonFinder, lessonCalendar,
                 cycleRepository, tutoringPolicyRepository, textbookRepository, sessionProgressRepository,
-                sessionRecordRepository, clock);
+                sessionRecordRepository);
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
                 "한서윤", List.of(Subject.ENGLISH), null), TEACHER_ID);
         tutoring = withId(tutoringOf(teacher), TUTORING_ID);
-        schedule = withId(scheduleOf(tutoring), SCHEDULE_ID);
     }
 
     @Test
@@ -106,7 +99,7 @@ class RecordFormServiceTest {
         given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, WEDNESDAY)).willReturn(Optional.of("6강 예습"));
 
         // when
-        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, SCHEDULE_ID, WEDNESDAY);
+        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, regularRef(WEDNESDAY));
 
         // then
         // 빌더로 만든 응답이라 필드가 빠지거나 뒤바뀌어도 컴파일되므로, 모든 필드를 서로 다른 값으로 확인한다.
@@ -143,7 +136,7 @@ class RecordFormServiceTest {
         given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, WEDNESDAY)).willReturn(Optional.empty());
 
         // when
-        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, SCHEDULE_ID, WEDNESDAY);
+        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, regularRef(WEDNESDAY));
 
         // then
         assertThat(response.textbooks()).containsExactly(
@@ -153,22 +146,18 @@ class RecordFormServiceTest {
         assertThat(response.previousHomework()).isNull();
     }
 
-    @ParameterizedTest(name = "{0} → 예측 범위 {1}")
-    @CsvSource({
-            "2026-09-30, 2026-10-07", // 지난 날짜: 오늘까지
-            "2026-10-07, 2026-10-07", // 오늘: 오늘까지
-            "2026-10-14, 2026-10-14"  // 미래 날짜: 그 날짜까지 (오늘 이후 회차는 예측으로 계산된다)
-    })
-    @DisplayName("사이클 타임라인은 그 회차 날짜가 예측 범위에 들도록 만든다")
-    void 타임라인_예측_범위(LocalDate originalDate, LocalDate expectedUntil) {
+    @Test
+    @DisplayName("사이클 타임라인의 예측 범위(until)는 기록할 회차의 날짜다")
+    void 타임라인_예측_범위() {
         // given
-        givenOpenableLesson(originalDate);
+        givenOpenableLesson(WEDNESDAY);
 
         // when
-        recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, SCHEDULE_ID, originalDate);
+        recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, regularRef(WEDNESDAY));
 
         // then
-        then(lessonCalendar).should().timelines(List.of(tutoring), expectedUntil);
+        // 오늘 이후 날짜면 그 날짜까지 예측하고, 지난 날짜면 타임라인이 예정 회차를 펼치지 않는다 (LessonCalendar.timelines).
+        then(lessonCalendar).should().timelines(List.of(tutoring), WEDNESDAY);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -191,55 +180,42 @@ class RecordFormServiceTest {
     }
 
     @Test
-    @DisplayName("일정이 없으면 RECORD404_2")
-    void 일정_없음() {
+    @DisplayName("보강 회차를 sessionId로 열면 그 행의 날짜 · 시각을 담고, 지난 진도 · 숙제는 그 날짜 기준이다")
+    void 보강_회차_조회() {
+        // given
+        LessonRef ref = LessonRef.ofSession(SESSION_ID);
+        LessonSlot makeup = new LessonSlot(TUTORING_ID, SESSION_ID, null, null, WEDNESDAY, LocalTime.of(16, 0),
+                LocalTime.of(17, 30), SessionType.MAKEUP, SessionStatus.SCHEDULED, null, null, false);
+        givenOpenableLesson(ref, makeup);
+        given(sessionProgressRepository.findPositionsBefore(TUTORING_ID, WEDNESDAY)).willReturn(List.of());
+        given(textbookRepository.findAllByTutoringIdOrderById(TUTORING_ID)).willReturn(List.of());
+        given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, WEDNESDAY)).willReturn(Optional.of("6강 예습"));
+
+        // when
+        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, ref);
+
+        // then
+        assertThat(response.sessionId()).isEqualTo(SESSION_ID);
+        assertThat(response.scheduleId()).isNull();
+        assertThat(response.originalDate()).isNull();
+        assertThat(response.sessionDate()).isEqualTo(WEDNESDAY);
+        assertThat(response.startTime()).isEqualTo(LocalTime.of(16, 0));
+        assertThat(response.sessionType()).isEqualTo(SessionType.MAKEUP);
+        assertThat(response.noInCycle()).isEqualTo(8);
+        assertThat(response.previousHomework()).isEqualTo("6강 예습");
+    }
+
+    @Test
+    @DisplayName("회차 검사(RecordLessonFinder)에서 막히면 그 코드를 그대로 돌려주고 사이클 순번을 계산하지 않는다")
+    void 회차_검사_실패() {
         // given
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        given(tutoringScheduleRepository.findById(SCHEDULE_ID)).willReturn(Optional.empty());
+        given(recordLessonFinder.find(tutoring, regularRef(WEDNESDAY)))
+                .willThrow(new RecordException(RecordErrorCode.ALREADY_CANCELED));
 
         // when & then
-        assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD404_2");
-        then(lessonCalendar).shouldHaveNoInteractions();
-    }
-
-    @Test
-    @DisplayName("다른 과외의 일정이면 RECORD404_2")
-    void 다른_과외_일정() {
-        // given
-        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        TutoringSchedule other = scheduleOf(withId(tutoringOf(null), 99L));
-        given(tutoringScheduleRepository.findById(SCHEDULE_ID)).willReturn(Optional.of(other));
-
-        // when & then
-        assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD404_2");
-    }
-
-    @Test
-    @DisplayName("일정의 수업 날짜가 아니면(요일 · 적용 기간 · 과외 기간 밖) RECORD400_1")
-    void 수업_날짜_아님() {
-        // given
-        givenTutoringAndSchedule();
-        given(lessonCalendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, WEDNESDAY)))
-                .willReturn(Optional.empty());
-
-        // when & then
-        assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD400_1");
-    }
-
-    @Test
-    @DisplayName("같은 일정 · 날짜로 저장된 회차가 있으면 RECORD409_1이고 사이클 순번을 계산하지 않는다")
-    void 저장된_회차() {
-        // given
-        givenTutoringAndSchedule();
-        LessonSlot stored = new LessonSlot(TUTORING_ID, 1199L, SCHEDULE_ID, WEDNESDAY, WEDNESDAY,
-                LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, SessionStatus.CANCELED,
-                false, null, false);
-        given(lessonCalendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, WEDNESDAY)))
-                .willReturn(Optional.of(stored));
-
-        // when & then
-        assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD409_1");
-        // 저장 행(미인정 휴강)은 순번이 null이라, 응답을 만들기 전에 막혔는지 확인한다.
+        assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD409_3");
+        // 휴강 회차는 순번이 null이라, 응답을 만들기 전에 막혔는지 확인한다.
         then(lessonCalendar).should(never()).timelines(anyCollection(), any());
     }
 
@@ -247,9 +223,8 @@ class RecordFormServiceTest {
     @DisplayName("진행 중 사이클이 없으면 RECORD409_2")
     void 진행_중_사이클_없음() {
         // given
-        givenTutoringAndSchedule();
-        given(lessonCalendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, WEDNESDAY)))
-                .willReturn(Optional.of(planned(WEDNESDAY)));
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(recordLessonFinder.find(tutoring, regularRef(WEDNESDAY))).willReturn(planned(WEDNESDAY));
         given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
                 .willReturn(Optional.empty());
 
@@ -257,12 +232,14 @@ class RecordFormServiceTest {
         assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD409_2");
     }
 
-    // 과외 · 일정 · 회차 · 진행 중 사이클 · 타임라인까지 통과하는 상태. 교재 · 숙제 조회는 테스트마다 정한다.
+    // 과외 · 회차 · 진행 중 사이클 · 타임라인까지 통과하는 상태. 교재 · 숙제 조회는 테스트마다 정한다.
     private void givenOpenableLesson(LocalDate date) {
-        givenTutoringAndSchedule();
-        LessonSlot lesson = planned(date);
-        given(lessonCalendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, date)))
-                .willReturn(Optional.of(lesson));
+        givenOpenableLesson(regularRef(date), planned(date));
+    }
+
+    private void givenOpenableLesson(LessonRef ref, LessonSlot lesson) {
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(recordLessonFinder.find(tutoring, ref)).willReturn(lesson);
         given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
                 .willReturn(Optional.of(Cycle.open(tutoring, 2, LocalDateTime.of(2026, 9, 1, 0, 0))));
         CycleTimeline timeline = mock(CycleTimeline.class);
@@ -274,16 +251,15 @@ class RecordFormServiceTest {
         given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy));
     }
 
-    private void givenTutoringAndSchedule() {
-        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        given(tutoringScheduleRepository.findById(SCHEDULE_ID)).willReturn(Optional.of(schedule));
-    }
-
     private void assertRecordError(Long teacherId, LocalDate date, String code) {
-        assertThatThrownBy(() -> recordFormService.getRecordForm(teacherId, TUTORING_ID, SCHEDULE_ID, date))
+        assertThatThrownBy(() -> recordFormService.getRecordForm(teacherId, TUTORING_ID, regularRef(date)))
                 .isInstanceOf(RecordException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo(code);
+    }
+
+    private static LessonRef regularRef(LocalDate date) {
+        return LessonRef.ofSchedule(SCHEDULE_ID, date);
     }
 
     // 계산된 예정 회차 (저장 전 정규 회차).
@@ -295,12 +271,6 @@ class RecordFormServiceTest {
     private static Tutoring tutoringOf(TeacherProfile teacher) {
         return Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
                 .studentName("윤서아").gradeLevel(9).gradeSchoolYear(2026).build();
-    }
-
-    private static TutoringSchedule scheduleOf(Tutoring tutoring) {
-        return TutoringSchedule.builder().tutoring(tutoring).dayOfWeek(3)
-                .startTime(LocalTime.of(18, 0)).endTime(LocalTime.of(19, 30))
-                .effectiveFrom(LocalDate.of(2026, 9, 1)).build();
     }
 
     private Textbook textbookOf(String name, ProgressUnit unit, String customLabel, int startPosition) {

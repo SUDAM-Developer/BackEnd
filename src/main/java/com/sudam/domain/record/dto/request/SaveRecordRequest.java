@@ -2,6 +2,7 @@ package com.sudam.domain.record.dto.request;
 
 import com.sudam.domain.record.enums.HomeworkResult;
 import com.sudam.domain.record.enums.Understanding;
+import com.sudam.domain.session.service.LessonRef;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
@@ -15,11 +16,11 @@ import java.util.Objects;
 
 public record SaveRecordRequest(
 
-        @NotNull(message = "수업 일정을 선택해 주세요.")
-        Long scheduleId,
+        // 저장된 예정 회차 (보강 · 시간 변경)
+        Long sessionId,
 
-        // 요일 · 적용 기간 · 미래 날짜 검사는 일정과 오늘 날짜가 필요해 서비스에서 한다.
-        @NotNull(message = "수업 날짜를 입력해 주세요.")
+        // 저장 전 정규 회차.
+        Long scheduleId,
         LocalDate originalDate,
 
         @NotEmpty(message = "교재 진도를 하나 이상 입력해 주세요.")
@@ -52,6 +53,16 @@ public record SaveRecordRequest(
             @Min(value = 0, message = "진도는 0 이상이어야 합니다.")
             Integer endPosition
     ) {
+    }
+
+    // LessonRef 생성자가 던지기 전에 400으로 막는다. 결과 키는 lessonRef다.
+    @AssertTrue(message = "sessionId 또는 (scheduleId, originalDate) 중 하나만 보내 주세요.")
+    public boolean isLessonRef() {
+        return LessonRef.isValid(sessionId, scheduleId, originalDate);
+    }
+
+    public LessonRef toLessonRef() {
+        return new LessonRef(sessionId, scheduleId, originalDate);
     }
 
     // 같은 교재가 두 줄이면 session_progress 유니크 제약에서 500이 나기 전에 400으로 막는다.
