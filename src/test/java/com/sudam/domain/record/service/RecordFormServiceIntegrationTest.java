@@ -10,6 +10,7 @@ import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.service.LessonCalendar;
+import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -48,7 +49,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({JpaConfig.class, ClockConfig.class, LessonCalendar.class, RecordFormService.class})
+@Import({JpaConfig.class, ClockConfig.class, LessonCalendar.class, RecordLessonFinder.class,
+        RecordFormService.class})
 @DisplayName("RecordFormService 기록 화면 조회 (MySQL)")
 class RecordFormServiceIntegrationTest {
 
@@ -105,7 +107,7 @@ class RecordFormServiceIntegrationTest {
 
         // when
         RecordFormResponse response = recordFormService.getRecordForm(teacherId, tutoring.getId(),
-                schedule.getId(), target);
+                LessonRef.ofSchedule(schedule.getId(), target));
 
         // then
         assertThat(response.sessionId()).isNull();
@@ -132,7 +134,7 @@ class RecordFormServiceIntegrationTest {
 
         // when
         RecordFormResponse response = recordFormService.getRecordForm(teacherId, tutoring.getId(),
-                schedule.getId(), today.minusWeeks(2));
+                LessonRef.ofSchedule(schedule.getId(), today.minusWeeks(2)));
 
         // then
         assertThat(response.previousHomework()).isNull();
@@ -147,7 +149,7 @@ class RecordFormServiceIntegrationTest {
 
         // when
         RecordFormResponse response = recordFormService.getRecordForm(teacherId, tutoring.getId(),
-                schedule.getId(), today.minusWeeks(1));
+                LessonRef.ofSchedule(schedule.getId(), today.minusWeeks(1)));
 
         // then
         assertThat(response.textbooks()).extracting(TextbookItem::lastPosition).containsExactly(0, 3);
@@ -165,7 +167,7 @@ class RecordFormServiceIntegrationTest {
 
         // when & then
         assertThatThrownBy(() -> recordFormService.getRecordForm(teacherId, tutoring.getId(),
-                schedule.getId(), recorded))
+                LessonRef.ofSchedule(schedule.getId(), recorded)))
                 .isInstanceOf(RecordException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("RECORD409_1");

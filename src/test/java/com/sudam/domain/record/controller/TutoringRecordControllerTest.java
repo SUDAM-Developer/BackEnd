@@ -7,6 +7,7 @@ import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.service.RecordFormService;
 import com.sudam.domain.record.service.TutoringRecordService;
 import com.sudam.domain.session.enums.SessionType;
+import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.settlement.dto.SettlementResult;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
 import com.sudam.domain.user.enums.Role;
@@ -69,7 +70,7 @@ class TutoringRecordControllerTest {
                 new RecordFormResponse.CycleSummary(1, 7, 8),
                 List.of(new RecordFormResponse.TextbookItem(11L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6)),
                 "6강 예습", null);
-        given(recordFormService.getRecordForm(TEACHER_ID, 10L, 31L, WEDNESDAY)).willReturn(response);
+        given(recordFormService.getRecordForm(TEACHER_ID, 10L, LessonRef.ofSchedule(31L, WEDNESDAY))).willReturn(response);
 
         // when & then
         mockMvc.perform(get("/api/v1/tutorings/10/record-form")
@@ -100,16 +101,40 @@ class TutoringRecordControllerTest {
                 .andExpect(jsonPath("$.result.record").isEmpty());
     }
 
-    @ParameterizedTest(name = "{0}만 보내면 400")
-    @CsvSource({"scheduleId, 31", "originalDate, 2026-09-30"})
-    @DisplayName("scheduleId · originalDate 중 하나라도 없으면 400 · COMMON400이고 서비스를 부르지 않는다")
-    void 파라미터_누락(String name, String value) throws Exception {
+    @Test
+    @DisplayName("sessionId만 보내면 저장된 회차로 서비스를 부른다")
+    void 저장_회차_조회() throws Exception {
+        // given
+        RecordFormResponse response = new RecordFormResponse(1201L, null, null, WEDNESDAY,
+                LocalTime.of(16, 0), LocalTime.of(17, 30), SessionType.MAKEUP, "윤서아", false, 8,
+                new RecordFormResponse.CycleSummary(1, 7, 8), List.of(), null, null);
+        given(recordFormService.getRecordForm(TEACHER_ID, 10L, LessonRef.ofSession(1201L))).willReturn(response);
+
         // when & then
-        mockMvc.perform(get("/api/v1/tutorings/10/record-form").param(name, value).with(teacher()))
+        mockMvc.perform(get("/api/v1/tutorings/10/record-form").param("sessionId", "1201").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("RECORD200_1"))
+                .andExpect(jsonPath("$.result.sessionId").value(1201))
+                .andExpect(jsonPath("$.result.scheduleId").isEmpty())
+                .andExpect(jsonPath("$.result.sessionType").value("MAKEUP"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "scheduleId만        | scheduleId=31",
+            "originalDate만      | originalDate=2026-09-30",
+            "아무것도 없음        | ''",
+            "두 방식을 함께       | sessionId=1201&scheduleId=31&originalDate=2026-09-30"
+    })
+    @DisplayName("sessionId 또는 (scheduleId, originalDate) 중 하나만 오지 않으면 400 · COMMON400 · result.lessonRef이고 서비스를 부르지 않는다")
+    void 회차_지정_오류(String situation, String query) throws Exception {
+        // when & then
+        mockMvc.perform(get("/api/v1/tutorings/10/record-form?" + query).with(teacher()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.isSuccess").value(false))
-                .andExpect(jsonPath("$.code").value("COMMON400"));
-        then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), anyLong(), any());
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.lessonRef").exists());
+        then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), any());
     }
 
     @ParameterizedTest(name = "{0}={1}")
@@ -126,14 +151,14 @@ class TutoringRecordControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON400"))
                 .andExpect(jsonPath("$.result." + name).exists());
-        then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), anyLong(), any());
+        then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), any());
     }
 
     @Test
     @DisplayName("이미 저장된 회차면 409 · RECORD409_1이다")
     void 저장된_회차() throws Exception {
         // given
-        given(recordFormService.getRecordForm(TEACHER_ID, 10L, 31L, WEDNESDAY))
+        given(recordFormService.getRecordForm(TEACHER_ID, 10L, LessonRef.ofSchedule(31L, WEDNESDAY)))
                 .willThrow(new RecordException(RecordErrorCode.ALREADY_RECORDED));
 
         // when & then
@@ -164,6 +189,52 @@ class TutoringRecordControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("RECORD201_1"))
                 .andExpect(jsonPath("$.result.sessionId").value(1199));
+    }
+
+    @Test
+    @DisplayName("기록 저장은 sessionId만 보내도(보강 · 시간 변경 회차) 201 · RECORD201_1이다")
+    void 저장_회차_기록() throws Exception {
+        // given
+        given(tutoringRecordService.save(eq(TEACHER_ID), eq(10L), any()))
+                .willReturn(SaveRecordResponse.of(1201L, 8, 1, 8, 8, SettlementResult.notSettled()));
+        String body = """
+                {
+                  "sessionId": 1201,
+                  "progress": [ { "textbookId": 11, "startPosition": 7, "endPosition": 7 } ],
+                  "understanding": "HIGH"
+                }
+                """;
+
+        // when & then
+        mockMvc.perform(post("/api/v1/tutorings/10/records")
+                        .contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("RECORD201_1"))
+                .andExpect(jsonPath("$.result.sessionId").value(1201));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+            "두 방식을 함께 | \"sessionId\": 1201, \"scheduleId\": 31, \"originalDate\": \"2026-09-30\",",
+            "아무것도 없음  | ''",
+            "originalDate 누락 | \"scheduleId\": 31,"
+    })
+    @DisplayName("기록 저장에서 sessionId 또는 (scheduleId, originalDate) 중 하나만 오지 않으면 400 · COMMON400 · result.lessonRef")
+    void 기록_저장_회차_지정_오류(String situation, String lessonFields) throws Exception {
+        // given
+        String body = "{ " + lessonFields + """
+                  "progress": [ { "textbookId": 11, "startPosition": 7, "endPosition": 7 } ],
+                  "understanding": "HIGH"
+                }
+                """;
+
+        // when & then
+        mockMvc.perform(post("/api/v1/tutorings/10/records")
+                        .contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.lessonRef").exists());
+        then(tutoringRecordService).should(never()).save(anyLong(), anyLong(), any());
     }
 
     private static RequestPostProcessor teacher() {
