@@ -23,20 +23,23 @@
 **프로필 등록 · 수정** — 요청 `{ name: 2~10자, subjects: [ENGLISH|MATH|KOREAN|SCIENCE|SOCIAL|OTHER] (1개 이상), subjectOther: 20자 이내, OTHER일 때 필수 }`. 응답 등록 `{ createdAt }`, 수정 `{ updatedAt }`. 약관 동의 여부는 검사하지 않는다.
 - `COMMON400` 검증 실패 / `USER400_2` OTHER인데 `subjectOther` 없음 / 등록: `USER404_1`, `USER409_1` 이미 있음 / 수정: `USER404_2` 프로필 없음
 
-**설정 조회** — `profile` · `account`만 DB 값, 나머지는 해당 도메인 전까지 고정 기본값. 에러 `USER404_2`.
+**설정 조회** — `notification`만 알림 도메인 전까지 고정 기본값이고 나머지는 DB 값이다. 결제 · 이용권 상태 계산은 [payment.md](./payment.md#상태-계산-저장하지-않음). 에러 `USER404_2`.
 
 ```json
 {
   "profile": { "name": "한서윤", "subjects": [ { "code": "ENGLISH", "name": "영어" }, { "code": "OTHER", "name": "논술" } ] },
   "account": { "provider": "KAKAO" },
-  "intro": { "status": "NONE", "unlockedAt": null },
-  "curriculumPass": { "availableCount": 0, "nearestExpiresAt": null, "hasPendingRequest": false },
-  "subscription": { "status": "NONE", "nextBillingOn": null, "hasPendingRequest": false },
+  "intro": { "status": "UNLOCKED", "unlockedAt": "2026-12-14T15:02:00" },
+  "curriculumPass": {
+    "availableCount": 1, "nearestExpiresAt": "2027-01-14T15:02:00", "hasPendingRequest": false,
+    "items": [ { "passId": 1, "status": "AVAILABLE", "expiresAt": "2027-01-14T15:02:00", "extended": false, "extendable": true, "usedStudentName": null } ]
+  },
+  "subscription": { "status": "ACTIVE", "nextBillingOn": "2027-01-14", "hasPendingRequest": false },
   "notification": { "sentCount": 0, "pushEnabled": false }
 }
 ```
 
-`subjects[].name`은 `OTHER`면 `subjectOther` 값.
+`subjects[].name`은 `OTHER`면 `subjectOther` 값. `curriculumPass.items[]`는 이용권 전체(만료가 가까운 순)이고 `nearestExpiresAt`은 사용 가능한 것 중 가장 이른 기한이다. `hasPendingRequest`는 이용권 쪽이 묶음 · 이용권 결제, 구독 쪽이 구독 결제의 승인 대기 여부다.
 
 **회원 탈퇴** — 논리 삭제(`withdrawn_at`), `email` · `provider_id`를 `NULL`로 파기, 토큰 처리는 로그아웃과 같다. 같은 카카오 계정으로 다시 로그인하면 새 회원. 에러 `USER404_1`.
 
