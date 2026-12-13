@@ -62,6 +62,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,6 +70,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
@@ -301,6 +303,24 @@ class TutoringDetailServiceTest {
     }
 
     @Test
+    @DisplayName("후보 날짜가 모두 지난 선택 대기 보강은 학부모가 더 고를 수 없어 진행 중으로 보지 않는다")
+    void 후보가_모두_만료된_보강() {
+        // given — 후보 어제 20:00 하나뿐
+        Session canceled = Session.cancelRegular(tutoring, null, null, TODAY.minusDays(5), CancelReason.TEACHER,
+                false, NOW.minusDays(6));
+        MakeupRequest expired = withId(MakeupRequest.send(canceled, List.of(
+                new MakeupCandidate(TODAY.minusDays(1), LocalTime.of(20, 0), LocalTime.of(21, 30))),
+                NOW.minusDays(5)), 503L);
+        given(makeupRequestRepository.findOpenByTutoringId(any(), anyCollection())).willReturn(List.of(expired));
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.upcoming().makeup()).isNull();
+    }
+
+    @Test
     @DisplayName("학부모 선택 대기 보강 요청이 있으면 날짜 없이 상태만 준다")
     void 보강_선택_대기() {
         // given
@@ -313,6 +333,8 @@ class TutoringDetailServiceTest {
         // then
         assertThat(response.upcoming().makeup()).isEqualTo(
                 new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null));
+        then(makeupRequestRepository).should().findOpenByTutoringId(TUTORING_ID, Set.of(MakeupRequestStatus.SENT,
+                MakeupRequestStatus.OTHER_DATE_REQUESTED, MakeupRequestStatus.SELECTED));
     }
 
     @Test

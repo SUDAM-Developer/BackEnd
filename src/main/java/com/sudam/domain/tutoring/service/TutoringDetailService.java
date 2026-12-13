@@ -225,11 +225,18 @@ public class TutoringDetailService {
                 && slot.startTime() != null && slot.startTime().isAfter(now.toLocalTime());
     }
 
-    // 가장 최근의 진행 중 보강 요청. 날짜가 정해진 요청은 그 보강이 아직 예정이고 오늘 이후일 때만 진행 중으로 본다.
+    // 가장 최근의 진행 중 보강 요청.
+    // - 선택 대기(SENT): 고를 수 있는 후보가 하나라도 남았을 때만. 모두 지나면 학부모 화면도 '후보날짜 만료'다.
+    // - 날짜 확정(SELECTED): 그 보강이 아직 예정이고 날짜가 오늘 이후일 때만.
+    // - 다른 날짜 요청(OTHER_DATE_REQUESTED): 선생님이 다시 조율할 때까지 진행 중.
     private TutoringDetailResponse.Makeup makeup(Tutoring tutoring, LocalDate today) {
+        LocalDateTime now = LocalDateTime.now(clock);
         return makeupRequestRepository.findOpenByTutoringId(tutoring.getId(), OPEN_MAKEUP_STATUSES).stream()
-                .filter(request -> request.getStatus() != MakeupRequestStatus.SELECTED
-                        || isUpcomingMakeup(request.getMakeupSession(), today))
+                .filter(request -> switch (request.getStatus()) {
+                    case SENT -> request.getCandidates().stream().anyMatch(candidate -> !candidate.isExpiredAt(now));
+                    case SELECTED -> isUpcomingMakeup(request.getMakeupSession(), today);
+                    case OTHER_DATE_REQUESTED -> true;
+                })
                 .findFirst()
                 .map(TutoringDetailService::toMakeup)
                 .orElse(null);
