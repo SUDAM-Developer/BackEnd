@@ -9,6 +9,8 @@ import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.report.enums.ReportStatus;
+import com.sudam.domain.report.repository.SettlementReportRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class ParentInvoiceService {
 
     private final ParticipantLinkService participantLinkService;
     private final InvoiceRepository invoiceRepository;
+    private final SettlementReportRepository settlementReportRepository;
     private final Clock clock;
 
     /***
@@ -66,11 +69,19 @@ public class ParentInvoiceService {
         return ParentInvoiceResponse.of(invoice, parent.getTutoring());
     }
 
-    // 링크의 과외 청구만 연다. 다른 과외 청구 · 취소된 청구도 '없음'으로 응답한다.
-    private static Invoice findOwn(Optional<Invoice> found, Participant parent) {
+    // 링크의 과외 청구만 연다. 다른 과외 청구 · 취소된 청구 · 보내기 전 리포트의 청구도 '없음'으로 응답한다.
+    private Invoice findOwn(Optional<Invoice> found, Participant parent) {
         return found
                 .filter(invoice -> invoice.getTutoring().getId().equals(parent.getTutoring().getId()))
                 .filter(invoice -> invoice.getStatus() != InvoiceStatus.CANCELED)
+                .filter(this::isReportSentOrAbsent)
                 .orElseThrow(() -> new InvoiceException(InvoiceErrorCode.INVOICE_NOT_FOUND));
+    }
+
+    // 정산 리포트와 함께 보낼 청구는 선생님이 리포트를 보낸 뒤에만 학부모에게 보인다 (보내기 전에는 금액을 고칠 수 있다).
+    // 리포트 없이 만든 청구(선불 첫 청구 등)는 바로 보인다. 학부모 리포트 링크의 '보낸 리포트만' 규칙과 같다.
+    private boolean isReportSentOrAbsent(Invoice invoice) {
+        return invoice.getReportId() == null
+                || settlementReportRepository.existsByIdAndStatus(invoice.getReportId(), ReportStatus.SENT);
     }
 }

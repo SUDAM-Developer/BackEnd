@@ -13,6 +13,8 @@ import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.report.enums.ReportStatus;
+import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -58,6 +60,7 @@ class ParentInvoiceServiceTest {
 
     @Mock private ParticipantLinkService participantLinkService;
     @Mock private InvoiceRepository invoiceRepository;
+    @Mock private SettlementReportRepository settlementReportRepository;
 
     private ParentInvoiceService parentInvoiceService;
     private Tutoring tutoring;
@@ -67,7 +70,7 @@ class ParentInvoiceServiceTest {
     @BeforeEach
     void setUp() {
         parentInvoiceService = new ParentInvoiceService(participantLinkService, invoiceRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                settlementReportRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(10L);
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
         invoice = withId(invoice(tutoring), INVOICE_ID);
@@ -163,6 +166,56 @@ class ParentInvoiceServiceTest {
             assertErrorCode(() -> parentInvoiceService.get(TOKEN, INVOICE_ID), "PARTICIPANT404_1");
             then(participantLinkService).should(never()).acceptInvite(any());
             then(invoiceRepository).should(never()).findById(anyLong());
+        }
+    }
+
+    @Nested
+    @DisplayName("함께 보낼 정산 리포트가 있는 청구")
+    class WithReport {
+
+        private static final Long REPORT_ID = 21L;
+
+        @Test
+        @DisplayName("리포트를 보냈으면 교육비 안내가 열린다")
+        void 보낸_리포트의_청구는_열린다() {
+            // given
+            Invoice reported = withId(invoice(tutoring, REPORT_ID), INVOICE_ID);
+            given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
+            given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(reported));
+            given(settlementReportRepository.existsByIdAndStatus(REPORT_ID, ReportStatus.SENT)).willReturn(true);
+
+            // when
+            ParentInvoiceResponse response = parentInvoiceService.get(TOKEN, INVOICE_ID);
+
+            // then
+            assertThat(response.invoiceId()).isEqualTo(INVOICE_ID);
+        }
+
+        @Test
+        @DisplayName("리포트를 아직 보내지 않았으면 선생님이 금액을 확인하기 전이라 INVOICE404_1이다")
+        void 보내기_전_리포트의_청구는_없음() {
+            // given
+            Invoice reported = withId(invoice(tutoring, REPORT_ID), INVOICE_ID);
+            given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
+            given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(reported));
+            given(settlementReportRepository.existsByIdAndStatus(REPORT_ID, ReportStatus.SENT)).willReturn(false);
+
+            // when & then
+            assertErrorCode(() -> parentInvoiceService.get(TOKEN, INVOICE_ID), "INVOICE404_1");
+        }
+
+        @Test
+        @DisplayName("리포트를 아직 보내지 않았으면 [입금했어요]도 INVOICE404_1이고 상태는 그대로다")
+        void 보내기_전_리포트의_청구는_입금했어요_불가() {
+            // given
+            Invoice reported = withId(invoice(tutoring, REPORT_ID), INVOICE_ID);
+            given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
+            given(invoiceRepository.findByIdForUpdate(INVOICE_ID)).willReturn(Optional.of(reported));
+            given(settlementReportRepository.existsByIdAndStatus(REPORT_ID, ReportStatus.SENT)).willReturn(false);
+
+            // when & then
+            assertErrorCode(() -> parentInvoiceService.requestConfirm(TOKEN, INVOICE_ID), "INVOICE404_1");
+            assertThat(reported.getStatus()).isEqualTo(InvoiceStatus.PENDING);
         }
     }
 
@@ -279,10 +332,14 @@ class ParentInvoiceServiceTest {
     }
 
     private static Invoice invoice(Tutoring tutoring) {
+        return invoice(tutoring, null);
+    }
+
+    private static Invoice invoice(Tutoring tutoring, Long reportId) {
         TutoringPolicy policy = TutoringPolicy.builder().tutoring(tutoring).effectiveCycleNo(1)
                 .settlementSessionCnt(8).paymentTiming(PaymentTiming.PREPAID).tuitionFee(360_000)
                 .bankCode("004").bankName("국민은행").accountNumber("123456-78-901492").accountHolder("한서윤").build();
-        return Invoice.issue(policy, 2L, null, InvoiceKind.NEXT, 360_000,
+        return Invoice.issue(policy, 2L, reportId, InvoiceKind.NEXT, 360_000,
                 InvoiceSnapshot.of(policy, 8, LocalDate.of(2026, 12, 1), List.of()));
     }
 
