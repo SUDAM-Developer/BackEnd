@@ -12,6 +12,16 @@ import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
 import com.sudam.domain.tutoring.service.TutoringListService;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
+import com.sudam.domain.session.enums.SessionType;
+import com.sudam.domain.tutoring.dto.response.TutoringDetailResponse;
+import com.sudam.domain.tutoring.enums.ParentUpdateFrequency;
+import com.sudam.domain.tutoring.enums.PaymentTiming;
+import com.sudam.domain.tutoring.enums.ProgressUnit;
+import com.sudam.domain.tutoring.enums.ReceiveStatus;
+import com.sudam.domain.tutoring.exception.TutoringException;
+import com.sudam.domain.tutoring.exception.code.TutoringErrorCode;
+import com.sudam.domain.tutoring.service.TutoringDetailService;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.global.idempotency.InMemoryIdempotencyStore;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
@@ -81,6 +91,9 @@ class TutoringControllerTest {
 
     @MockitoBean
     private TutoringListService tutoringListService;
+
+    @MockitoBean
+    private TutoringDetailService tutoringDetailService;
 
     @BeforeEach
     void clearStore() {
@@ -319,6 +332,88 @@ class TutoringControllerTest {
                 .andExpect(jsonPath("$.result", hasKey("status")));
 
         verifyNoInteractions(tutoringListService);
+    }
+
+    @Test
+    @DisplayName("학생 상세는 200 · TUTORING200_5와 카드별 필드를 돌려준다 (시각은 HH:mm)")
+    void 학생_상세_200() throws Exception {
+        // given
+        given(tutoringDetailService.get(TEACHER_ID, 31L)).willReturn(detail());
+
+        // when & then
+        mockMvc.perform(get(URL + "/31").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("TUTORING200_5"))
+                .andExpect(jsonPath("$.result.tutoringId").value(31))
+                .andExpect(jsonPath("$.result.student.gradeLabel").value("고1"))
+                .andExpect(jsonPath("$.result.cycle.recognizedCount").value(5))
+                .andExpect(jsonPath("$.result.currentPolicy.unitPrice").value(45000))
+                .andExpect(jsonPath("$.result.currentPolicy.account.accountNumber").value("12345678901492"))
+                .andExpect(jsonPath("$.result.textbooks[0].lastPosition").value(6))
+                .andExpect(jsonPath("$.result", hasKey("curriculum")))
+                .andExpect(jsonPath("$.result.curriculum").value(nullValue()))
+                .andExpect(jsonPath("$.result.settings.parentUpdateFrequency").value("EVERY_SESSION"))
+                .andExpect(jsonPath("$.result.receivers[0].receiveStatus").value("LINK"))
+                .andExpect(jsonPath("$.result.receivers[0].phone").doesNotExist())
+                .andExpect(jsonPath("$.result.schedules[0].startTime").value("18:00"))
+                .andExpect(jsonPath("$.result.upcoming.nextLesson.startTime").value("18:00"))
+                .andExpect(jsonPath("$.result.upcoming.nextLesson.endTime").value("19:30"))
+                .andExpect(jsonPath("$.result.upcoming.makeup.selectedStartTime").value("20:00"));
+    }
+
+    @Test
+    @DisplayName("학생 상세 — 없거나 남의 과외면 404 · TUTORING404_2다")
+    void 학생_상세_404() throws Exception {
+        // given
+        given(tutoringDetailService.get(TEACHER_ID, 99L))
+                .willThrow(new TutoringException(TutoringErrorCode.TUTORING_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(get(URL + "/99").with(teacher()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("TUTORING404_2"));
+    }
+
+    @Test
+    @DisplayName("학생 상세 — tutoringId가 숫자가 아니면 400 · COMMON400이다")
+    void 학생_상세_잘못된_id_400() throws Exception {
+        mockMvc.perform(get(URL + "/abc").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"));
+
+        verifyNoInteractions(tutoringDetailService);
+    }
+
+    @Test
+    @DisplayName("학생 상세도 인증 없이 요청하면 401이다")
+    void 학생_상세_미인증_401() throws Exception {
+        mockMvc.perform(get(URL + "/31"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(tutoringDetailService);
+    }
+
+    private static TutoringDetailResponse detail() {
+        return new TutoringDetailResponse(31L, TutoringStatus.ACTIVE, null,
+                new TutoringDetailResponse.Student("윤서아", 10, "고1", null, "영어", false),
+                new TutoringDetailResponse.CycleItem(2, 5, 8),
+                new TutoringDetailResponse.Policy(77L, 8, PaymentTiming.PREPAID, 360_000, 45_000, false,
+                        new TutoringDetailResponse.Account("004", "국민", "12345678901492", "한서윤")),
+                List.of(new TutoringDetailResponse.TextbookItem(210L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6,
+                        false)),
+                null,
+                new TutoringDetailResponse.Settings(ParentUpdateFrequency.EVERY_SESSION, true, false,
+                        PresetType.THOROUGH),
+                List.of(new TutoringDetailResponse.Receiver(140L, ParticipantRole.PARENT, ParticipantLabel.MOTHER,
+                        ReceiveStatus.LINK)),
+                List.of(new TutoringDetailResponse.Schedule(7L, 1, LocalTime.of(18, 0), LocalTime.of(19, 30))),
+                new TutoringDetailResponse.Upcoming(
+                        new TutoringDetailResponse.NextLesson(LocalDate.of(2026, 12, 16), LocalTime.of(18, 0),
+                                LocalTime.of(19, 30), SessionType.REGULAR, false),
+                        new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SELECTED,
+                                LocalDate.of(2026, 12, 18), LocalTime.of(20, 0))));
     }
 
     @Test

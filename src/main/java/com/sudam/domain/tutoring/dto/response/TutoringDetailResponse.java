@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
@@ -78,18 +79,23 @@ public record TutoringDetailResponse(
                            ReceiveStatus receiveStatus) {
     }
 
-    public record Schedule(Long scheduleId, int dayOfWeek, LocalTime startTime, LocalTime endTime) {
+    // 시각은 학생 목록과 같은 HH:mm
+    public record Schedule(Long scheduleId, int dayOfWeek,
+                           @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime,
+                           @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime) {
     }
 
     public record Upcoming(NextLesson nextLesson, Makeup makeup) {
     }
 
-    public record NextLesson(LocalDate date, LocalTime startTime, LocalTime endTime, SessionType sessionType,
-                             boolean timeChanged) {
+    public record NextLesson(LocalDate date,
+                             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime,
+                             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime,
+                             SessionType sessionType, boolean timeChanged) {
     }
 
     // 날짜가 정해지기 전(SENT · OTHER_DATE_REQUESTED)이면 selectedDate · selectedStartTime이 null
     public record Makeup(Long makeupRequestId, MakeupRequestStatus status, LocalDate selectedDate,
-                         LocalTime selectedStartTime) {
+                         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime selectedStartTime) {
     }
 }
