@@ -61,6 +61,14 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
+import com.sudam.domain.payment.enums.SubscriptionAccess;
+import com.sudam.domain.payment.service.SubscriptionAccessReader;
+import com.sudam.domain.tutoring.entity.TutoringDraft;
+import com.sudam.domain.tutoring.enums.TutoringDraftStatus;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
+import com.sudam.domain.user.entity.User;
+import com.sudam.domain.user.enums.Provider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,6 +101,8 @@ class TutoringCreateServiceTest {
     @Mock FirstInvoiceIssuer firstInvoiceIssuer;
     @Mock LessonCalendar lessonCalendar;
     @Mock ShareLinkFactory shareLinkFactory;
+    @Mock TutoringDraftRepository draftRepository;
+    @Mock SubscriptionAccessReader subscriptionAccessReader;
     @Mock TeacherProfile teacher;
     @Mock Cycle cycle;
     @Mock Invoice invoice;
@@ -103,7 +113,7 @@ class TutoringCreateServiceTest {
     void setUp() {
         service = new TutoringCreateService(teacherProfileRepository, tutoringRepository, scheduleRepository,
                 textbookRepository, policyRepository, settingRepository, cycleOpener, participantInviter,
-                firstInvoiceIssuer, lessonCalendar, shareLinkFactory, CLOCK);
+                firstInvoiceIssuer, lessonCalendar, shareLinkFactory, draftRepository, subscriptionAccessReader, CLOCK);
 
         given(teacherProfileRepository.findByIdForUpdate(1L)).willReturn(Optional.of(teacher));
         given(teacher.markFirstTutoringCreated(any())).willReturn(true);
@@ -149,10 +159,11 @@ class TutoringCreateServiceTest {
         Settings settings = new Settings(ParentUpdateFrequency.EVERY_SESSION, true, false);
         Invite invite = new Invite(List.of(new ParentItem("010-2468-0525", ParticipantLabel.MOTHER)), "010-5555-0192");
         Long draftId = null;
+        Long consultStudentId = null;
 
         TutoringCreateRequest build() {
             return new TutoringCreateRequest(preset, student, textbooks, schedules, policy, account, settings,
-                    invite, draftId, null, null);
+                    invite, draftId, consultStudentId, null);
         }
     }
 
@@ -176,7 +187,82 @@ class TutoringCreateServiceTest {
     @Test
     @DisplayName("미룬 필드가 오면 UNSUPPORTED_FIELD")
     void 미룬_필드_거절() {
-        assertRejected(request(f -> { f.draftId = 5L; return f; }), TutoringErrorCode.UNSUPPORTED_FIELD);
+        assertRejected(request(f -> { f.consultStudentId = 5L; return f; }), TutoringErrorCode.UNSUPPORTED_FIELD);
+    }
+
+    // ===== 구독 검사 · 저장본 (1.2.2) =====
+
+    private void givenActiveTutorings(long count) {
+        given(tutoringRepository.countByTeacherIdAndStatusAndDeletedAtIsNull(1L, TutoringStatus.ACTIVE))
+                .willReturn(count);
+    }
+
+    @Test
+    @DisplayName("수업 중 과외가 있고 구독이 없으면 TUTORING402_1이고 아무것도 저장하지 않는다")
+    void 구독_필요() {
+        givenActiveTutorings(1);
+        given(subscriptionAccessReader.check(1L)).willReturn(SubscriptionAccess.REQUIRED);
+
+        assertRejected(request(), TutoringErrorCode.SUBSCRIPTION_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("구독 결제가 승인 대기면 TUTORING402_2이고 아무것도 저장하지 않는다")
+    void 구독_승인_대기() {
+        givenActiveTutorings(2);
+        given(subscriptionAccessReader.check(1L)).willReturn(SubscriptionAccess.PENDING);
+
+        assertRejected(request(), TutoringErrorCode.SUBSCRIPTION_PENDING);
+    }
+
+    @Test
+    @DisplayName("구독이 이용 중 · 유예면 두 번째 과외를 만들 수 있다")
+    void 구독_이용_중() {
+        givenActiveTutorings(1);
+        given(subscriptionAccessReader.check(1L)).willReturn(SubscriptionAccess.USABLE);
+
+        TutoringCreateResponse response = service.create(1L, request());
+
+        assertThat(response.tutoringId()).isEqualTo(31L);
+    }
+
+    @Test
+    @DisplayName("수업 중 과외가 없으면 구독을 묻지 않고 만든다 (학생 1명 무료)")
+    void 첫_학생_무료() {
+        givenActiveTutorings(0);
+
+        service.create(1L, request());
+
+        verify(subscriptionAccessReader, never()).check(any());
+    }
+
+    @Test
+    @DisplayName("draftId로 만들면 저장본이 사용됨이 되고 만든 과외가 연결된다")
+    void 저장본_사용() {
+        TeacherProfile owner = TeacherProfile.create(
+                User.createTeacher(Provider.KAKAO, "kakao-1", "t@sudam.app"), "한서윤", List.of(Subject.MATH), null);
+        ReflectionTestUtils.setField(owner, "id", 1L);
+        TutoringDraft draft = TutoringDraft.save(owner, request());
+        given(draftRepository.findById(7L)).willReturn(Optional.of(draft));
+
+        TutoringCreateResponse response = service.create(1L, request(f -> { f.draftId = 7L; return f; }));
+
+        assertThat(draft.getStatus()).isEqualTo(TutoringDraftStatus.USED);
+        assertThat(draft.getUsedTutoring().getId()).isEqualTo(response.tutoringId());
+        assertThat(draft.getUsedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("다른 선생님의 저장본이나 이미 쓴 저장본이면 TUTORING404_3")
+    void 저장본_없음() {
+        TeacherProfile other = TeacherProfile.create(
+                User.createTeacher(Provider.KAKAO, "kakao-2", "o@sudam.app"), "남", List.of(Subject.MATH), null);
+        ReflectionTestUtils.setField(other, "id", 2L);
+        given(draftRepository.findById(8L)).willReturn(Optional.of(TutoringDraft.save(other, request())));
+        given(draftRepository.findById(9L)).willReturn(Optional.empty());
+
+        assertRejected(request(f -> { f.draftId = 8L; return f; }), TutoringErrorCode.DRAFT_NOT_FOUND);
+        assertRejected(request(f -> { f.draftId = 9L; return f; }), TutoringErrorCode.DRAFT_NOT_FOUND);
     }
 
     @Test

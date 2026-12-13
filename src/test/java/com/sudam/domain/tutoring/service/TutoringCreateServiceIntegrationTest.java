@@ -10,6 +10,8 @@ import com.sudam.domain.participant.service.LinkTokenGenerator;
 import com.sudam.domain.participant.service.ParticipantInviter;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.share.service.ShareLinkFactory;
+import com.sudam.domain.payment.config.PaymentConfig;
+import com.sudam.domain.payment.service.SubscriptionAccessReader;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Account;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Invite;
@@ -59,6 +61,7 @@ import org.springframework.context.annotation.Import;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaConfig.class, TutoringCreateService.class, CycleOpener.class, ParticipantInviter.class,
         LinkTokenGenerator.class, FirstInvoiceIssuer.class, LessonCalendar.class, ShareLinkFactory.class,
+        SubscriptionAccessReader.class, PaymentConfig.class,
         TutoringCreateServiceIntegrationTest.FixedClockConfig.class})
 @DisplayName("TutoringCreateService 과외 만들기 (MySQL)")
 class TutoringCreateServiceIntegrationTest {
