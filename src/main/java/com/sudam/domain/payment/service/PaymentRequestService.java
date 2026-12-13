@@ -73,6 +73,15 @@ public class PaymentRequestService {
      */
     @Transactional
     public PaymentRequestResult request(Long teacherId, PaymentProduct product) {
+        return request(teacherId, product, null);
+    }
+
+    /***
+     * 함수 기능: [입금했어요]에 과외 임시 저장을 연결한다 (구독 시트 T-33). 새로 만든 요청에만 연결한다.
+     * @param tutoringDraftId 방금 저장한 저장본 ID (없으면 null)
+     */
+    @Transactional
+    public PaymentRequestResult request(Long teacherId, PaymentProduct product, Long tutoringDraftId) {
         // 1. 프로필 잠금: 없으면 USER404_2.
         TeacherProfile profile = teacherProfileRepository.findByIdForUpdate(teacherId)
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
@@ -89,8 +98,10 @@ public class PaymentRequestService {
         }
 
         // 4. 저장.
-        PaymentRequest saved = paymentRequestRepository.save(PaymentRequest.request(
-                profile, product, paymentProperties.priceOf(product), profile.getName(), LocalDateTime.now(clock)));
+        PaymentRequest created = PaymentRequest.request(
+                profile, product, paymentProperties.priceOf(product), profile.getName(), LocalDateTime.now(clock));
+        created.linkTutoringDraft(tutoringDraftId);
+        PaymentRequest saved = paymentRequestRepository.save(created);
         return new PaymentRequestResult(PaymentRequestResponse.from(saved), true);
     }
 

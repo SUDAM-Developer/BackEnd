@@ -52,8 +52,10 @@ public record TutoringCreateRequest(
         @Valid
         Invite invite,
 
-        // 아래 세 값은 아직 연결하지 않는다. 값이 오면 서비스가 TUTORING400_4로 거절한다.
+        // [이어서 만들기]로 보낼 때 저장해 둔 과외 ID. 과외가 만들어지면 저장본은 사용됨이 된다.
         Long draftId,
+
+        // 아래 두 값은 아직 연결하지 않는다. 값이 오면 서비스가 TUTORING400_4로 거절한다.
         Long consultStudentId,
         Long curriculumId
 ) {

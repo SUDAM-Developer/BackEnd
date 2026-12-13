@@ -1,6 +1,7 @@
 package com.sudam.domain.user.service;
 
 import com.sudam.domain.payment.service.PaymentSummaryReader;
+import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
 import com.sudam.domain.user.dto.response.MeResponse;
@@ -50,6 +51,7 @@ public class UserService {
     private final UserTermsAgreementRepository userTermsAgreementRepository;
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentSummaryReader paymentSummaryReader;
+    private final TutoringDraftRepository tutoringDraftRepository;
 
     /***
      * 함수 기능: 소셜 공급자 정보로 회원을 조회하고, 없으면 선생님으로 가입시킨다.
@@ -72,6 +74,8 @@ public class UserService {
     @Transactional
     public void withdraw(Long userId) {
         findUser(userId).withdraw();
+        // 과외 임시 저장에는 학부모 · 학생 연락처가 들어 있어 행을 지운다 (1.2.3).
+        tutoringDraftRepository.deleteByTeacherId(userId);
     }
 
     /***
