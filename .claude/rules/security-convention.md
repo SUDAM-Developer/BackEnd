@@ -69,5 +69,5 @@ paths:
 - 로그아웃·탈퇴는 **요청에 쓰인 AT 하나만** 차단한다. 다른 기기의 AT가 살아 있다면 만료(최대 30분)까지 유효하다.
 - AT 없이 RT 쿠키만으로 로그아웃하는 경로가 없다. AT가 만료됐으면 재발급 후 로그아웃해야 한다.
 - 탈퇴 시 카카오 연결 끊기(unlink)를 호출하지 않는다 (ERD 1.2.3). 넣을 때는 외부 API 호출이므로 트랜잭션 밖에서 처리한다.
-- 탈퇴가 `users` 행만 정리한다. 연락처가 담긴 다른 테이블(`tutoring_drafts` 등)은 해당 도메인이 생길 때 함께 처리한다.
+- 탈퇴는 `users` 행과 `tutoring_drafts`(연락처 포함)를 정리한다. 연락처가 담긴 다른 테이블이 생기면 `UserService.withdraw`에 함께 추가한다.
 - 프론트 출처가 늘거나 바뀌면 `SecurityConfig`가 아니라 프로파일 yaml의 `app.cors.allowed-origins`를 고친다. 새 요청 헤더를 쓰게 되면 `corsConfigurationSource`의 허용 헤더에 추가한다.

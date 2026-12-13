@@ -77,7 +77,7 @@ com.sudam
 │   │   └── exception                   # InvoiceException, code/InvoiceErrorCode
 │   ├── payment                         # 계좌이체 + 수동 승인 결제 (결제 요청 · 커리큘럼 이용권 · 구독)
 │   │   ├── controller                  # PaymentRequestController(선생님), CurriculumPassController(연장), AdminPaymentController(users.is_admin)
-│   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산)
+│   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산), SubscriptionAccessReader(과외 만들기 구독 판단)
 │   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
 │   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode

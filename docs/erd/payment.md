@@ -99,5 +99,6 @@
 | `created_at / updated_at` | DATETIME | NOT NULL | 저장 시각 |
 - 제약: UNIQUE(teacher_id, saved_key) — 임시 저장은 1건만 (1.2.2). 다시 저장하면 그 행의 payload를 덮어써요.
 - 카드 상태(7.1.1)는 계산: 승인 대기(연결된 구독 결제 요청 PENDING) / 승인 · 이어서 만들기 / 입금 확인 못 함(가장 최근 요청 REJECTED, [다시 입금했어요]).
+- 구현 메모 (#113, V6): 엔티티는 `com.sudam.domain.tutoring.entity.TutoringDraft`(payload는 `TutoringCreateRequest` JSON). saved_key는 DB 생성 열이라 매핑하지 않아요. payment_requests.tutoring_draft_id는 V6에서 ALTER로 더했고 FK ON DELETE SET NULL이에요(탈퇴로 저장본을 지워도 결제 이력은 남음). 카드 상태는 연결된 요청 대신 '구독 이용 중 · 유예 / 구독 요청 승인 대기 / 가장 최근 구독 요청 반려'로 계산해요 — [다시 입금했어요]가 일반 `POST /payment-requests`로 새 요청을 만들어도 같은 카드가 따라가게.
 - 연락처(학부모 · 학생 번호)가 들어 있어 탈퇴(1.2.3) 때 행을 지워요. 저장본 지우기 버튼은 명세에 아직 없어요(7.1.1 비고).
 
