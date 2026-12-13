@@ -1,0 +1,143 @@
+package com.sudam.domain.tutoring.service;
+
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.participant.exception.ParticipantException;
+import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.service.LessonCalendar;
+import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
+import com.sudam.domain.tutoring.entity.Textbook;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.entity.TutoringPolicies;
+import com.sudam.domain.tutoring.entity.TutoringPolicy;
+import com.sudam.domain.tutoring.entity.TutoringSchedule;
+import com.sudam.domain.tutoring.enums.UpcomingType;
+import com.sudam.domain.tutoring.repository.TextbookRepository;
+import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
+import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
+import com.sudam.global.exception.ProjectException;
+import com.sudam.global.exception.code.GeneralErrorCode;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+/**
+ * 학부모가 초대 카카오톡 링크(/l/{token})로 수업 계획서 · 과외 안내(L-07)를 연다.
+ * 학부모가 처음 여는 링크라 여기서 초대 수락도 처리한다. 커리큘럼(4단계) 전까지는 '과외 안내'만 채운다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ParentTutoringService {
+
+    // 다가오는 수업 · 첫 회차를 찾는 범위. 휴강이 이어져도 찾도록 daily '다가오는 수업'과 같은 8주로 둔다.
+    private static final int LESSON_SEARCH_DAYS = 56;
+    // 숙제 알림 동의 칸은 중2(만 14세 미만)까지만 보인다. 그 위는 학생 본인 동의로 받는다.
+    private static final int HOMEWORK_CONSENT_MAX_GRADE = 8;
+
+    private final ParticipantLinkService participantLinkService;
+    private final ParticipantRepository participantRepository;
+    private final TutoringScheduleRepository tutoringScheduleRepository;
+    private final TextbookRepository textbookRepository;
+    private final TutoringPolicyRepository tutoringPolicyRepository;
+    private final LessonCalendar lessonCalendar;
+    private final Clock clock;
+
+    /***
+     * 함수 기능: 링크 토큰의 학부모에게 과외 안내를 돌려준다. 링크를 처음 연 것이면 초대 수락으로 처리한다.
+     *          조회가 실패하면 수락도 함께 롤백된다.
+     * @param linkToken 학부모 링크 토큰
+     * @return 선생님 · 과목 · 학생, 일정 · 교재 · 정산 방식, 다가오는 수업, 숙제 알림 동의 칸 (금액 · 계좌 없음)
+     * @throws ParticipantException 링크가 없거나 만료 · 폐기됐거나 학부모가 아니면 PARTICIPANT404_1
+     */
+    @Transactional
+    public ParentTutoringResponse get(String linkToken) {
+        Participant parent = participantLinkService.resolveParent(linkToken);
+        participantLinkService.acceptInvite(parent);
+
+        Tutoring tutoring = parent.getTutoring();
+        LocalDate today = LocalDate.now(clock);
+
+        ParentTutoringResponse.Header header = new ParentTutoringResponse.Header(
+                tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName());
+        return new ParentTutoringResponse(tutoring.getStatus(), header, null, info(tutoring, today),
+                upcoming(tutoring, today), homeworkConsent(tutoring, today));
+    }
+
+    private ParentTutoringResponse.Info info(Tutoring tutoring, LocalDate today) {
+        List<ParentTutoringResponse.Schedule> schedules = tutoringScheduleRepository
+                .findEffectiveIn(List.of(tutoring.getId()), today, today).stream()
+                .sorted(Comparator.comparing(TutoringSchedule::getDayOfWeek)
+                        .thenComparing(TutoringSchedule::getStartTime))
+                .map(schedule -> new ParentTutoringResponse.Schedule(schedule.getDayOfWeek(),
+                        schedule.getStartTime(), schedule.getEndTime()))
+                .toList();
+        List<ParentTutoringResponse.TextbookItem> textbooks = textbookRepository
+                .findAllByTutoringIdOrderById(tutoring.getId()).stream()
+                .filter(textbook -> textbook.getEndedAt() == null)
+                .map(Textbook::getName)
+                .map(ParentTutoringResponse.TextbookItem::new)
+                .toList();
+
+        // 진행 중 사이클에 적용되는 정책. 과외 만들기가 1사이클 정책을 항상 만들므로 없으면 버그다.
+        int currentCycleNo = lessonCalendar.timelines(List.of(tutoring)).get(tutoring.getId()).currentCycleNo();
+        TutoringPolicy policy = TutoringPolicies
+                .applicableTo(tutoringPolicyRepository.findAllByTutoringId(tutoring.getId()), currentCycleNo)
+                .orElseThrow(() -> new ProjectException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
+
+        return new ParentTutoringResponse.Info(schedules, textbooks, policy.getSettlementSessionCnt(),
+                policy.getPaymentTiming());
+    }
+
+    // 지금 이후 첫 예정 회차 1건. 그 회차가 과외의 맨 첫 회차면 FIRST_LESSON. 종료 과외는 미래 회차가 없어 빈 배열이다.
+    private List<ParentTutoringResponse.Upcoming> upcoming(Tutoring tutoring, LocalDate today) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Optional<LessonSlot> next = heldLessons(tutoring, today).filter(slot -> isAfter(slot, now)).findFirst();
+        if (next.isEmpty()) {
+            return List.of();
+        }
+        LessonSlot slot = next.get();
+        LessonSlot first = heldLessons(tutoring, tutoring.getCreatedAt().toLocalDate()).findFirst().orElse(slot);
+        boolean isFirst = first.date().equals(slot.date()) && Objects.equals(first.startTime(), slot.startTime());
+        return List.of(new ParentTutoringResponse.Upcoming(
+                isFirst ? UpcomingType.FIRST_LESSON : UpcomingType.NEXT_LESSON, slot.date(), slot.startTime()));
+    }
+
+    // from부터 8주 안의 휴강이 아닌 회차 (날짜 · 시각 순)
+    private Stream<LessonSlot> heldLessons(Tutoring tutoring, LocalDate from) {
+        return lessonCalendar.lessonsOf(List.of(tutoring), from, from.plusDays(LESSON_SEARCH_DAYS)).stream()
+                .filter(slot -> slot.status() != SessionStatus.CANCELED);
+    }
+
+    // 오늘 이미 시작한 수업은 다가오는 수업이 아니다. 시각이 없는 오늘 회차도 빼고 본다.
+    private boolean isAfter(LessonSlot slot, LocalDateTime now) {
+        if (slot.date().isAfter(now.toLocalDate())) {
+            return true;
+        }
+        return slot.date().equals(now.toLocalDate())
+                && slot.startTime() != null && slot.startTime().isAfter(now.toLocalTime());
+    }
+
+    // 현재 학년 초1~중2 + 번호 있는 학생이면 칸을 보인다. 학년 '기타'(0)는 나이를 알 수 없어 숨긴다.
+    private ParentTutoringResponse.HomeworkConsent homeworkConsent(Tutoring tutoring, LocalDate today) {
+        Optional<Participant> student = participantRepository
+                .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
+        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
+        boolean visible = student.map(Participant::getPhone).isPresent()
+                && grade >= 1 && grade <= HOMEWORK_CONSENT_MAX_GRADE;
+        boolean agreed = student.map(Participant::getGuardianConsentAt).isPresent();
+        return new ParentTutoringResponse.HomeworkConsent(visible, agreed);
+    }
+}
