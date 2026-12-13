@@ -1,5 +1,6 @@
 package com.sudam.domain.user.service;
 
+import com.sudam.domain.payment.service.PaymentSummaryReader;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
 import com.sudam.domain.user.dto.response.MeResponse;
@@ -48,6 +49,7 @@ public class UserService {
     private final TermsRepository termsRepository;
     private final UserTermsAgreementRepository userTermsAgreementRepository;
     private final TeacherProfileRepository teacherProfileRepository;
+    private final PaymentSummaryReader paymentSummaryReader;
 
     /***
      * 함수 기능: 소셜 공급자 정보로 회원을 조회하고, 없으면 선생님으로 가입시킨다.
@@ -164,7 +166,7 @@ public class UserService {
      */
     public SettingsResponse getSettings(Long userId) {
         TeacherProfile profile = findProfile(userId);
-        return SettingsResponse.from(profile, profile.getUser().getProvider());
+        return SettingsResponse.from(profile, profile.getUser().getProvider(), paymentSummaryReader.summarize(profile));
     }
 
     // 온보딩 상태 = 필수 약관 전부 동의 여부 → 프로필 존재 여부 순으로 판단한다.
