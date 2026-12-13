@@ -14,6 +14,7 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.enums.UpcomingType;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
@@ -101,8 +102,12 @@ public class ParentTutoringService {
                 policy.getPaymentTiming());
     }
 
-    // 지금 이후 첫 예정 회차 1건. 그 회차가 과외의 맨 첫 회차면 FIRST_LESSON. 종료 과외는 미래 회차가 없어 빈 배열이다.
+    // 지금 이후 첫 예정 회차 1건. 그 회차가 과외의 맨 첫 회차면 FIRST_LESSON.
     private List<ParentTutoringResponse.Upcoming> upcoming(Tutoring tutoring, LocalDate today) {
+        // 종료 과외는 빈 배열. lessonsOf는 저장 행(종료 전에 잡은 보강 등)을 과외 기간과 상관없이 돌려주므로 먼저 끊는다.
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            return List.of();
+        }
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<LessonSlot> next = heldLessons(tutoring, today).filter(slot -> isAfter(slot, now)).findFirst();
         if (next.isEmpty()) {

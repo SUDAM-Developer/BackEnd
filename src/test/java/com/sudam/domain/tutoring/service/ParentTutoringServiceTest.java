@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
@@ -182,12 +183,13 @@ class ParentTutoringServiceTest {
     }
 
     @Test
-    @DisplayName("종료한 과외도 열리고 다가오는 수업은 빈 배열이다")
+    @DisplayName("종료한 과외도 열리고, 종료 전에 저장한 미래 보강 회차가 있어도 다가오는 수업은 빈 배열이다")
     void 종료_과외는_다가오는_수업이_비어있다() {
-        // given
+        // given — lessonsOf는 저장 행을 과외 기간과 상관없이 돌려준다
         tutoring.end(NOW.minusDays(3));
         givenTutoringData(null);
-        givenLessons(TODAY, List.of());
+        lenient().when(lessonCalendar.lessonsOf(any(), any(), any()))
+                .thenReturn(List.of(slot(LocalDate.of(2026, 12, 20), 18, SessionStatus.SCHEDULED)));
 
         // when
         ParentTutoringResponse response = parentTutoringService.get(TOKEN);
