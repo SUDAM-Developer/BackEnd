@@ -110,7 +110,7 @@ class ReportInvoiceResponseTest {
     }
 
     @Test
-    @DisplayName("입금 계좌는 청구 스냅샷의 은행 코드 · 은행 이름 · 끝 4자리 · 예금주를 그대로 쓰고 인정 회차도 함께 담는다")
+    @DisplayName("입금 계좌는 청구 스냅샷의 은행 코드 · 은행 이름 · 전체 번호 · 끝 4자리 · 예금주를 그대로 쓰고 인정 회차도 함께 담는다")
     void 입금_계좌와_인정_회차() {
         // given
         TutoringPolicy policy = policy(PaymentTiming.POSTPAID, 360_000, 8);
@@ -124,6 +124,7 @@ class ReportInvoiceResponseTest {
         assertThat(response.recognizedCount()).isEqualTo(5);
         assertThat(response.bankCode()).isEqualTo("004");
         assertThat(response.bankName()).isEqualTo("국민");
+        assertThat(response.accountNumber()).isEqualTo("12345601491492");
         assertThat(response.accountLast4()).isEqualTo("1492");
         assertThat(response.accountHolder()).isEqualTo("한서윤");
     }

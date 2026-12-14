@@ -59,14 +59,14 @@
   "report": { "reportId": 21, "status": "SENT", "studentName": "윤서아", "period": { … }, "stats": { … }, "progress": [ … ], "understandingLevel": "MEDIUM", "parents": [] },
   "comment": "이번 달 서아는 …",
   "invoice": { "invoiceId": 2, "paymentTiming": "PREPAID", "settlementSessionCnt": 8, "amount": 360000, "recognizedCount": 8,
-               "bankCode": "004", "bankName": "국민은행", "accountLast4": "1492", "accountHolder": "한서윤", … },
+               "bankCode": "004", "bankName": "국민은행", "accountNumber": "12345601401492", "accountLast4": "1492", "accountHolder": "한서윤", … },
   "teacherName": "한서윤",
   "sentAt": "2026-10-01T09:20:00"
 }
 ```
 
 - `report`: 선생님 `GET /reports/{reportId}`와 같은 형식이고 `parents`는 `[]`.
-- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 리포트 화면이라 계좌번호는 **끝 4자리만** 담는다(ERD: 전체 번호는 학부모 교육비 화면의 [계좌 복사]에만). 함께 보낸 청구가 없으면 `null`.
+- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 학부모가 리포트 화면에서 바로 입금할 수 있게 **전체 계좌번호**(`accountNumber`, 숫자만)를 담는다(피그마 L-04, #108 리뷰 결정). `accountLast4`도 그대로 준다. 함께 보낸 청구가 없으면 `null`.
 - 응답은 DTO로만 만든다. 코멘트 출처 · 확인 시각 · 발송 방법 같은 선생님용 값은 담지 않는다.
 
 | 상황 | HTTP | code |
@@ -74,6 +74,62 @@
 | `reportId`가 숫자가 아님 | 400 | `COMMON400` |
 | 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
 | 리포트가 없음 · 다른 과외의 리포트 · 아직 보내지 않음 | 404 | `REPORT404_1` |
+
+### 학부모 교육비 안내 열기 — `GET /api/v1/links/{token}/invoices/{invoiceId}` (`200`, `INVOICE200_5`)
+
+카카오톡 교육비 카드(`FIRST_INVOICE` '계좌 보기' · `PAYMENT_RESEND` '교육비 보기')로 여는 교육비 화면 (Hi-fi L-04 교육비 블록). 정산 리포트 화면(L-04)의 교육비 카드도 리포트 응답의 `invoice.invoiceId`로 이 API를 불러 그린다 (리포트 응답에는 입금 상태가 없다). 학부모가 링크를 처음 연 것이면 위 '첫 입장 초대 수락'도 함께 처리한다.
+
+```json
+{
+  "invoiceId": 301,
+  "invoiceName": "다음 8회차",
+  "studentName": "윤서아",
+  "teacherName": "한서윤",
+  "amount": 315000,
+  "paymentTiming": "PREPAID",
+  "settlementSessionCount": 8,
+  "adjustmentReason": "휴강 1회 차감",
+  "status": "PENDING",
+  "paidAmount": 0,
+  "balance": 315000,
+  "confirmRequestedAt": null,
+  "account": { "bankCode": "004", "bankName": "국민은행", "accountNumber": "11053743162800", "accountHolder": "한서윤" }
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `invoiceName` | String | `첫 N회차` · `다음 N회차` · `이번 N회차` · `마지막 정산` (입금 현황과 같은 규칙) |
+| `amount` | Integer | 최종 교육비 (수정 반영) |
+| `paymentTiming` · `settlementSessionCount` | String · Integer | '정산 단위 (8회, 선불)' 줄. 청구 시점 스냅샷 |
+| `adjustmentReason` | String | 마지막 금액 수정 사유. 고친 적 없으면 `null` |
+| `status` | String | `PENDING`(입금 대기) · `CONFIRM_REQUESTED`(확인 대기, "선생님 확인을 기다리고 있어요") · `PARTIAL`(일부 입금) · `PAID`("✓ 선생님이 입금을 확인했어요") |
+| `paidAmount` · `balance` | Integer | 선생님이 확인한 입금 합계 · 남은 금액 |
+| `confirmRequestedAt` | String | [입금했어요]를 누른 시각. 없으면 `null` |
+| `account.accountNumber` | String | **전체 계좌번호** (숫자만). [계좌 복사]용 (Hi-fi 댓글 11-27). 학부모 정산 리포트의 `invoice.accountNumber`도 같은 값이다 |
+
+- 정산 리포트와 함께 보낼 청구(`report_id` 있음)는 그 리포트를 보낸(SENT) 뒤에만 열린다. 보내기 전에는 선생님이 금액을 고칠 수 있어서다. 리포트 없이 만든 청구(선불 첫 청구 등)는 바로 열린다.
+- [입금했어요] 버튼은 `status`가 `PENDING` · `PARTIAL`일 때만 보인다.
+- 금액 계산 근거(회당 단가 · 인정 회차 · 휴강)와 지난 미납 잔액 줄은 아직 담지 않는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `invoiceId`가 숫자가 아님 | 400 | `COMMON400` |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 청구가 없음 · 다른 과외의 청구 · 취소된 청구 · 함께 보낼 정산 리포트를 아직 보내지 않음 | 404 | `INVOICE404_1` |
+
+### 학부모 [입금했어요] — `POST /api/v1/links/{token}/invoices/{invoiceId}/confirm-requests` (`200`, `INVOICE200_6`)
+
+본문 없음. 청구 행을 잠그고(`SELECT … FOR UPDATE`) `PENDING` · `PARTIAL`이면 `CONFIRM_REQUESTED`로 바꾸고 `confirm_requested_by`(누른 학부모) · `confirm_requested_at`을 남긴다. 두 학부모가 동시에 눌러도 먼저 누른 한 명만 남고 나중 요청은 409다. 응답은 교육비 안내 열기와 같은 형식(요청 후 상태)이다. 초대 수락은 처리하지 않는다.
+
+- 선생님 입금 현황(`GET /invoices`)의 `statusLine`이 `PARENT_CONFIRMED`('학부모님이 [입금했어요]를 눌렀어요 · 날짜')가 된다. 선생님 푸시 알림은 알림 기능이 생기면 붙인다.
+- 선생님이 [아직 안 들어옴]으로 되돌리면 다시 누를 수 있다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 청구가 없음 · 다른 과외의 청구 · 취소된 청구 · 함께 보낼 정산 리포트를 아직 보내지 않음 | 404 | `INVOICE404_1` |
+| 이미 확인 대기 · 입금 완료 | 409 | `INVOICE409_5` |
 
 ### 학부모 보강 링크 열기 — `GET /api/v1/links/{token}/makeup-requests/{makeupRequestId}` (`200`, `MAKEUP200_1`)
 

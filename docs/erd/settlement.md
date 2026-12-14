@@ -151,7 +151,7 @@
 | `Invoice.issue(policy, billedCycleId, reportId, kind, amount, snapshot)` | 정책 · 계좌 복사, PENDING, calculated_amount = amount | |
 | `recordPayment(amount, confirmedAt)` | amount NULL이면 잔액 전부, 잔액보다 크면 잔액까지만. 합계 ≥ amount면 PAID, 아니면 PARTIAL. confirm_requested_*는 남김 | 취소 `INVOICE409_1`, 완납 `INVOICE409_3` |
 | `cancelPayment(payment, canceledAt)` | 입금 되돌리기. 합계로 상태 재계산 (확인 대기는 다 받은 경우가 아니면 유지) | 취소 `INVOICE409_1` |
-| `requestConfirm(participant, requestedAt)` | PENDING · PARTIAL → CONFIRM_REQUESTED | 그 외 상태 `INVOICE409_5` |
+| `requestConfirm(participant, requestedAt)` | PENDING · PARTIAL → CONFIRM_REQUESTED. 학부모 [입금했어요] API(#107)가 `findByIdForUpdate`로 잠근 뒤 호출 | 그 외 상태 `INVOICE409_5` |
 | `rejectConfirm()` | 합계에 따라 PENDING · PARTIAL (다 받았으면 PAID), confirm_requested_* 비움. 확인 대기가 아니면 그대로 | 취소 `INVOICE409_1` |
 | `adjustAmount(newAmount, reason, by)` | 같으면 그대로, 다르면 이력 행 + 상태 재계산 (확인 대기는 다 받은 경우가 아니면 유지) | 취소 `INVOICE409_1`, 입금 합계 미만 `INVOICE409_2` |
 | `cancel(canceledAt)` | CANCELED | |
