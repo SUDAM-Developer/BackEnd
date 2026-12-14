@@ -39,7 +39,7 @@
 }
 ```
 
-`subjects[].name`은 `OTHER`면 `subjectOther` 값. `curriculumPass.items[]`는 이용권 전체(만료가 가까운 순)이고 `nearestExpiresAt`은 사용 가능한 것 중 가장 이른 기한이다. `hasPendingRequest`는 이용권 쪽이 묶음 · 이용권 결제, 구독 쪽이 구독 결제의 승인 대기 여부다.
+`subjects[].name`은 `OTHER`면 `subjectOther` 값. `intro.status`는 `UNLOCKED` 전문 열림 · `PENDING` 묶음 승인 대기 · `DIAGNOSED` 무료 진단만 봄 · `NONE` 없음이고, 계산 규칙은 [소개서 API](./intro.md#조회-응답)와 같다. `curriculumPass.items[]`는 이용권 전체(만료가 가까운 순)이고 `nearestExpiresAt`은 사용 가능한 것 중 가장 이른 기한이다. `hasPendingRequest`는 이용권 쪽이 묶음 · 이용권 결제, 구독 쪽이 구독 결제의 승인 대기 여부다.
 
 **회원 탈퇴** — 논리 삭제(`withdrawn_at`), `email` · `provider_id`를 `NULL`로 파기, 토큰 처리는 로그아웃과 같다. 같은 카카오 계정으로 다시 로그인하면 새 회원. 에러 `USER404_1`.
 

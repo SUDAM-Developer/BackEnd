@@ -1,5 +1,6 @@
 package com.sudam.domain.payment.service;
 
+import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.payment.config.PaymentProperties;
 import com.sudam.domain.payment.dto.response.PaymentSummary;
@@ -48,6 +49,8 @@ class PaymentSummaryReaderTest {
     private CurriculumPassRepository curriculumPassRepository;
     @Mock
     private SubscriptionRepository subscriptionRepository;
+    @Mock
+    private TeacherIntroRepository teacherIntroRepository;
 
     private PaymentSummaryReader reader;
     private TeacherProfile teacher;
@@ -57,8 +60,25 @@ class PaymentSummaryReaderTest {
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
         PaymentProperties properties = new PaymentProperties(Map.of(), 7, new PaymentProperties.DepositAccount("", "", ""));
         reader = new PaymentSummaryReader(paymentRequestRepository, curriculumPassRepository, subscriptionRepository,
-                properties, clock);
+                teacherIntroRepository, properties, clock);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+    }
+
+    @Test
+    @DisplayName("결제 전인데 무료 진단을 받았으면 소개서는 DIAGNOSED다")
+    void 진단만_봄() {
+        // given
+        given(paymentRequestRepository.findByTeacherIdAndStatus(TEACHER_ID, PaymentRequestStatus.PENDING))
+                .willReturn(List.of());
+        given(curriculumPassRepository.findByTeacherIdOrderByExpiresAtAscIdAsc(TEACHER_ID)).willReturn(List.of());
+        given(subscriptionRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.empty());
+        given(teacherIntroRepository.existsByTeacherIdAndDiagnosedAtIsNotNull(TEACHER_ID)).willReturn(true);
+
+        // when
+        PaymentSummary summary = reader.summarize(teacher);
+
+        // then
+        assertThat(summary.intro().status()).isEqualTo(IntroState.DIAGNOSED);
     }
 
     @Test

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 // profile · account · intro · curriculumPass · subscription은 DB 값이다.
-// TODO: notification은 알림 도메인이 생기기 전까지 고정 기본값을 내려준다. intro의 '진단만 봄'은 소개서 작업에서 더한다.
+// TODO: notification은 알림 도메인이 생기기 전까지 고정 기본값을 내려준다.
 public record SettingsResponse(
         Profile profile,
         Account account,

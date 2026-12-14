@@ -1,5 +1,6 @@
 package com.sudam.domain.payment.service;
 
+import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.payment.config.PaymentProperties;
 import com.sudam.domain.payment.dto.response.CurriculumPassResponse;
 import com.sudam.domain.payment.dto.response.PaymentSummary;
@@ -35,11 +36,12 @@ public class PaymentSummaryReader {
     private final PaymentRequestRepository paymentRequestRepository;
     private final CurriculumPassRepository curriculumPassRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final TeacherIntroRepository teacherIntroRepository;
     private final PaymentProperties paymentProperties;
     private final Clock clock;
 
     /***
-     * 함수 기능: 선생님의 소개서 · 이용권 · 구독 상태를 한 번에 계산한다 (쿼리 3개).
+     * 함수 기능: 선생님의 소개서 · 이용권 · 구독 상태를 한 번에 계산한다 (쿼리 3~4개, 진단 여부는 필요할 때만).
      * @param profile 이미 읽어 둔 선생님 프로필
      */
     public PaymentSummary summarize(TeacherProfile profile) {
@@ -58,14 +60,12 @@ public class PaymentSummaryReader {
     }
 
     private PaymentSummary.Intro intro(TeacherProfile profile, Set<PaymentProduct> pendingProducts) {
-        IntroState state;
-        if (profile.isIntroUnlocked()) {
-            state = IntroState.UNLOCKED;
-        } else if (pendingProducts.contains(PaymentProduct.BUNDLE)) {
-            state = IntroState.PENDING;
-        } else {
-            state = IntroState.NONE;
-        }
+        boolean unlocked = profile.isIntroUnlocked();
+        boolean bundlePending = pendingProducts.contains(PaymentProduct.BUNDLE);
+        // 진단 여부는 앞 두 상태가 아닐 때만 본다 (쿼리 1개 아끼기).
+        boolean diagnosed = !unlocked && !bundlePending
+                && teacherIntroRepository.existsByTeacherIdAndDiagnosedAtIsNotNull(profile.getId());
+        IntroState state = IntroState.of(unlocked, bundlePending, diagnosed);
         return new PaymentSummary.Intro(state, profile.getIntroUnlockedAt());
     }
 

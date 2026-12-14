@@ -58,6 +58,6 @@
 | `prep_card_hidden_at` | DATETIME | NULL | 준비 카드 ✕ 시각 (11.1.1). 4/4 완료 전에는 숨길 수 없음(앱 검증) |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 - 탭 잠금(11.1.2) = onboarding_stage = PREPARING AND first_tutoring_created_at IS NULL. 서버가 판단해 내려줘요.
-- 소개서 상태(1.2.5) = 전문 열림(intro_unlocked_at 있음) / 승인 대기(묶음 결제 요청 PENDING) / 진단만 봄(teacher_intros 행 있음) / 없음. 저장하지 않고 계산해요.
+- 소개서 상태(1.2.5) = 전문 열림(intro_unlocked_at 있음) / 승인 대기(묶음 결제 요청 PENDING) / 진단만 봄(teacher_intros.diagnosed_at 있음 — 입력만 저장한 행은 진단 전) / 없음. 저장하지 않고 계산해요.
 - 과목 코드는 테이블 없이 애플리케이션 enum(ENGLISH 영어 · MATH 수학 · KOREAN 국어 · SCIENCE 과학 · SOCIAL 사회 · OTHER 기타)으로 두고, 각 테이블에 코드 문자열로 저장해요. 기타 과목은 각 테이블의 subject_other에 직접 입력해요.
 

@@ -1,5 +1,6 @@
 package com.sudam.domain.user.service;
 
+import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -61,6 +64,8 @@ class UserServiceTest {
     private TeacherProfileRepository teacherProfileRepository;
     @Mock
     private TutoringDraftRepository tutoringDraftRepository;
+    @Mock
+    private TeacherIntroRepository teacherIntroRepository;
 
     @InjectMocks
     private UserService userService;
@@ -283,5 +288,21 @@ class UserServiceTest {
                 .isInstanceOf(UserException.class)
                 .extracting(e -> ((UserException) e).getErrorCode().getCode())
                 .isEqualTo("USER404_2");
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 과외 임시 저장과 소개서(칸 먼저)를 지운다")
+    void 탈퇴_삭제() {
+        // given
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        // when
+        userService.withdraw(USER_ID);
+
+        // then
+        InOrder inOrder = inOrder(tutoringDraftRepository, teacherIntroRepository);
+        inOrder.verify(tutoringDraftRepository).deleteByTeacherId(USER_ID);
+        inOrder.verify(teacherIntroRepository).deleteSectionsByTeacherId(USER_ID);
+        inOrder.verify(teacherIntroRepository).deleteByTeacherId(USER_ID);
     }
 }
