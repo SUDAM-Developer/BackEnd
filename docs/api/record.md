@@ -152,3 +152,66 @@
 동시 요청은 고려하지 않는다. 같은 저장 전 회차를 동시에 휴강하면 늦은 요청은 유니크 제약으로 `COMMON500`.
 
 ---
+
+## 수업 시간 바꾸기 (5.2.4)
+
+일정 탭 [조율] → [시간만 바꾸기] → T-35 시트. 한 회차의 **시작 시각만** 바꾸고(길이 그대로, 날짜는 그대로) 학부모에게 카톡으로 알린다. 회차 수 · 정산에는 영향이 없다. 날짜까지 바꾸려면 휴강 + 보강이다.
+
+| 메서드 | 경로 | 코드 | 설명 |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/tutorings/{tutoringId}/time-change-options?sessionId=` 또는 `?scheduleId=&originalDate=` | `SESSION200_1` | 시간 칩 |
+| `POST` | `/api/v1/tutorings/{tutoringId}/time-changes` | `SESSION201_2` (201) | 시간 바꾸기 요청 (회차는 아직 그대로) |
+| `POST` | `/api/v1/time-changes/{timeChangeId}/apply` | `SESSION200_2` | 보냈어요 → 회차에 반영 |
+
+**흐름 (ERD session_time_changes)**
+
+1. 칩을 조회한다. `hasAcceptedParent: false`면 시트 대신 '학부모님이 초대를 수락하면 보낼 수 있어요'를 띄운다.
+2. [00:00로 바꾸고 카톡으로 알리기] → `POST /time-changes`가 `REQUESTED`를 만든다. 같은 회차에 남은 `REQUESTED`는 `CANCELED`로 대체된다.
+3. `POST /api/v1/shares` `{ "kind": "TIME_CHANGE", "sourceId": timeChangeId, "participantId": … }`로 카톡 공유 창을 연다.
+4. 보냈으면 `POST /time-changes/{id}/apply`를 부른다. 이때 회차 시각이 바뀌고(`APPLIED`), 공유 기록은 `SENT`(`MANUAL`)가 된다. **공유 창을 닫았으면 부르지 않는다**('아직 안 바꿨어요'). 요청은 `REQUESTED`로 남고, daily `pendingTimeChange`가 `true`다.
+
+**칩 응답**
+
+```json
+{ "date": "2026-12-16", "startTime": "18:00", "endTime": "19:30", "options": ["09:00", "09:30", "…", "16:30", "17:00", "18:30", "21:00", "21:30", "22:00"], "hasAcceptedParent": true }
+```
+
+`options`는 09:00~22:00 30분 단위에서 아래 시각을 뺀 것이다. 피그마처럼 지금 시각 주변 몇 개만 보여 줄지는 프론트가 정한다.
+- 지금 시각
+- 새 길이로 자정을 넘기는 시각
+- 오늘이면 지난 시각
+- 같은 날 선생님의 다른 수업(휴강 제외)과 겹치는 시각. 끝과 시작이 맞닿는 것은 괜찮다.
+
+**요청 본문**
+
+```json
+{ "scheduleId": 7, "originalDate": "2026-12-16", "startTime": "19:00" }
+```
+
+`sessionId`(저장된 회차: 보강 · 이미 시간을 바꾼 회차) 또는 (`scheduleId`, `originalDate`)(저장 전 정규 회차) 중 하나와 `startTime`(`HH:mm`)을 보낸다.
+
+**요청 · 반영 응답**
+
+```json
+{ "timeChangeId": 90, "sessionId": null, "date": "2026-12-16", "beforeStartTime": "18:00", "beforeEndTime": "19:30", "afterStartTime": "19:00", "afterEndTime": "20:30", "status": "REQUESTED" }
+```
+
+- 반영하면 `status: "APPLIED"`가 되고, `sessionId`에 바뀐 회차가 담긴다.
+  - 저장 전 정규 회차는 이때 예정(`SCHEDULED`) 행이 생긴다. 반복 일정과 원래 날짜는 그대로이고, 시각은 바뀐 값이며, `time_changed_at`이 남는다. 그 뒤로 이 회차의 기록 · 휴강 · 시간 바꾸기는 `sessionId`로 한다(`RECORD409_5`).
+  - 저장된 회차는 그 행의 시각만 바뀐다.
+- daily의 `timeChanged`가 `true`('· 시간 변경')가 되고, 캘린더 구독 피드에도 바뀐 시각이 나간다.
+
+**검사** (요청 때, 반영 때 다시)
+
+반영 때 검사에 걸리면 회차를 바꾸지 않는다. 요청은 `CANCELED`가 되고 409를 낸다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 회차 참조가 하나가 아님 · `startTime` 없음 | 400 | `COMMON400` |
+| 30분 단위 · 09:00~22:00 아님 · 지금 시각과 같음 · 오늘 지난 시각 · 자정 넘김 | 400 | `SESSION400_1` |
+| 과외 · 회차 없음, 남의 과외 | 404 | `SESSION404_1` |
+| 시간 바꾸기 요청 없음 · 남의 요청 (반영 · 공유) | 404 | `SESSION404_2` |
+| 기록 · 휴강한 회차, 지난 날짜, 이미 시작한 오늘 회차 | 409 | `SESSION409_4` |
+| 같은 날 다른 수업과 겹침 | 409 | `SESSION409_5` |
+| 초대를 수락한 학부모 없음 | 409 | `SESSION409_6` |
+| 이미 반영했거나 대체 · 취소된 요청 (반영 · 공유) | 409 | `SESSION409_7` |
