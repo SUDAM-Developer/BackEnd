@@ -2,6 +2,7 @@ package com.sudam.domain.share.controller;
 
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
+import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.exception.code.ShareSuccessCode;
 import com.sudam.domain.share.service.ShareService;
 import com.sudam.global.ApiResponse;
@@ -12,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +29,8 @@ public class ShareController {
 
     @Operation(summary = "공유 정보 생성",
             description = "카카오톡 공유 창을 열기 직전에 호출한다. 받는 사람의 링크 URL과 메시지 제목 · 설명 · 버튼 문구를 돌려주고 "
-                    + "공유 기록을 REQUESTED로 남긴다. 지금은 SETTLEMENT_REPORT(sourceId = 리포트 ID)와 "
-                    + "PAYMENT_RESEND(sourceId = 청구 ID)만 지원한다. 보낸 뒤에는 리포트 발송 확인 · 입금 안내 다시 보내기 확인을 호출한다.")
+                    + "공유 기록을 REQUESTED로 남긴다. 보낸 뒤에는 정산 리포트 · 입금 안내 다시 · 시간 변경이면 각자의 확인 API를, "
+                    + "그 외 종류면 공유 보냄 처리(POST /shares/{shareId}/sent)를 호출한다.")
     @PostMapping
     public ResponseEntity<ApiResponse<ShareResponse>> create(@AuthenticationPrincipal CustomOAuth2User principal,
                                                              @Valid @RequestBody CreateShareRequest request) {
@@ -36,5 +38,15 @@ public class ShareController {
         return ResponseEntity
                 .status(ShareSuccessCode.SHARE_CREATED.getStatus())
                 .body(ApiResponse.onSuccess(ShareSuccessCode.SHARE_CREATED, response));
+    }
+
+    @Operation(summary = "공유 보냄 처리",
+            description = "카카오톡 공유 창에서 보낸 뒤 [보냈어요]를 누르면 호출한다. 공유 정보 생성 응답의 shareId 기록을 "
+                    + "SENT로 바꾼다. INVITE · INVITE_RESEND · FIRST_INVOICE · LESSON_UPDATE · HOMEWORK · MAKEUP만 처리하고, "
+                    + "정산 리포트 · 입금 안내 다시 · 시간 변경은 각자의 확인 API를 호출한다. 이미 보낸 기록이면 그대로 200을 돌려준다.")
+    @PostMapping("/{shareId}/sent")
+    public ApiResponse<ShareSentResponse> markSent(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                   @PathVariable Long shareId) {
+        return ApiResponse.onSuccess(ShareSuccessCode.SHARE_SENT, shareService.markSent(principal.getUserId(), shareId));
     }
 }
