@@ -156,6 +156,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 제약: INDEX(teacher_id, event_date), INDEX(tutoring_id, share_with_parent, event_date).
 - 공유를 켜고 저장하면 발송 기록 ‘일정 공유 · 종류’(채널 ‘링크 화면’)를 남겨요 (link_shares, kind = EVENT_SHARE). 학부모 링크에는 종류 · 날짜만, 회차 · 정산에는 영향 없음.
 - 일정에는 제목이 없어요. 종류 · 날짜 · 학생 · 메모 · 공유 여부만 저장해요 (5.1.3).
+- 구현 메모 (#117, V8): 엔티티 `com.sudam.domain.schedule.entity.TeacherEvent`. 학부모 링크 '다가오는 일정' 표시는 #106 머지 후예요.
 
 ### session_time_changes (수업 시간 바꾸기)
 
@@ -198,6 +199,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 피드 범위: 오늘 기준 과거 4주 ~ 미래 8주. 선생님 피드 = 모든 진행 중 과외의 수업 · 휴강(‘[휴강] …’) · 보강(‘[보강] …’) · 시간 변경 + 선생님 일정. 학부모 · 계획서 피드 = 그 과외의 수업 · 휴강 · 보강 · 시간 변경 + 공유한 일정(종류만). 금액 · 메모는 넣지 않아요.
 - 일정 제목: 선생님 피드는 학생 이름(성 제외) + 과목 (예: ‘서아 영어 수업’), 학부모 · 계획서 피드는 과목만 (예: ‘영어 수업 (수담)’). 학부모 · 계획서 피드에는 학생 이름을 넣지 않아요.
 - 과외 종료(7.1.2) 후에는 피드에서 미래 일정을 빼요. 선생님 피드는 종료한 과외를 아예 빼요.
+- 구현 메모 (#117, V8): 엔티티 `CalendarSubscription`(active_key는 DB 생성 열이라 매핑하지 않음). 지금은 TEACHER만 발급해요. curriculum_id는 curricula 테이블이 생기는 PR에서 ALTER로 더해요. 피드는 `GET /cal/{token}.ics`(백엔드 주소 `app.calendar.feed-base-url`), 재발급은 이전 행을 폐기하고 새 행을 만들어요. 탈퇴하면 선생님 구독을 모두 폐기해요.
 - ’PLAN’은 명세 9.2.5 ’수업 계획서 화면에도 [내 캘린더에 추가]’를 위한 가정이에요. 상담 단계(과외 없음)에는 일정이 없어 버튼을 숨겨요.
 
 ### parent_requests (학부모 요청)
