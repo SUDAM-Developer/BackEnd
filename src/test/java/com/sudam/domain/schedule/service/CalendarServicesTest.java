@@ -1,6 +1,12 @@
 package com.sudam.domain.schedule.service;
 
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.participant.exception.ParticipantException;
+import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
+import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
+import com.sudam.domain.participant.service.ParticipantLinkService;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.schedule.dto.response.CalendarSubscriptionResponse;
 import com.sudam.domain.schedule.entity.CalendarSubscription;
@@ -15,6 +21,7 @@ import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
@@ -44,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +69,9 @@ class CalendarServicesTest {
     @Mock private TutoringRepository tutoringRepository;
     @Mock private TeacherEventRepository eventRepository;
     @Mock private LessonCalendar lessonCalendar;
+    @Mock private ParticipantRepository participantRepository;
+    @Mock private ParticipantLinkService participantLinkService;
+    @Mock private LinkShareRepository linkShareRepository;
 
     private Clock clock;
     private TeacherProfile teacher;
@@ -79,9 +90,80 @@ class CalendarServicesTest {
 
         @BeforeEach
         void setUp() {
-            service = new CalendarSubscriptionService(subscriptionRepository, teacherProfileRepository, tokenGenerator,
-                    clock, "https://api.sudam.app/");
-            given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+            service = new CalendarSubscriptionService(subscriptionRepository, teacherProfileRepository,
+                    participantRepository, participantLinkService, tokenGenerator, clock, "https://api.sudam.app/");
+            lenient().when(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).thenReturn(Optional.of(teacher));
+        }
+
+        @Test
+        @DisplayName("학부모 링크로 처음 누르면 참여자 행을 잠근 뒤 PARTICIPANT 주소를 발급하고, 초대 수락은 하지 않는다")
+        void 학부모_처음_발급() {
+            // given
+            Participant mother = mother();
+            given(participantLinkService.resolveParent("link")).willReturn(mother);
+            given(participantRepository.findByIdForUpdate(41L)).willReturn(Optional.of(mother));
+            given(subscriptionRepository.findByOwnerTypeAndParticipantIdAndRevokedAtIsNull(
+                    CalendarOwnerType.PARTICIPANT, 41L)).willReturn(Optional.empty());
+            given(tokenGenerator.generate()).willReturn("ptok");
+            given(subscriptionRepository.save(any(CalendarSubscription.class)))
+                    .willAnswer(invocation -> invocation.getArgument(0));
+
+            // when
+            CalendarSubscriptionResponse response = service.currentForParent("link");
+
+            // then
+            assertThat(response.feedUrl()).isEqualTo("https://api.sudam.app/cal/ptok.ics");
+            assertThat(response.webcalUrl()).isEqualTo("webcal://api.sudam.app/cal/ptok.ics");
+            assertThat(response.issuedAt()).isEqualTo(NOW);
+            var saved = org.mockito.ArgumentCaptor.forClass(CalendarSubscription.class);
+            then(subscriptionRepository).should().save(saved.capture());
+            assertThat(saved.getValue().getOwnerType()).isEqualTo(CalendarOwnerType.PARTICIPANT);
+            assertThat(saved.getValue().getParticipant()).isSameAs(mother);
+            assertThat(saved.getValue().getTeacher()).isNull();
+            then(participantLinkService).should(never()).acceptInvite(any());
+        }
+
+        @Test
+        @DisplayName("학부모의 살아 있는 주소가 있으면 그대로 준다")
+        void 학부모_기존_주소() {
+            // given
+            Participant mother = mother();
+            given(participantLinkService.resolveParent("link")).willReturn(mother);
+            given(participantRepository.findByIdForUpdate(41L)).willReturn(Optional.of(mother));
+            given(subscriptionRepository.findByOwnerTypeAndParticipantIdAndRevokedAtIsNull(
+                    CalendarOwnerType.PARTICIPANT, 41L))
+                    .willReturn(Optional.of(CalendarSubscription.forParticipant(mother, "ptok_old", NOW.minusDays(2))));
+
+            // when
+            CalendarSubscriptionResponse response = service.currentForParent("link");
+
+            // then
+            assertThat(response.feedUrl()).endsWith("/cal/ptok_old.ics");
+            then(subscriptionRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("학부모 링크가 올바르지 않으면 PARTICIPANT404_1이고 주소를 만들지 않는다")
+        void 학부모_링크_무효() {
+            // given
+            given(participantLinkService.resolveParent("bad"))
+                    .willThrow(new ParticipantException(ParticipantErrorCode.LINK_NOT_FOUND));
+
+            // when & then
+            assertThatThrownBy(() -> service.currentForParent("bad"))
+                    .isInstanceOf(ParticipantException.class)
+                    .extracting("errorCode").isEqualTo(ParticipantErrorCode.LINK_NOT_FOUND);
+            then(subscriptionRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("참여자 구독 폐기는 지금 시각으로 살아 있는 주소를 닫는다")
+        void 참여자_구독_폐기() {
+            // given
+            given(subscriptionRepository.revokeAllByParticipantId(41L, NOW)).willReturn(1);
+
+            // when & then
+            assertThat(service.revokeForParticipant(41L)).isEqualTo(1);
         }
 
         @Test
@@ -153,8 +235,10 @@ class CalendarServicesTest {
 
         @BeforeEach
         void setUp() {
+            // 학부모 링크 열림 판단은 실제 규칙으로 확인한다.
             service = new CalendarFeedService(subscriptionRepository, tutoringRepository, eventRepository,
-                    lessonCalendar, clock);
+                    lessonCalendar, new ParticipantLinkService(participantRepository, linkShareRepository, clock),
+                    clock);
             seoa = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                     .gradeLevel(8).gradeSchoolYear(2026).build();
             ReflectionTestUtils.setField(seoa, "id", 31L);
@@ -209,6 +293,91 @@ class CalendarServicesTest {
         }
 
         @Test
+        @DisplayName("학부모 피드는 그 과외의 수업과 공유 일정만 담고, 제목은 과목만이라 학생 이름 · 메모가 없다")
+        void 학부모_피드() {
+            // given
+            Participant mother = Participant.createParent(seoa, ParticipantLabel.MOTHER, "01000000002");
+            CalendarSubscription subscription = CalendarSubscription.forParticipant(mother, "ptok", NOW.minusDays(1));
+            given(subscriptionRepository.findByToken("ptok")).willReturn(Optional.of(subscription));
+            given(lessonCalendar.lessonsOf(List.of(seoa), TODAY.minusWeeks(4), TODAY.plusWeeks(8))).willReturn(List.of(
+                    slot(null, 7L, TODAY, LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR,
+                            SessionStatus.SCHEDULED),
+                    slot(301L, 7L, TODAY.plusDays(7), LocalTime.of(18, 0), LocalTime.of(19, 30),
+                            SessionType.REGULAR, SessionStatus.CANCELED),
+                    slot(302L, null, TODAY.plusDays(9), LocalTime.of(17, 0), LocalTime.of(18, 0), SessionType.MAKEUP,
+                            SessionStatus.SCHEDULED)));
+            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, TODAY.plusDays(3),
+                    "비밀 메모", true);
+            ReflectionTestUtils.setField(exam, "id", 70L);
+            given(eventRepository.findSharedIn(31L, TODAY.minusWeeks(4), TODAY.plusWeeks(8)))
+                    .willReturn(List.of(exam));
+
+            // when
+            String ics = service.feed("ptok");
+
+            // then
+            assertThat(ics).contains(
+                    "UID:lesson-31-r7-2026-12-14@sudam.app",
+                    "SUMMARY:영어 수업 (수담)",
+                    "SUMMARY:[휴강] 영어 수업 (수담)",
+                    "SUMMARY:[보강] 영어 수업 (수담)",
+                    "UID:event-70@sudam.app",
+                    "DTSTART;VALUE=DATE:20261217",
+                    "SUMMARY:학교 시험");
+            assertThat(ics).doesNotContain("서아").doesNotContain("비밀 메모");
+            assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
+            then(tutoringRepository).shouldHaveNoInteractions();
+            then(eventRepository).should(never()).findActiveIn(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("종료한 과외의 학부모 피드는 지금 이후 수업 · 일정을 뺀다")
+        void 종료_과외_학부모_피드() {
+            // given
+            seoa.end(NOW.minusDays(1));
+            Participant mother = Participant.createParent(seoa, ParticipantLabel.MOTHER, "01000000002");
+            mother.expireLinkAt(NOW.plusDays(29));
+            given(subscriptionRepository.findByToken("ptok"))
+                    .willReturn(Optional.of(CalendarSubscription.forParticipant(mother, "ptok", NOW.minusDays(5))));
+            given(lessonCalendar.lessonsOf(List.of(seoa), TODAY.minusWeeks(4), TODAY)).willReturn(List.of(
+                    slot(300L, 7L, TODAY.minusDays(7), LocalTime.of(18, 0), LocalTime.of(19, 30),
+                            SessionType.REGULAR, SessionStatus.COMPLETED),
+                    slot(303L, null, TODAY, LocalTime.of(18, 0), LocalTime.of(19, 0), SessionType.MAKEUP,
+                            SessionStatus.SCHEDULED)));
+            TeacherEvent past = TeacherEvent.create(teacher, seoa, EventCategory.CONSULT, TODAY.minusDays(2), null,
+                    true);
+            ReflectionTestUtils.setField(past, "id", 71L);
+            given(eventRepository.findSharedIn(31L, TODAY.minusWeeks(4), TODAY)).willReturn(List.of(past));
+
+            // when
+            String ics = service.feed("ptok");
+
+            // then — 오늘 18:00 보강은 아직 시작 전이라 뺀다
+            assertThat(ics).contains("UID:lesson-31-r7-2026-12-07@sudam.app", "UID:event-71@sudam.app")
+                    .doesNotContain("lesson-31-s303");
+        }
+
+        @Test
+        @DisplayName("학부모 링크가 만료 · 삭제되면 구독이 살아 있어도 SCHEDULE404_4")
+        void 학부모_링크가_닫히면_404() {
+            // given
+            Participant expired = Participant.createParent(seoa, ParticipantLabel.MOTHER, "01000000002");
+            expired.expireLinkAt(NOW.minusMinutes(1));
+            Participant removed = Participant.createParent(seoa, ParticipantLabel.FATHER, "01000000003");
+            removed.remove(NOW.minusDays(1));
+            given(subscriptionRepository.findByToken("expired"))
+                    .willReturn(Optional.of(CalendarSubscription.forParticipant(expired, "expired", NOW.minusDays(9))));
+            given(subscriptionRepository.findByToken("removed"))
+                    .willReturn(Optional.of(CalendarSubscription.forParticipant(removed, "removed", NOW.minusDays(9))));
+
+            // when & then
+            assertThatThrownBy(() -> service.feed("expired"))
+                    .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
+            assertThatThrownBy(() -> service.feed("removed"))
+                    .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
+        }
+
+        @Test
         @DisplayName("없거나 폐기된 토큰은 SCHEDULE404_4")
         void 폐기된_토큰() {
             // given
@@ -223,6 +392,14 @@ class CalendarServicesTest {
             assertThatThrownBy(() -> service.feed("nope"))
                     .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
         }
+    }
+
+    private Participant mother() {
+        Tutoring tutoring = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
+                .studentName("윤서아").gradeLevel(8).gradeSchoolYear(2026).build();
+        Participant mother = Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002");
+        ReflectionTestUtils.setField(mother, "id", 41L);
+        return mother;
     }
 
     @Test
