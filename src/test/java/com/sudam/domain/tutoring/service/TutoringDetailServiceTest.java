@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.makeup.entity.MakeupCandidate;
@@ -100,6 +101,7 @@ class TutoringDetailServiceTest {
     @Mock private LessonCalendar lessonCalendar;
     @Mock private CycleRepository cycleRepository;
     @Mock private NextCycleStartFinder nextCycleStartFinder;
+    @Mock private InvoiceRepository invoiceRepository;
 
     private TutoringDetailService tutoringDetailService;
     private Tutoring tutoring;
@@ -110,6 +112,7 @@ class TutoringDetailServiceTest {
         tutoringDetailService = new TutoringDetailService(tutoringRepository, tutoringPolicyRepository,
                 tutoringScheduleRepository, tutoringSettingRepository, textbookRepository, sessionProgressRepository,
                 participantRepository, makeupRequestRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
+                invoiceRepository,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(TEACHER_ID, 10);
         participants = new ArrayList<>(List.of(parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED)));

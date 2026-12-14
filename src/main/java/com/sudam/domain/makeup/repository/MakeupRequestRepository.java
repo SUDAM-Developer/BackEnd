@@ -1,5 +1,6 @@
 package com.sudam.domain.makeup.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,4 +32,9 @@ public interface MakeupRequestRepository extends JpaRepository<MakeupRequest, Lo
             """)
     List<MakeupRequest> findOpenByTutoringId(@Param("tutoringId") Long tutoringId,
                                              @Param("statuses") Collection<MakeupRequestStatus> statuses);
+
+    // 지울 보강 회차를 가진 보강 요청 (학부모가 날짜를 고른 SELECTED). 수업 종료 때 회차보다 먼저 지운다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from MakeupRequest m where m.makeupSession.id in :sessionIds")
+    int deleteAllByMakeupSessionIdIn(@Param("sessionIds") Collection<Long> sessionIds);
 }

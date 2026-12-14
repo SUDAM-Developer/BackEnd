@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * 학생 상세 (T-17). 카드 순서(정산 조건 → 변경 이력 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)에 맞춰 한 번에 내려준다.
- * 종료 미리보기(수업 종료 시트 금액)는 아직 담지 않는다.
+ * 수업 종료 시트 금액(endPreview)은 종료 API와 같은 계산(TutoringEndCalculator)이다.
  *
  * @param tutoringId    과외 ID
  * @param status        ACTIVE · ENDED
@@ -35,6 +35,7 @@ import java.util.List;
  * @param receivers     받는 사람. 학부모 먼저, 같은 역할은 등록 순
  * @param schedules     오늘 적용 중인 반복 일정. 요일 → 시작 시각 순
  * @param upcoming      일정 카드. 수업 중이고 동의한 학부모가 있을 때만, 아니면 null
+ * @param endPreview    [수업 종료] 시트 금액. 수업 중일 때만, 종료한 과외는 null
  */
 public record TutoringDetailResponse(
         Long tutoringId,
@@ -50,7 +51,8 @@ public record TutoringDetailResponse(
         Settings settings,
         List<Receiver> receivers,
         List<Schedule> schedules,
-        Upcoming upcoming
+        Upcoming upcoming,
+        EndPreview endPreview
 ) {
 
     // gradeLevel은 오늘 기준 학년. needsGuardianConsent는 현재 학년 초1~중2(만 14세 미만)
@@ -121,5 +123,20 @@ public record TutoringDetailResponse(
     public record PolicyHistoryItem(Long policyId, int effectiveCycleNo, LocalDate effectiveFromDate,
                                     int settlementSessionCount, PaymentTiming paymentTiming, int tuitionFee,
                                     boolean scheduled) {
+    }
+
+    /**
+     * 수업 종료 시트 문구 (7.1.2). 후불 '인정 n회 × 회당 OOO원 = OOO원을 마지막 교육비로 안내해요.' /
+     * 선불 입금 '선불로 받은 N회 중 n회를 진행했어요. 남은 k회 × 회당 OOO원 = OOO원은 앱 밖에서 직접 돌려 드려요.' (k = 0이면 환불 줄 생략) /
+     * 인정 0회면 버튼 하나 [수업 종료].
+     *
+     * @param recognizedCount  이번 사이클 인정 회차 n
+     * @param finalAmount      종료 후 이번 사이클에 받을 금액 (후불 마지막 정산 · 선불 입금 전이면 바뀐 청구액)
+     * @param refundableAmount 선불로 이미 받았으면 남은 회차 × 회당 단가, 아니면 0
+     * @param prepaidPaid      선불 이번 사이클 청구에 입금이 있는지
+     */
+    public record EndPreview(int recognizedCount, int settlementSessionCount, int unitPrice,
+                             PaymentTiming paymentTiming, int finalAmount, int refundableAmount,
+                             boolean prepaidPaid) {
     }
 }

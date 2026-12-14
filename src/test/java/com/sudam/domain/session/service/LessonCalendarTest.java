@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -146,6 +147,18 @@ class LessonCalendarTest {
         assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(1001L)))
                 .hasValueSatisfying(slot -> assertThat(slot.startTime()).isEqualTo(LocalTime.of(18, 0)));
         assertThat(calendar.findLesson(other, LessonRef.ofSession(1001L))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("종료한 과외는 저장 회차도 계산 회차도 찾지 않는다 (새 기록 불가)")
+    void 종료한_과외() {
+        // given
+        tutoring.end(TODAY.atTime(22, 0));
+
+        // when & then: 회차를 읽어 보지도 않는다.
+        assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2001L))).isEmpty();
+        assertThat(calendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, TODAY))).isEmpty();
+        then(sessionRepository).shouldHaveNoInteractions();
     }
 
     @Test

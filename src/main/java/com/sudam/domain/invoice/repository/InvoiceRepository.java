@@ -64,4 +64,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             """)
     List<Invoice> findAllByTutoringIdAndStatusIn(@Param("tutoringId") Long tutoringId,
                                                  @Param("statuses") Collection<InvoiceStatus> statuses);
+
+    // 사이클을 청구한 청구 중 취소되지 않은 최신 것 (선불 이번 사이클 청구: FIRST 또는 NEXT). 수업 종료에 쓴다.
+    Optional<Invoice> findFirstByBilledCycleIdAndStatusNotOrderByIdDesc(Long billedCycleId, InvoiceStatus status);
 }

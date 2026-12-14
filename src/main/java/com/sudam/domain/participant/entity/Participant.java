@@ -160,4 +160,13 @@ public class Participant extends BaseTimeEntity {
         this.linkToken = null;
         this.phone = null;
     }
+
+    /***
+     * 함수 기능: 수업 종료(7.1.2) 뒤 링크를 보기 전용으로 두고 이 시각에 만료한다 (종료 + 30일). 이미 정해져 있으면 그대로 둔다.
+     */
+    public void expireLinkAt(LocalDateTime expiresAt) {
+        if (this.linkExpiresAt == null) {
+            this.linkExpiresAt = expiresAt;
+        }
+    }
 }
