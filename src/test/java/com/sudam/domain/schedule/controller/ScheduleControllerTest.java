@@ -60,7 +60,7 @@ class ScheduleControllerTest {
         // given
         YearMonth november = YearMonth.of(2026, 11);
         given(scheduleService.monthly(TEACHER_ID, november)).willReturn(new MonthlyScheduleResponse(november, TODAY,
-                List.of(new MonthlyScheduleResponse.Student(31L, "김서아")),
+                List.of(new MonthlyScheduleResponse.Student(31L, "김서아", true)),
                 List.of(new MonthlyScheduleResponse.Day(TODAY,
                         List.of(new MonthlyScheduleResponse.Lesson(31L, true, false)), 1, List.of()))));
 

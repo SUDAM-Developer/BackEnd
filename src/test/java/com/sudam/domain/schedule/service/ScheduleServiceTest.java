@@ -1,10 +1,16 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.cycle.entity.Cycle;
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.schedule.dto.response.DailyScheduleResponse;
 import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
+import com.sudam.domain.schedule.entity.TeacherEvent;
+import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.schedule.enums.LessonAction;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.schedule.exception.ScheduleException;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
@@ -19,6 +25,7 @@ import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
+import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.exception.ProjectException;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +77,8 @@ class ScheduleServiceTest {
     @Mock private LessonCalendar lessonCalendar;
     @Mock private SessionRecordRepository sessionRecordRepository;
     @Mock private TutoringScheduleRepository tutoringScheduleRepository;
+    @Mock private TeacherEventRepository eventRepository;
+    @Mock private ParticipantRepository participantRepository;
 
     private ScheduleService scheduleService;
     private Tutoring seoa;
@@ -79,7 +88,7 @@ class ScheduleServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(NOW).atZone(SEOUL).toInstant(), SEOUL);
         scheduleService = new ScheduleService(tutoringRepository, lessonCalendar, sessionRecordRepository,
-                tutoringScheduleRepository, clock);
+                tutoringScheduleRepository, eventRepository, participantRepository, clock);
         seoa = tutoring(SEOA_ID, "김서아", List.of(Subject.MATH));
         doyun = tutoring(DOYUN_ID, "이도윤", List.of(Subject.MATH, Subject.ENGLISH));
     }
@@ -355,6 +364,61 @@ class ScheduleServiceTest {
             assertThat(response.days().get(1).lessons()).containsExactly(
                     new MonthlyScheduleResponse.Lesson(SEOA_ID, false, true));
             assertThat(response.days()).allSatisfy(day -> assertThat(day.eventCategories()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("일정만 있는 날도 담고, 일정 종류는 등록순 중복 없이 2개까지, 링크 있는 학부모가 있으면 hasParentLink다")
+        void 일정_네모와_학부모_링크() {
+            // given
+            YearMonth november = YearMonth.of(2026, 11);
+            LocalDate eventOnly = TODAY.plusDays(5);
+            givenActiveTutorings(seoa, doyun);
+            given(lessonCalendar.lessonsOf(List.of(seoa, doyun), november.atDay(1), november.atEndOfMonth()))
+                    .willReturn(List.of(planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0)));
+            TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+            given(eventRepository.findActiveIn(TEACHER_ID, november.atDay(1), november.atEndOfMonth(), null))
+                    .willReturn(List.of(
+                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, eventOnly, null, false),
+                            TeacherEvent.create(teacher, seoa, EventCategory.EXAM, eventOnly, null, false),
+                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, eventOnly, null, false),
+                            TeacherEvent.create(teacher, null, EventCategory.BIRTHDAY, eventOnly, null, false)));
+            Participant parent = org.mockito.Mockito.mock(Participant.class);
+            given(parent.getTutoring()).willReturn(seoa);
+            given(participantRepository.findShareableParents(List.of(SEOA_ID, DOYUN_ID))).willReturn(List.of(parent));
+
+            // when
+            MonthlyScheduleResponse response = scheduleService.monthly(TEACHER_ID, november);
+
+            // then
+            assertThat(response.days()).extracting(MonthlyScheduleResponse.Day::date).containsExactly(TODAY, eventOnly);
+            assertThat(response.days().get(0).eventCategories()).isEmpty();
+            assertThat(response.days().get(1).lessonCount()).isZero();
+            assertThat(response.days().get(1).eventCategories())
+                    .containsExactly(EventCategory.CONSULT, EventCategory.EXAM);
+            assertThat(response.students()).extracting(MonthlyScheduleResponse.Student::hasParentLink)
+                    .containsExactly(true, false);
+        }
+
+        @Test
+        @DisplayName("고른 날의 선생님 일정을 events로 준다 (종류 이름 · 학생 이름 · 메모)")
+        void 그날_일정() {
+            // given
+            LocalDate past = TODAY.minusDays(3);
+            givenActiveTutorings();
+            TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+            given(eventRepository.findActiveIn(TEACHER_ID, past, past, null)).willReturn(List.of(
+                    TeacherEvent.create(teacher, seoa, EventCategory.TEXTBOOK_FEE, past, "교재 2권", true)));
+
+            // when
+            DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, past, null);
+
+            // then
+            assertThat(response.events()).singleElement().satisfies(event -> {
+                assertThat(event.categoryName()).isEqualTo("교재비");
+                assertThat(event.studentName()).isEqualTo("김서아");
+                assertThat(event.memo()).isEqualTo("교재 2권");
+                assertThat(event.shareWithParent()).isTrue();
+            });
         }
 
         @Test
