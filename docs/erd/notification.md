@@ -25,13 +25,14 @@
 | `requested_at` | DATETIME | NOT NULL |  |
 | `sent_at` | DATETIME | NULL |  |
 - 제약: INDEX(tutoring_id, kind, requested_at), INDEX(source_type, source_id), INDEX(teacher_id, status, sent_at).
-- 발송 기록(1.2.4)은 SENT · VIEWED만 최신순. REQUESTED는 홈 할 일 ‘안 보낸 카톡’(3.2.1).
+- 발송 기록(1.2.4, 탭)은 보냄 = SENT 중 확인 안 한 것 / 확인함 = SENT 중 받는 사람이 확인한 것 + VIEWED / 발송 전 = REQUESTED. DISMISSED는 어느 탭에도 없다. REQUESTED는 홈 할 일 ‘안 보낸 카톡’(3.2.1)에도 쓴다.
 - 같은 종류(kind) · 같은 원인(source_type · source_id) · 같은 참여자로 새 REQUESTED가 생기면 이전 REQUESTED는 DISMISSED로 바꿔요. 공유 창을 여러 번 열어도 할 일에는 1건만 보여요. 같은 회차로 보낸 근황(LESSON_UPDATE)과 숙제(HOMEWORK)는 종류가 달라 서로 정리하지 않아요. 초대(INVITE · INVITE_RESEND)처럼 원인이 NULL이면 NULL끼리 같은 원인으로 봐요.
 - 후속 처리 (웹훅과 선생님 보냈어요 모두 같음, REQUESTED → SENT로 바뀐 경우에만): SETTLEMENT_REPORT → 리포트 발송 완료, FIRST_INVOICE · PAYMENT_RESEND → invoices.notified_at · renotified_at, TIME_CHANGE → session_time_changes 적용, MAKEUP → 보강 요청 발송 확인.
 - 구현 메모 (#47, UT): 엔티티 `LinkShare`, `POST /api/v1/shares`가 `SETTLEMENT_REPORT` · `PAYMENT_RESEND` · `LESSON_UPDATE` · `HOMEWORK`(#68, source_type = SESSION) · `INVITE` · `INVITE_RESEND`(#78, source_type · source_id = NULL) · `FIRST_INVOICE`(#78, source_type = INVOICE, 첫 청구만) · `MAKEUP`(#93, source_type = MAKEUP_REQUEST)만 REQUESTED로 만들어요. 웹훅 전이라 방향이 반대예요: 선생님 확인 API(리포트 `POST /reports/{id}/send`, 입금 안내 `POST /invoices/{id}/renotifications`)가 원인 데이터를 먼저 바꾸고, 같은 트랜잭션에서 그 원인 · 종류의 REQUESTED를 SENT(sent_via = MANUAL)로 바꿔요. 공유 창 없이 확인만 눌러도 원인 데이터는 바뀌어요. chat_type · hash_chat_id는 웹훅과 함께 채워요. 시드 리셋은 이 테이블을 가장 먼저 지워요.
 - 구현 메모 (#77): 초대 수락은 공유 창 없이 서버가 바로 남겨요. `LinkShare.inviteAccepted` = kind INVITE_ACCEPTED, channel LINK_PAGE, status VIEWED, sent_via SYSTEM, requested_at · sent_at = 수락 시각, source_type · source_id NULL.
 - 구현 메모 (#121): [보냈어요] `POST /api/v1/shares/{shareId}/sent`가 `shareId` 한 건을 REQUESTED → SENT(sent_via = MANUAL)로 바꿔요 (`LinkShare.markSentByTeacher`). 대상은 INVITE · INVITE_RESEND · FIRST_INVOICE · LESSON_UPDATE · HOMEWORK · MAKEUP. 원인 데이터의 확인 API가 있는 종류(SETTLEMENT_REPORT · PAYMENT_RESEND · TIME_CHANGE)는 기존대로 `LinkShareRecorder`가 처리해요. 위 '후속 처리' 중 FIRST_INVOICE → notified_at은 아직 하지 않아요 (입금 현황 월 묶음 영향 확인 후).
 - 구현 메모 (#122): 웹훅 `POST /webhooks/kakao-share`가 serverCallbackArgs의 `shareId` 기록을 SENT(sent_via = WEBHOOK)로 바꾸고 chat_type · hash_chat_id를 채워요 (`LinkShare.markSentByWebhook`). 종류는 따지지 않고, DISMISSED도 실제로 전달됐으니 SENT로 바꿔요. 이미 SENT면 채팅방 정보만 채워요. 위 '후속 처리'(리포트 발송 완료 · notified_at · 시간 변경 적용)는 웹훅에서 하지 않고 기존 확인 API가 해요.
+- 구현 메모 (#123): `GET /api/v1/shares?tab=`. 탭별 조회는 `LinkShareRepository.findSentHistory` · `findConfirmedHistory` · `findNotSentHistory`이고, 확인함 판단은 상수 `CONFIRMED` 하나(리포트 열람 · 초대 수락 · 보강 답변)를 보냄(not) · 확인함 쿼리가 함께 써요. 근황 · 숙제 · 시간 변경 · 일정 · 교육비의 열람 기록은 #134.
 
 ### notification_jobs (선생님 알림 작업)
 
