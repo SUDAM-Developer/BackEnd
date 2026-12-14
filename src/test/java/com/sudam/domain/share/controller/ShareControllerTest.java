@@ -2,7 +2,9 @@ package com.sudam.domain.share.controller;
 
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
+import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.enums.ShareKind;
+import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.exception.ShareException;
 import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.share.service.ShareService;
@@ -24,6 +26,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import java.time.LocalDateTime;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -97,6 +101,36 @@ class ShareControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("SHARE409_1"));
+    }
+
+    @Test
+    @DisplayName("공유 보냄 처리는 200 · SHARE200_1이고 공유 ID · 상태 · 보낸 시각을 내려준다")
+    void 공유_보냄_처리() throws Exception {
+        // given
+        given(shareService.markSent(TEACHER_ID, 501L))
+                .willReturn(new ShareSentResponse(501L, ShareStatus.SENT, LocalDateTime.of(2026, 10, 1, 21, 0)));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/shares/501/sent").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("SHARE200_1"))
+                .andExpect(jsonPath("$.result.shareId").value(501))
+                .andExpect(jsonPath("$.result.status").value("SENT"))
+                .andExpect(jsonPath("$.result.sentAt").value("2026-10-01T21:00:00"));
+    }
+
+    @Test
+    @DisplayName("보내지 않기로 정리된 공유면 409 · SHARE409_4 실패 응답이다")
+    void 정리된_공유_보냄_처리() throws Exception {
+        // given
+        given(shareService.markSent(TEACHER_ID, 501L)).willThrow(new ShareException(ShareErrorCode.SHARE_DISMISSED));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/shares/501/sent").with(teacher()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("SHARE409_4"));
     }
 
     // 운영 principal과 같은 CustomOAuth2User(userId, Role)를 SecurityContext에 넣는다 (security-convention.md).
