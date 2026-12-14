@@ -88,7 +88,7 @@ class ParentReportServiceTest {
     }
 
     @Test
-    @DisplayName("보낸 리포트면 요약 · 코멘트 · 함께 보낸 교육비 안내(계좌 끝 4자리) · 선생님 이름을 돌려주고 첫 열람 · 초대 수락을 처리한다")
+    @DisplayName("보낸 리포트면 요약 · 코멘트 · 함께 보낸 교육비 안내(전체 계좌번호) · 선생님 이름을 돌려주고 첫 열람 · 초대 수락을 처리한다")
     void 보낸_리포트_열기() {
         // given
         report.reviewComment("이번 달 서아는 …", NOW.minusHours(3));
@@ -110,6 +110,7 @@ class ParentReportServiceTest {
         assertThat(response.comment()).isEqualTo("이번 달 서아는 …");
         assertThat(response.invoice().amount()).isEqualTo(360_000);
         assertThat(response.invoice().bankName()).isEqualTo("국민은행");
+        assertThat(response.invoice().accountNumber()).isEqualTo("12345678901492");
         assertThat(response.invoice().accountLast4()).isEqualTo("1492");
         assertThat(response.invoice().accountHolder()).isEqualTo("한서윤");
         assertThat(response.teacherName()).isEqualTo("한서윤");
