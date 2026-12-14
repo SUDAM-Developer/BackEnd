@@ -36,6 +36,7 @@ import com.sudam.domain.user.entity.Terms;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.entity.UserTermsAgreement;
 import com.sudam.domain.user.enums.Provider;
+import com.sudam.domain.user.enums.OnboardingStage;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.enums.TermsCode;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
@@ -138,8 +139,11 @@ public class DemoSeedService {
             createIncomeTutoring(teacher, card, seq++, now);
         }
         DemoTutoring demo = createDemoTutoring(teacher, seq, now);
-        // 과외가 있는 선생님은 첫 과외 생성 시각도 있어야 도달 가능한 상태다.
+        // 과외가 있는 선생님은 첫 과외 생성 시각 · 가입 단계도 있어야 도달 가능한 상태다.
         teacher.markFirstTutoringCreated(now);
+        if (teacher.getOnboardingStage() == null) {
+            teacher.chooseStage(OnboardingStage.TEACHING);
+        }
 
         return DemoSeedResult.created(teacherUser.getId(), teacherUser.getRole(), demo.tutoring().getId(),
                 demo.schedules().get(today.getDayOfWeek()).getId(), today);
