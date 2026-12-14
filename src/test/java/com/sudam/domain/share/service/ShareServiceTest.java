@@ -583,11 +583,11 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("아직 지원하지 않는 종류(TIME_CHANGE)면 SHARE400_1")
+        @DisplayName("아직 지원하지 않는 종류(LESSON_PLAN)면 SHARE400_1")
         void 지원하지_않는_종류() {
             // when & then
             assertErrorCode(() -> shareService.create(TEACHER_ID,
-                    new CreateShareRequest(ShareKind.TIME_CHANGE, 5L, PARENT_ID)), "SHARE400_1");
+                    new CreateShareRequest(ShareKind.LESSON_PLAN, 5L, PARENT_ID)), "SHARE400_1");
         }
 
         @Test
