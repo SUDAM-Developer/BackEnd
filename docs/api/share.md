@@ -4,7 +4,7 @@
 
 ## 카카오톡 공유
 
-학부모 · 학생에게 가는 메시지는 모두 선생님의 카카오톡 공유로 나간다. 흐름: ① `POST /shares`로 메시지를 받고 공유 기록을 `REQUESTED`로 남긴다 → ② 프론트가 카카오 공유 창을 띄운다 → ③ 보낸 뒤 원인 데이터의 확인 API(리포트 `POST /reports/{id}/send`, 입금 안내 `POST /invoices/{id}/renotifications`)를 부르면 원인이 바뀌고 그 공유도 `SENT`(`MANUAL`)가 된다. 근황 · 숙제(`LESSON_UPDATE` · `HOMEWORK`)는 아직 확인 API가 없어 `REQUESTED`로 남는다. 카카오 웹훅(`WEBHOOK`)은 UT 이후.
+학부모 · 학생에게 가는 메시지는 모두 선생님의 카카오톡 공유로 나간다. 흐름: ① `POST /shares`로 메시지를 받고 공유 기록을 `REQUESTED`로 남긴다 → ② 프론트가 카카오 공유 창을 띄운다 → ③ 보낸 뒤 확인을 부르면 그 공유가 `SENT`(`MANUAL`)가 된다. 정산 리포트 · 입금 안내 다시 · 시간 변경은 원인 데이터의 확인 API(`POST /reports/{id}/send` · `POST /invoices/{id}/renotifications` · `POST /time-changes/{id}/apply`)가 원인과 함께 바꾸고, 그 외 종류는 [보냈어요] `POST /shares/{shareId}/sent`가 바꾼다. 카카오 웹훅(`WEBHOOK`)은 #122.
 
 ### 공유 정보 생성 — `POST /api/v1/shares` (`201`, `SHARE201_1`)
 
@@ -55,5 +55,24 @@
 | 수신 거부한 받는 사람 | 409 | `SHARE409_1` |
 | 다음 숙제가 빈 회차로 `HOMEWORK` | 409 | `SHARE409_2` |
 | 첫 청구(`FIRST`)가 아닌 청구로 `FIRST_INVOICE` | 409 | `SHARE409_3` |
+
+### 공유 보냄 처리 — `POST /api/v1/shares/{shareId}/sent` (`200`, `SHARE200_1`)
+
+선생님이 공유 창에서 보낸 뒤 [보냈어요]를 누르면 부른다. `shareId`는 공유 정보 생성 응답의 값이다. 요청 본문은 없다.
+
+```json
+{ "shareId": 501, "status": "SENT", "sentAt": "2026-10-01T21:00:00" }
+```
+
+- `INVITE` · `INVITE_RESEND` · `FIRST_INVOICE` · `LESSON_UPDATE` · `HOMEWORK` · `MAKEUP`만 처리한다. 정산 리포트 · 입금 안내 다시 · 시간 변경은 각자의 확인 API를 쓴다.
+- `REQUESTED`면 `SENT` · `sent_via = MANUAL` · `sent_at = 지금`. 이미 `SENT`면 아무것도 바꾸지 않고 처음 보낸 시각을 돌려준다 (멱등).
+- 후속 처리는 하지 않는다 (`FIRST_INVOICE`의 `invoices.notified_at`은 이번 범위 밖).
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `shareId`가 숫자가 아님 | 400 | `COMMON400` |
+| 확인 API가 따로 있는 종류 · 서버가 남긴 기록(일정 공유 · 초대 수락) | 400 | `SHARE400_3` |
+| 공유 기록 없음 · 다른 선생님의 기록 | 404 | `SHARE404_3` |
+| 보내지 않기로 정리된(`DISMISSED`) 공유 | 409 | `SHARE409_4` |
 
 ---

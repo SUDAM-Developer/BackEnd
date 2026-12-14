@@ -30,6 +30,7 @@
 - 후속 처리 (웹훅과 선생님 보냈어요 모두 같음, REQUESTED → SENT로 바뀐 경우에만): SETTLEMENT_REPORT → 리포트 발송 완료, FIRST_INVOICE · PAYMENT_RESEND → invoices.notified_at · renotified_at, TIME_CHANGE → session_time_changes 적용, MAKEUP → 보강 요청 발송 확인.
 - 구현 메모 (#47, UT): 엔티티 `LinkShare`, `POST /api/v1/shares`가 `SETTLEMENT_REPORT` · `PAYMENT_RESEND` · `LESSON_UPDATE` · `HOMEWORK`(#68, source_type = SESSION) · `INVITE` · `INVITE_RESEND`(#78, source_type · source_id = NULL) · `FIRST_INVOICE`(#78, source_type = INVOICE, 첫 청구만) · `MAKEUP`(#93, source_type = MAKEUP_REQUEST)만 REQUESTED로 만들어요. 웹훅 전이라 방향이 반대예요: 선생님 확인 API(리포트 `POST /reports/{id}/send`, 입금 안내 `POST /invoices/{id}/renotifications`)가 원인 데이터를 먼저 바꾸고, 같은 트랜잭션에서 그 원인 · 종류의 REQUESTED를 SENT(sent_via = MANUAL)로 바꿔요. 공유 창 없이 확인만 눌러도 원인 데이터는 바뀌어요. chat_type · hash_chat_id는 웹훅과 함께 채워요. 시드 리셋은 이 테이블을 가장 먼저 지워요.
 - 구현 메모 (#77): 초대 수락은 공유 창 없이 서버가 바로 남겨요. `LinkShare.inviteAccepted` = kind INVITE_ACCEPTED, channel LINK_PAGE, status VIEWED, sent_via SYSTEM, requested_at · sent_at = 수락 시각, source_type · source_id NULL.
+- 구현 메모 (#121): [보냈어요] `POST /api/v1/shares/{shareId}/sent`가 `shareId` 한 건을 REQUESTED → SENT(sent_via = MANUAL)로 바꿔요 (`LinkShare.markSentByTeacher`). 대상은 INVITE · INVITE_RESEND · FIRST_INVOICE · LESSON_UPDATE · HOMEWORK · MAKEUP. 원인 데이터의 확인 API가 있는 종류(SETTLEMENT_REPORT · PAYMENT_RESEND · TIME_CHANGE)는 기존대로 `LinkShareRecorder`가 처리해요. 위 '후속 처리' 중 FIRST_INVOICE → notified_at은 아직 하지 않아요 (입금 현황 월 묶음 영향 확인 후).
 
 ### notification_jobs (선생님 알림 작업)
 
