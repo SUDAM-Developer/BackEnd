@@ -190,6 +190,77 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 - 에러: 잘못된 `status` 400, 인증 실패 401(공통).
 - Notion 명세와 다른 점: 성공 코드 `TUTORING200_1` → `TUTORING200_2`(200_1은 지난 과외 계좌가 사용), `gradeLabel` '졸업' 규칙 추가, 종료 과외 `cycle` 규칙 명시.
 
+### 학생 상세 — `GET /api/v1/tutorings/{tutoringId}` (`200`, `TUTORING200_5`)
+
+학생 탭 카드를 눌러 여는 T-17 학생 상세. 카드 순서(정산 조건 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)대로 한 번에 내려준다. 변경 이력 · 예정 정책(PR-12 수업료 변경)과 [수업 종료] 시트 금액(PR-13)은 아직 없다.
+
+```json
+{
+  "tutoringId": 31, "status": "ACTIVE", "endedAt": null,
+  "student": { "name": "윤서아", "gradeLevel": 10, "gradeLabel": "고1", "gradeOther": null, "subjectName": "영어", "needsGuardianConsent": false },
+  "cycle": { "cycleNo": 2, "recognizedCount": 5, "settlementSessionCount": 8 },
+  "currentPolicy": {
+    "policyId": 77, "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000, "unitPrice": 45000,
+    "sameDayCancelRecognized": false,
+    "account": { "bankCode": "004", "bankName": "국민", "accountNumber": "12345678901492", "accountHolder": "한서윤" }
+  },
+  "textbooks": [ { "textbookId": 210, "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "lastPosition": 6, "ended": false } ],
+  "curriculum": null,
+  "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": false, "presetType": "THOROUGH" },
+  "receivers": [
+    { "participantId": 140, "role": "PARENT", "label": "MOTHER", "receiveStatus": "LINK" },
+    { "participantId": 141, "role": "STUDENT", "label": null, "receiveStatus": "NOT_INVITED" }
+  ],
+  "schedules": [ { "scheduleId": 7, "dayOfWeek": 1, "startTime": "18:00", "endTime": "19:30" } ],
+  "upcoming": {
+    "nextLesson": { "date": "2026-12-16", "startTime": "18:00", "endTime": "19:30", "sessionType": "REGULAR", "timeChanged": false },
+    "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00" }
+  }
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `endedAt` | String | 수업 종료 시각. 수업 중이면 `null` |
+| `student` | Object | 학년 · 과목 규칙은 학생 목록과 같다. `needsGuardianConsent`: 현재 학년 초1~중2(1~8)면 true (학생 숙제 알림에 보호자 동의 필요) |
+| `cycle` | Object | 학생 목록 `items[].cycle`과 같은 값 |
+| `currentPolicy` | Object | **진행 중 사이클에 적용되는** 정책 ('8회차 · 선불', '360,000원 · 회당 45,000원', 학생 당일 취소 인정 여부). `unitPrice` = 수업료 ÷ 정산 회차(원 미만 버림) |
+| `currentPolicy.account` | Object | 선생님 본인 계좌라 **전체 번호**(숫자만). `bankName`은 은행 목록에 있으면 목록 표시 이름, '기타' 은행이면 입력값(`bankCode` null) |
+| `textbooks[]` | Array | 등록 순. `lastPosition`: 오늘까지 기록한 마지막 진도, 기록이 없으면 시작 진도. `ended`: 사용 종료 |
+| `curriculum` | null | 커리큘럼 카드. 4단계 전까지 항상 `null` |
+| `settings` | Object | 공유 설정 카드 (근황 빈도 · 학생 숙제 알림 · 미입금 알림 · 기록 방식) |
+| `receivers[]` | Array | 삭제되지 않은 학부모 · 학생. 학부모 먼저, 같은 역할은 등록 순. 번호 · 링크는 화면에 없어 담지 않는다 ([초대 링크 다시 보내기]는 `POST /shares`) |
+| `schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일 → 시작 시각 순 |
+| `upcoming` | Object | 일정 카드. **수업 중이고 수신 동의(AGREED)한 학부모가 있을 때만**, 아니면 `null` |
+| `upcoming.nextLesson` | Object | 8주 안에서 지금 이후 첫 회차 (휴강 · 오늘 이미 시작한 수업 제외). 없으면 `null`. `timeChanged`는 시간 변경 기능 전까지 항상 false |
+| `upcoming.makeup` | Object | 가장 최근의 진행 중 보강 요청. `SENT`('학부모 선택 대기') · `OTHER_DATE_REQUESTED`는 날짜가 `null`, `SELECTED`는 확정된 보강 날짜 · 시각. 진행 중으로 보지 않는 것: 후보 날짜가 모두 지난 `SENT`(학부모 화면도 '후보날짜 만료'), 확정 보강 날짜가 오늘보다 앞이거나(날짜 기준) 이미 기록 · 휴강된 `SELECTED`. 없으면 `null` |
+
+`receiveStatus` (위에서부터 먼저 맞는 것)
+
+| 값 | 화면 문구 | 조건 |
+| --- | --- | --- |
+| `NOT_RECEIVING` | 받지 않음 | `receive_method = NONE` |
+| `APP` | 앱으로 보는 중 | `receive_method = APP` (P1) |
+| `NOT_INVITED` | 초대 안 함 | 학생이고 번호 없음 |
+| `GUARDIAN_CONSENT_PENDING` | 학부모 동의 대기 | 학생이고 `needsGuardianConsent`이고 보호자 동의(`guardian_consent_at`) 없음 |
+| `CONSENT_REJECTED` | 수신 거부 | `notification_consent = REJECTED` |
+| `INVITE_PENDING` | 초대 수락 대기 | `notification_consent = PENDING` |
+| `LINK` | 링크로 보는 중 | 나머지 (`AGREED`) |
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `tutoringId`가 숫자가 아님 | 400 | `COMMON400` |
+| 인증 실패 | 401 | (공통) |
+| 과외가 없음 · 삭제됨 · 다른 선생님 과외 | 404 | `TUTORING404_2` |
+
+- Notion 명세와 다른 점 (Hi-fi T-17 기준):
+  - 계좌는 `accountDisplay`(끝 4자리) 대신 분리 필드 · 전체 번호 (T-17이 전체 번호를 보여 줌).
+  - `receivers`에 `phone` · `linkUrl` 없음 (T-17에 없음).
+  - 과목은 `subjectId` 대신 `subjectName` (과목 복수).
+  - `receiveStatus`는 `NOT_INVITED`가 `GUARDIAN_CONSENT_PENDING`보다 앞선다 (번호 없는 학생은 동의를 받을 대상이 아님).
+  - 성공 코드 `TUTORING200_2` → `TUTORING200_5`, 404 `TUTORING404_1` → `TUTORING404_2` (기존 코드와 겹침).
+  - `scheduledPolicy` · `nextCycleStartDate` · `policyHistory` · `endPreview`는 아직 없다.
+
 ---
 
 ## 과외 임시 저장 (1.2.2 · 7.1.1)
