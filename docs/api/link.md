@@ -59,14 +59,14 @@
   "report": { "reportId": 21, "status": "SENT", "studentName": "윤서아", "period": { … }, "stats": { … }, "progress": [ … ], "understandingLevel": "MEDIUM", "parents": [] },
   "comment": "이번 달 서아는 …",
   "invoice": { "invoiceId": 2, "paymentTiming": "PREPAID", "settlementSessionCnt": 8, "amount": 360000, "recognizedCount": 8,
-               "bankCode": "004", "bankName": "국민은행", "accountLast4": "1492", "accountHolder": "한서윤", … },
+               "bankCode": "004", "bankName": "국민은행", "accountNumber": "12345601401492", "accountLast4": "1492", "accountHolder": "한서윤", … },
   "teacherName": "한서윤",
   "sentAt": "2026-10-01T09:20:00"
 }
 ```
 
 - `report`: 선생님 `GET /reports/{reportId}`와 같은 형식이고 `parents`는 `[]`.
-- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 리포트 화면이라 계좌번호는 **끝 4자리만** 담는다(ERD: 전체 번호는 학부모 교육비 화면의 [계좌 복사]에만). 함께 보낸 청구가 없으면 `null`.
+- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 학부모가 리포트 화면에서 바로 입금할 수 있게 **전체 계좌번호**(`accountNumber`, 숫자만)를 담는다(피그마 L-04, #108 리뷰 결정). `accountLast4`도 그대로 준다. 함께 보낸 청구가 없으면 `null`.
 - 응답은 DTO로만 만든다. 코멘트 출처 · 확인 시각 · 발송 방법 같은 선생님용 값은 담지 않는다.
 
 | 상황 | HTTP | code |
@@ -106,7 +106,7 @@
 | `status` | String | `PENDING`(입금 대기) · `CONFIRM_REQUESTED`(확인 대기, "선생님 확인을 기다리고 있어요") · `PARTIAL`(일부 입금) · `PAID`("✓ 선생님이 입금을 확인했어요") |
 | `paidAmount` · `balance` | Integer | 선생님이 확인한 입금 합계 · 남은 금액 |
 | `confirmRequestedAt` | String | [입금했어요]를 누른 시각. 없으면 `null` |
-| `account.accountNumber` | String | **전체 계좌번호** (숫자만). [계좌 복사]용 — 학부모 교육비 화면만 전체 번호를 준다 (Hi-fi 댓글 11-27) |
+| `account.accountNumber` | String | **전체 계좌번호** (숫자만). [계좌 복사]용 (Hi-fi 댓글 11-27). 학부모 정산 리포트의 `invoice.accountNumber`도 같은 값이다 |
 
 - 정산 리포트와 함께 보낼 청구(`report_id` 있음)는 그 리포트를 보낸(SENT) 뒤에만 열린다. 보내기 전에는 선생님이 금액을 고칠 수 있어서다. 리포트 없이 만든 청구(선불 첫 청구 등)는 바로 열린다.
 - [입금했어요] 버튼은 `status`가 `PENDING` · `PARTIAL`일 때만 보인다.

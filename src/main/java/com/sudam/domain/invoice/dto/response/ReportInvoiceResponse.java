@@ -48,8 +48,11 @@ public record ReportInvoiceResponse(
         @Schema(description = "은행 이름", example = "국민은행")
         String bankName, // 입금 계좌 은행 이름 (청구 시점 스냅샷)
 
+        @Schema(description = "계좌번호 전체, 숫자만 (청구 시점 스냅샷)", example = "12345601401492")
+        String accountNumber, // 입금 계좌 전체 번호. 학부모가 리포트 화면에서 보고 입금할 수 있게 그대로 보여 준다 (피그마 L-04)
+
         @Schema(description = "계좌번호 끝 4자리", example = "1492")
-        String accountLast4, // 입금 계좌 끝 4자리. 화면은 마스킹해 보여 주므로 전체 계좌번호는 내려주지 않는다
+        String accountLast4, // 입금 계좌 끝 4자리 (기존 화면 호환)
 
         @Schema(description = "예금주", example = "한서윤")
         String accountHolder // 예금주 (청구 시점 스냅샷)
@@ -71,6 +74,7 @@ public record ReportInvoiceResponse(
                 .recognizedCount(invoice.getRecognizedCount())
                 .bankCode(invoice.getBankCode())
                 .bankName(invoice.getBankName())
+                .accountNumber(invoice.getAccountNumber())
                 .accountLast4(invoice.getAccountLast4())
                 .accountHolder(invoice.getAccountHolder())
                 .build();

@@ -91,7 +91,7 @@ class InvoiceAdjustmentControllerTest {
         // given
         given(reportInvoiceService.adjustAmount(eq(TEACHER_ID), eq(301L), any(AdjustInvoiceAmountRequest.class)))
                 .willReturn(new ReportInvoiceResponse(301L, PaymentTiming.PREPAID, 8, LocalDate.of(2026, 9, 14),
-                        45_000, 0, 0, 360_000, 375_000, 8, "004", "국민은행", "1492", "한서윤"));
+                        45_000, 0, 0, 360_000, 375_000, 8, "004", "국민은행", "12345601401492", "1492", "한서윤"));
 
         // when & then
         mockMvc.perform(post(URL).with(teacher())
