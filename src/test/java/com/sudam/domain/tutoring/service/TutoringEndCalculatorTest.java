@@ -62,4 +62,29 @@ class TutoringEndCalculatorTest {
         assertThat(after.refundableAmount()).isEqualTo(92_500);
         assertThat(done.refundableAmount()).isZero();
     }
+
+    @Test
+    @DisplayName("선불 일부 입금: 진행한 회차 값 이상 받았으면 받은 돈으로 마감하고 차액만 돌려 드리고, 덜 받았으면 청구액을 진행분으로 바꾼다")
+    void 선불_일부_입금() {
+        // 4회 · 200,000원 → 회당 50,000원, 1회 진행 = 50,000원
+        TutoringPolicy policy = TutoringPolicy.builder().tutoring(tutoring).effectiveCycleNo(1).settlementSessionCnt(4)
+                .paymentTiming(PaymentTiming.PREPAID).tuitionFee(200_000).bankCode("004").bankName("국민은행")
+                .accountNumber("12345678901492").accountHolder("한서윤").build();
+        Invoice paidMore = Invoice.issue(policy, 1L, null, InvoiceKind.NEXT, 200_000,
+                InvoiceSnapshot.of(policy, 4, LocalDate.of(2026, 11, 1), List.of()));
+        paidMore.recordPayment(120_000, LocalDateTime.of(2026, 11, 2, 10, 0));
+        Invoice paidLess = Invoice.issue(policy, 1L, null, InvoiceKind.NEXT, 200_000,
+                InvoiceSnapshot.of(policy, 4, LocalDate.of(2026, 11, 1), List.of()));
+        paidLess.recordPayment(30_000, LocalDateTime.of(2026, 11, 2, 10, 0));
+
+        TutoringEndCalculator.Result more = TutoringEndCalculator.calculate(policy, 1, paidMore);
+        TutoringEndCalculator.Result less = TutoringEndCalculator.calculate(policy, 1, paidLess);
+
+        assertThat(more.prepaidPaid()).isTrue();
+        assertThat(more.finalAmount()).isEqualTo(120_000);
+        assertThat(more.refundableAmount()).isEqualTo(70_000);
+        assertThat(less.prepaidPaid()).isFalse();
+        assertThat(less.finalAmount()).isEqualTo(50_000);
+        assertThat(less.refundableAmount()).isZero();
+    }
 }

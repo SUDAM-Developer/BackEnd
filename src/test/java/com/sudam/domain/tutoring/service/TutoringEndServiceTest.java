@@ -255,6 +255,39 @@ class TutoringEndServiceTest {
     }
 
     @Test
+    @DisplayName("선불 · 일부 입금(120,000원)이고 6회 진행분(270,000원)보다 적으면 청구액을 270,000원으로 바꾸고 돌려 드릴 금액은 없다")
+    void 선불_일부_입금_덜_받음() {
+        // given
+        TutoringPolicy policy = givenPolicy(PaymentTiming.PREPAID, 6);
+        Invoice invoice = givenPrepaidInvoice(policy, 120_000);
+
+        // when
+        TutoringEndResponse response = service.end(TEACHER_ID, TUTORING_ID, false);
+
+        // then
+        assertThat(invoice.getAmount()).isEqualTo(270_000);
+        assertThat(invoice.getRefundableAmount()).isNull();
+        assertThat(response.settlement().refundableAmount()).isZero();
+    }
+
+    @Test
+    @DisplayName("선불 · 일부 입금(300,000원)이 6회 진행분보다 많으면 청구를 받은 돈으로 마감하고 30,000원을 돌려 드린다")
+    void 선불_일부_입금_더_받음() {
+        // given
+        TutoringPolicy policy = givenPolicy(PaymentTiming.PREPAID, 6);
+        Invoice invoice = givenPrepaidInvoice(policy, 300_000);
+
+        // when
+        TutoringEndResponse response = service.end(TEACHER_ID, TUTORING_ID, false);
+
+        // then
+        assertThat(invoice.getAmount()).isEqualTo(300_000);
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getRefundableAmount()).isEqualTo(30_000);
+        assertThat(response.settlement().refundableAmount()).isEqualTo(30_000);
+    }
+
+    @Test
     @DisplayName("선불 · 한 번도 수업하지 않고 입금 전이면 이번 사이클 청구를 취소한다")
     void 선불_0회_입금_전() {
         // given

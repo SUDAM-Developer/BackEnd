@@ -137,7 +137,8 @@ public class TutoringEndService {
         return new TutoringEndResponse.Settlement(recognized, reportId, item(invoice), 0);
     }
 
-    // 선불: 이번 사이클 청구(FIRST · NEXT)가 입금 전이면 진행한 회차만큼으로 바꾸고, 입금했으면 돌려 드릴 금액을 남긴다.
+    // 선불: 이번 사이클 청구(FIRST · NEXT)를 받은 돈에 맞춘다. 진행한 회차 값보다 덜 받았으면 청구액을 그 값으로 바꾸고,
+    // 그 이상 받았으면 받은 돈으로 마감(일부 입금이면 청구액을 받은 돈으로 낮춤)하고 남는 돈을 돌려 드릴 금액으로 남긴다.
     private TutoringEndResponse.Settlement settlePrepaid(Long tutoringId, Cycle cycle, TutoringPolicy policy,
                                                         int recognized, boolean createFinalReport,
                                                         LocalDateTime now) {
@@ -148,6 +149,10 @@ public class TutoringEndService {
                 current.orElse(null));
         current.ifPresent(invoice -> {
             if (result.prepaidPaid()) {
+                if (result.finalAmount() < invoice.getAmount()) {
+                    invoice.adjustAmount(result.finalAmount(), PREPAID_END_REASON.formatted(recognized),
+                            AdjustedBy.SYSTEM);
+                }
                 invoice.recordRefundable(result.refundableAmount());
             } else if (recognized == 0) {
                 // 한 번도 수업하지 않고 끝내면 받을 교육비가 없다.

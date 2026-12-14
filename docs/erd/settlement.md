@@ -212,5 +212,5 @@
 
 **미입금 알림 (6.3.2, 선생님께)**: 매일 09:00 작업. 미입금 알림을 켠 과외의 청구 중 PENDING · PARTIAL이고 reminder_sent_at이 NULL이며 내일 수업(예정 회차 계산)이 있는 것 → 선생님 웹 푸시 1회 + reminder_sent_at. 다음 수업 일정이 없으면 notified_at + 7일 09:00. CONFIRM_REQUESTED · PAID가 되면 대상에서 빠져요(발송 취소).
 
-**수업 종료 (7.1.2)**: 인정 회차 r. 후불이고 r > 0이면 kind = FINAL 청구(r × 회당 단가). 선불은 이미 받은 이번 사이클 청구가 입금 대기(입금 없음)면 금액을 r × 회당 단가로 바꾸고(adjusted_by = SYSTEM, 돌려 드릴 금액 없음), 입금됐으면 refundable_amount = (정산 회차 − r) × 회당 단가. r = 0이면 정산 · 리포트 없이 종료. 구현 메모 (#132): `POST /tutorings/{id}/end`(`TutoringEndService`), 금액 계산은 학생 상세 `endPreview`와 같은 `TutoringEndCalculator`예요. r = 0이고 선불 청구가 입금 전이면 그 청구를 취소하고, 입금했으면 정산 회차 전부를 refundable_amount로 남겨요. 사이클은 닫기만 하고 다음 사이클은 열지 않아요.
+**수업 종료 (7.1.2)**: 인정 회차 r. 후불이고 r > 0이면 kind = FINAL 청구(r × 회당 단가). 선불은 이미 받은 이번 사이클 청구가 입금 대기(입금 없음)면 금액을 r × 회당 단가로 바꾸고(adjusted_by = SYSTEM, 돌려 드릴 금액 없음), 입금됐으면 refundable_amount = (정산 회차 − r) × 회당 단가. r = 0이면 정산 · 리포트 없이 종료. 구현 메모 (#132): `POST /tutorings/{id}/end`(`TutoringEndService`), 금액 계산은 학생 상세 `endPreview`와 같은 `TutoringEndCalculator`예요. 선불은 받은 돈 기준이에요. 받은 돈 ≥ r × 단가면 받은 돈으로 마감(일부 입금이면 청구액을 받은 돈으로 낮춤)하고 refundable_amount = min((정산 회차 − r) × 단가, 받은 돈 − r × 단가)이에요. 덜 받았으면 청구액을 r × 단가로 바꿔요. r = 0이고 입금 전이면 그 청구를 취소해요. 사이클은 닫기만 하고 다음 사이클은 열지 않아요.
 
