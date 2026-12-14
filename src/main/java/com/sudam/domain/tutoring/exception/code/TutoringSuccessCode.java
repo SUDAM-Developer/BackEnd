@@ -12,6 +12,7 @@ public enum TutoringSuccessCode implements BaseSuccessCode {
     LAST_ACCOUNT_FOUND(HttpStatus.OK, "TUTORING200_1", "지난 과외 계좌를 조회했습니다."),
     LIST_FOUND(HttpStatus.OK, "TUTORING200_2", "학생 목록을 조회했습니다."),
     BANKS_FOUND(HttpStatus.OK, "TUTORING200_3", "은행 목록을 조회했습니다."),
+    PARENT_TUTORING_FOUND(HttpStatus.OK, "TUTORING200_4", "수업 계획서를 조회했습니다."),
     DETAIL_FOUND(HttpStatus.OK, "TUTORING200_5", "학생 상세를 조회했습니다."),
     CREATED(HttpStatus.CREATED, "TUTORING201_1", "과외가 만들어졌습니다."),
     ;
