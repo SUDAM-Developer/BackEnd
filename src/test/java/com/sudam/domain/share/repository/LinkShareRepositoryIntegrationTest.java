@@ -1,7 +1,15 @@
 package com.sudam.domain.share.repository;
 
+import com.sudam.domain.cycle.entity.Cycle;
+import com.sudam.domain.makeup.entity.MakeupCandidate;
+import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.entity.SettlementReportView;
+import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
@@ -14,27 +22,34 @@ import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.config.JpaConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 이전 REQUESTED 정리(dismissRequested)를 실제 MySQL로 확인한다. 초대처럼 원인이 NULL인 공유도
- * NULL끼리 같은 원인으로 정리되는지 본다 (SQL '= NULL'은 항상 거짓이라 Mock으로는 확인할 수 없다).
- * 각 테스트는 롤백되어 데이터를 남기지 않는다.
+ * 이전 REQUESTED 정리(dismissRequested)와 발송 기록 탭 조회를 실제 MySQL로 확인한다. 초대처럼 원인이 NULL인 공유도
+ * NULL끼리 같은 원인으로 정리되는지, 확인함 판단(exists · not 조건)이 맞게 거르는지 본다
+ * (SQL '= NULL'이나 exists는 Mock으로는 확인할 수 없다). 각 테스트는 롤백되어 데이터를 남기지 않는다.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(JpaConfig.class)
-@DisplayName("LinkShareRepository 이전 REQUESTED 정리 (MySQL)")
+@DisplayName("LinkShareRepository (MySQL)")
 class LinkShareRepositoryIntegrationTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 20, 0);
@@ -42,13 +57,17 @@ class LinkShareRepositoryIntegrationTest {
     @Autowired private TestEntityManager em;
     @Autowired private LinkShareRepository linkShareRepository;
 
+    private static final Pageable FIRST_PAGE = PageRequest.of(0, 20);
+
+    private TeacherProfile teacher;
+    private Tutoring tutoring;
     private Participant parent;
 
     @BeforeEach
     void setUp() {
         User user = em.persist(User.createTeacher(Provider.KAKAO, "link-share-it", "link-share-it@sudam.app"));
-        TeacherProfile teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
-        Tutoring tutoring = em.persist(Tutoring.builder().teacher(teacher).subjects(List.of(Subject.MATH))
+        teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
+        tutoring = em.persist(Tutoring.builder().teacher(teacher).subjects(List.of(Subject.MATH))
                 .studentName("윤서아").gradeLevel(8).gradeSchoolYear(2026).build());
         parent = Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002");
         parent.issueLinkToken("link-share-it-token", NOW);
@@ -94,5 +113,153 @@ class LinkShareRepositoryIntegrationTest {
         assertThat(em.find(LinkShare.class, sameInvoice.getId()).getStatus()).isEqualTo(ShareStatus.DISMISSED);
         assertThat(em.find(LinkShare.class, otherInvoice.getId()).getStatus()).isEqualTo(ShareStatus.REQUESTED);
         assertThat(em.find(LinkShare.class, noSource.getId()).getStatus()).isEqualTo(ShareStatus.REQUESTED);
+    }
+
+    @Nested
+    @DisplayName("발송 기록 탭 조회")
+    class History {
+
+        @Test
+        @DisplayName("정산 리포트는 그 학부모가 연 공유만 확인함이고, 열지 않은 공유는 보냄이다")
+        void 정산_리포트() {
+            // given
+            SettlementReport opened = report(1);
+            SettlementReport notOpened = report(2);
+            em.persist(SettlementReportView.firstView(opened, parent, NOW));
+            LinkShare openedShare = sent(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, opened.getId(), NOW);
+            LinkShare notOpenedShare = sent(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, notOpened.getId(), NOW);
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(openedShare.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(notOpenedShare.getId());
+        }
+
+        @Test
+        @DisplayName("초대를 수락한 학부모의 초대 공유와 서버가 남긴 초대 수락 기록(VIEWED)은 확인함이다")
+        void 초대_수락() {
+            // given
+            ReflectionTestUtils.setField(parent, "notificationConsent", NotificationConsent.AGREED);
+            LinkShare invite = sent(ShareKind.INVITE, null, null, NOW.minusHours(1));
+            LinkShare accepted = em.persist(LinkShare.inviteAccepted(parent, NOW));
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(accepted.getId(), invite.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("보강은 학부모가 답한(다른 날짜 요청) 공유만 확인함이고, 답하지 않은 공유는 보냄이다")
+        void 보강_답변() {
+            // given
+            MakeupRequest answered = em.persist(makeupRequest(LocalDate.of(2026, 11, 20)));
+            answered.requestOtherDate(NOW);
+            MakeupRequest waiting = em.persist(makeupRequest(LocalDate.of(2026, 11, 21)));
+            LinkShare answeredShare = sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, answered.getId(), NOW);
+            LinkShare waitingShare = sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, waiting.getId(), NOW);
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(answeredShare.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(waitingShare.getId());
+        }
+
+        @Test
+        @DisplayName("열람 기록이 없는 근황 공유는 보냄에만 나온다")
+        void 근황() {
+            // given
+            LinkShare update = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW);
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(update.getId());
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("REQUESTED는 발송 전에만 나오고, DISMISSED는 어느 탭에도 나오지 않는다")
+        void 발송_전() {
+            // given
+            LinkShare requested = em.persist(LinkShare.request(parent, ShareKind.HOMEWORK, ShareSourceType.SESSION,
+                    301L, NOW));
+            LinkShare dismissed = LinkShare.request(parent, ShareKind.HOMEWORK, ShareSourceType.SESSION, 302L, NOW);
+            ReflectionTestUtils.setField(dismissed, "status", ShareStatus.DISMISSED);
+            em.persist(dismissed);
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findNotSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(requested.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE))).isEmpty();
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("다른 선생님의 기록은 나오지 않고, 보낸 시각 최신순으로 페이지를 나누며 전체 건수를 센다")
+        void 남의_기록_페이지() {
+            // given
+            LinkShare older = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW.minusDays(1));
+            LinkShare newer = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 302L, NOW);
+            em.persist(otherTeacherShare());
+            em.flush();
+
+            // when
+            Page<LinkShare> first = linkShareRepository.findSentHistory(teacher.getId(), PageRequest.of(0, 1));
+
+            // then
+            assertThat(ids(first)).containsExactly(newer.getId());
+            assertThat(first.getTotalElements()).isEqualTo(2);
+            assertThat(first.hasNext()).isTrue();
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), PageRequest.of(1, 1))))
+                    .containsExactly(older.getId());
+        }
+    }
+
+    // 공유 창을 열고(REQUESTED) 보낸 것이 확인된(SENT) 기록. 종류와 상관없이 보낼 수 있는 웹훅 전이로 만든다.
+    private LinkShare sent(ShareKind kind, ShareSourceType sourceType, Long sourceId, LocalDateTime sentAt) {
+        LinkShare share = LinkShare.request(parent, kind, sourceType, sourceId, sentAt.minusMinutes(1));
+        share.markSentByWebhook("DirectChat", "hash-chat", sentAt);
+        return em.persist(share);
+    }
+
+    // 사이클 번호마다 하나씩 만드는 정산 리포트 (리포트는 사이클당 하나다)
+    private SettlementReport report(int cycleNo) {
+        Cycle cycle = em.persist(Cycle.open(tutoring, cycleNo, NOW.minusDays(30)));
+        return em.persist(SettlementReport.builder().tutoring(tutoring).cycle(cycle)
+                .completedCount(8).targetCount(8).canceledCount(0)
+                .understandingHigh(2).understandingMedium(5).understandingLow(1).build());
+    }
+
+    // 휴강 회차를 저장하고 그 휴강의 보강 요청(SENT)을 만든다. 휴강 날짜는 요청마다 다르게 준다.
+    private MakeupRequest makeupRequest(LocalDate canceledDate) {
+        Session canceled = em.persist(Session.cancelRegular(tutoring, null, null, canceledDate,
+                CancelReason.TEACHER, false, NOW.minusDays(1)));
+        return MakeupRequest.send(canceled, List.of(new MakeupCandidate(NOW.toLocalDate().plusDays(3),
+                LocalTime.of(20, 0), LocalTime.of(21, 30))), NOW.minusHours(2));
+    }
+
+    private LinkShare otherTeacherShare() {
+        User otherUser = em.persist(User.createTeacher(Provider.KAKAO, "link-share-it-2", "link-share-it-2@sudam.app"));
+        TeacherProfile other = em.persist(TeacherProfile.create(otherUser, "박지후", List.of(Subject.MATH), null));
+        Tutoring otherTutoring = em.persist(Tutoring.builder().teacher(other).subjects(List.of(Subject.MATH))
+                .studentName("김하린").gradeLevel(8).gradeSchoolYear(2026).build());
+        Participant otherParent = Participant.createParent(otherTutoring, ParticipantLabel.MOTHER, "01000000003");
+        otherParent.issueLinkToken("link-share-it-token-2", NOW);
+        em.persist(otherParent);
+        LinkShare share = LinkShare.request(otherParent, ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 401L,
+                NOW.minusMinutes(1));
+        share.markSentByWebhook("DirectChat", "hash-chat", NOW);
+        return share;
+    }
+
+    private static List<Long> ids(Page<LinkShare> page) {
+        return page.getContent().stream().map(LinkShare::getId).toList();
     }
 }

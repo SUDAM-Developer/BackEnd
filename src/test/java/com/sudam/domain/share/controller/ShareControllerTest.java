@@ -1,8 +1,14 @@
 package com.sudam.domain.share.controller;
 
+import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
+import com.sudam.domain.share.dto.response.ShareHistoryItemResponse;
+import com.sudam.domain.share.dto.response.ShareHistoryResponse;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.dto.response.ShareSentResponse;
+import com.sudam.domain.share.enums.ShareChannel;
+import com.sudam.domain.share.enums.ShareHistoryTab;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.exception.ShareException;
@@ -28,12 +34,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -131,6 +140,60 @@ class ShareControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("SHARE409_4"));
+    }
+
+    @Test
+    @DisplayName("발송 기록 조회는 200 · SHARE200_3이고 page · size 기본값(0 · 20)으로 탭 목록을 내려준다")
+    void 발송_기록_조회() throws Exception {
+        // given
+        ShareHistoryItemResponse item = ShareHistoryItemResponse.builder()
+                .shareId(501L).kind(ShareKind.SETTLEMENT_REPORT).tutoringId(10L).studentName("윤서아")
+                .recipientRole(ParticipantRole.PARENT).recipientLabel(ParticipantLabel.MOTHER)
+                .channel(ShareChannel.KAKAO_SHARE).sharedAt(LocalDateTime.of(2026, 9, 30, 19, 52)).build();
+        given(shareService.findHistory(TEACHER_ID, ShareHistoryTab.CONFIRMED, 0, 20))
+                .willReturn(ShareHistoryResponse.builder().items(List.of(item))
+                        .page(0).size(20).totalCount(1).hasNext(false).build());
+
+        // when & then
+        mockMvc.perform(get("/api/v1/shares").param("tab", "CONFIRMED").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("SHARE200_3"))
+                .andExpect(jsonPath("$.result.items[0].kind").value("SETTLEMENT_REPORT"))
+                .andExpect(jsonPath("$.result.items[0].recipientLabel").value("MOTHER"))
+                .andExpect(jsonPath("$.result.items[0].sharedAt").value("2026-09-30T19:52:00"))
+                .andExpect(jsonPath("$.result.totalCount").value(1));
+    }
+
+    @Test
+    @DisplayName("tab이 없으면 400 · COMMON400이고 서비스를 부르지 않는다")
+    void 탭_없음() throws Exception {
+        // when & then
+        mockMvc.perform(get("/api/v1/shares").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"));
+        then(shareService).should(never()).findHistory(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("없는 tab 값이면 400 · COMMON400이고 result에 tab 메시지가 담긴다")
+    void 없는_탭() throws Exception {
+        // when & then
+        mockMvc.perform(get("/api/v1/shares").param("tab", "ABC").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.tab").exists());
+    }
+
+    @Test
+    @DisplayName("size가 50을 넘으면 400 · COMMON400이고 result에 size 메시지가 담긴다")
+    void 페이지_크기_초과() throws Exception {
+        // when & then
+        mockMvc.perform(get("/api/v1/shares").param("tab", "SENT").param("size", "51").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.size").value("size는 50 이하여야 합니다."));
+        then(shareService).should(never()).findHistory(any(), any(), anyInt(), anyInt());
     }
 
     // 운영 principal과 같은 CustomOAuth2User(userId, Role)를 SecurityContext에 넣는다 (security-convention.md).

@@ -98,4 +98,48 @@ Content-Type: application/json
 | 본문이 없거나 깨진 JSON | 400 | `COMMON400` |
 | `Authorization`이 없거나 어드민 키가 다름 · 서버 키 설정 없음 | 401 | `SHARE401_1` |
 
+### 발송 기록 조회 — `GET /api/v1/shares?tab=` (`200`, `SHARE200_3`)
+
+설정 > 발송 기록(T-21, 하이파이 3-1차 탭 버전)의 탭별 목록. 내 기록만, 최신순.
+
+| 쿼리 | 필수 | 설명 |
+| --- | --- | --- |
+| `tab` | O | `SENT`(보냄) · `CONFIRMED`(확인함) · `NOT_SENT`(발송 전). 예약됨 탭은 예약 발송이 없어 부르지 않는다 |
+| `page` · `size` | | 기본 0 · 20, `size` 최대 50 |
+
+```json
+{
+  "items": [
+    {
+      "shareId": 501,
+      "kind": "SETTLEMENT_REPORT",
+      "tutoringId": 10,
+      "studentName": "윤서아",
+      "recipientRole": "PARENT",
+      "recipientLabel": "MOTHER",
+      "channel": "KAKAO_SHARE",
+      "sharedAt": "2026-09-30T19:52:00"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalCount": 1,
+  "hasNext": false
+}
+```
+
+| 탭 | 들어가는 기록 | 정렬 · 시각 |
+| --- | --- | --- |
+| 보냄 | `SENT` 중 확인함이 아닌 것 | `sent_at` 최신순 |
+| 확인함 | `SENT` 중 받는 사람이 확인한 것 + 초대 수락 기록(`VIEWED`) | `sent_at` 최신순 |
+| 발송 전 | `REQUESTED` (`DISMISSED`는 어느 탭에도 없음) | `requested_at` 최신순, `sharedAt`도 이 값 |
+
+- 확인함 판단: 정산 리포트 = 그 받는 사람의 리포트 열람(`settlement_report_views`), 초대 · 초대 다시 = 초대 수락(`AGREED`), 보강 = 학부모가 후보를 고르거나 다른 날짜를 요청함. 근황 · 숙제 · 시간 변경 · 일정 · 교육비 안내는 열람 기록이 없어 보냄에 남는다 (#134).
+- `kind`의 화면 이름은 프론트가 정한다 (예: `SETTLEMENT_REPORT` → 정산 리포트 · 교육비 안내, `MAKEUP` → 보강 후보). 받는 사람 표시는 `studentName` + `recipientLabel` (윤서아 어머님).
+- 삭제된 받는 사람 · 과외의 기록도 보여 준다 (발송 이력).
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `tab` 없음 · 없는 값, `page` · `size` 범위 오류 (`result`에 필드별 메시지) | 400 | `COMMON400` |
+
 ---

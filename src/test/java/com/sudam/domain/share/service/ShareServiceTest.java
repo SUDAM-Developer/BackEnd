@@ -12,6 +12,7 @@ import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.HomeworkResult;
@@ -22,9 +23,13 @@ import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
+import com.sudam.domain.share.dto.response.ShareHistoryItemResponse;
+import com.sudam.domain.share.dto.response.ShareHistoryResponse;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.entity.LinkShare;
+import com.sudam.domain.share.enums.ShareChannel;
+import com.sudam.domain.share.enums.ShareHistoryTab;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.enums.ShareStatus;
@@ -49,9 +54,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Clock;
@@ -67,7 +77,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ShareService 카카오톡 공유 정보 생성")
@@ -629,6 +641,78 @@ class ShareServiceTest {
 
             // when & then
             assertErrorCode(() -> shareService.markSent(OTHER_TEACHER_ID, SHARE_ID), "SHARE404_3");
+        }
+    }
+
+    @Nested
+    @DisplayName("발송 기록 조회")
+    class FindHistory {
+
+        private static final Long SHARE_ID = 501L;
+        private static final PageRequest FIRST_PAGE = PageRequest.of(0, 20);
+
+        @ParameterizedTest
+        @EnumSource(ShareHistoryTab.class)
+        @DisplayName("탭마다 그 탭의 조회 쿼리를 첫 페이지 20건으로 부른다")
+        void 탭별_쿼리(ShareHistoryTab tab) {
+            // given
+            // 탭마다 셋 중 하나만 불리므로 나머지 스텁이 쓰이지 않아도 실패하지 않게 lenient로 둔다.
+            lenient().when(linkShareRepository.findSentHistory(TEACHER_ID, FIRST_PAGE)).thenReturn(Page.empty(FIRST_PAGE));
+            lenient().when(linkShareRepository.findConfirmedHistory(TEACHER_ID, FIRST_PAGE))
+                    .thenReturn(Page.empty(FIRST_PAGE));
+            lenient().when(linkShareRepository.findNotSentHistory(TEACHER_ID, FIRST_PAGE))
+                    .thenReturn(Page.empty(FIRST_PAGE));
+
+            // when
+            shareService.findHistory(TEACHER_ID, tab, 0, 20);
+
+            // then
+            then(linkShareRepository).should(tab == ShareHistoryTab.SENT ? times(1) : never())
+                    .findSentHistory(TEACHER_ID, FIRST_PAGE);
+            then(linkShareRepository).should(tab == ShareHistoryTab.CONFIRMED ? times(1) : never())
+                    .findConfirmedHistory(TEACHER_ID, FIRST_PAGE);
+            then(linkShareRepository).should(tab == ShareHistoryTab.NOT_SENT ? times(1) : never())
+                    .findNotSentHistory(TEACHER_ID, FIRST_PAGE);
+        }
+
+        @Test
+        @DisplayName("보냄 탭은 학생 이름 · 받는 사람 · 채널과 보낸 시각을 담고, 페이지 정보는 조회 결과 그대로다")
+        void 보냄_탭_응답() {
+            // given
+            LinkShare share = withId(LinkShare.request(parent, ShareKind.LESSON_UPDATE, ShareSourceType.SESSION,
+                    SESSION_ID, NOW.minusMinutes(5)), SHARE_ID);
+            share.markSentByTeacher(NOW);
+            given(linkShareRepository.findSentHistory(TEACHER_ID, FIRST_PAGE))
+                    .willReturn(new PageImpl<>(List.of(share), FIRST_PAGE, 1));
+
+            // when
+            ShareHistoryResponse response = shareService.findHistory(TEACHER_ID, ShareHistoryTab.SENT, 0, 20);
+
+            // then
+            assertThat(response.items()).containsExactly(ShareHistoryItemResponse.builder()
+                    .shareId(SHARE_ID).kind(ShareKind.LESSON_UPDATE).tutoringId(10L).studentName("윤서아")
+                    .recipientRole(ParticipantRole.PARENT).recipientLabel(ParticipantLabel.MOTHER)
+                    .channel(ShareChannel.KAKAO_SHARE).sharedAt(NOW).build());
+            assertThat(response.page()).isZero();
+            assertThat(response.size()).isEqualTo(20);
+            assertThat(response.totalCount()).isEqualTo(1);
+            assertThat(response.hasNext()).isFalse();
+        }
+
+        @Test
+        @DisplayName("발송 전 탭은 보낸 시각이 없어 공유 창을 연 시각을 담는다")
+        void 발송_전_탭_시각() {
+            // given
+            LinkShare share = withId(LinkShare.request(parent, ShareKind.HOMEWORK, ShareSourceType.SESSION,
+                    SESSION_ID, NOW.minusMinutes(5)), SHARE_ID);
+            given(linkShareRepository.findNotSentHistory(TEACHER_ID, FIRST_PAGE))
+                    .willReturn(new PageImpl<>(List.of(share), FIRST_PAGE, 1));
+
+            // when
+            ShareHistoryResponse response = shareService.findHistory(TEACHER_ID, ShareHistoryTab.NOT_SENT, 0, 20);
+
+            // then
+            assertThat(response.items().getFirst().sharedAt()).isEqualTo(NOW.minusMinutes(5));
         }
     }
 

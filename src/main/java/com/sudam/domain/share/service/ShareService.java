@@ -2,9 +2,11 @@ package com.sudam.domain.share.service;
 
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
+import com.sudam.domain.share.dto.response.ShareHistoryResponse;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.entity.LinkShare;
+import com.sudam.domain.share.enums.ShareHistoryTab;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.exception.ShareException;
@@ -12,6 +14,9 @@ import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.share.service.message.ShareDraft;
 import com.sudam.domain.share.service.message.ShareMessageStrategy;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,6 +96,24 @@ public class ShareService {
                 .orElseThrow(() -> new ShareException(ShareErrorCode.SHARE_NOT_FOUND));
         share.markSentByTeacher(LocalDateTime.now(clock));
         return ShareSentResponse.from(share);
+    }
+
+    /***
+     * 함수 기능: 발송 기록을 탭별로 최신순 조회한다.
+     * @param teacherId 로그인한 선생님 (users.id)
+     * @param tab       보냄 · 확인함 · 발송 전
+     * @param page      페이지 번호 (0부터)
+     * @param size      페이지 크기
+     * @return 이번 페이지 기록과 탭 전체 건수
+     */
+    public ShareHistoryResponse findHistory(Long teacherId, ShareHistoryTab tab, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<LinkShare> found = switch (tab) {
+            case SENT -> linkShareRepository.findSentHistory(teacherId, pageable);
+            case CONFIRMED -> linkShareRepository.findConfirmedHistory(teacherId, pageable);
+            case NOT_SENT -> linkShareRepository.findNotSentHistory(teacherId, pageable);
+        };
+        return ShareHistoryResponse.of(found, tab);
     }
 
     // 선생님이 '링크 복사' 버튼을 여러번 클릭 -> 같은 LinkShare가 여러번 생성 -> '안 보낸 카톡'에 같은 근황이 3건이 뜨게된다.
