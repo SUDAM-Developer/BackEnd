@@ -201,7 +201,7 @@ GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 ·
 
 ## 설정 / 실행 전제
 
-- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
+- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.
