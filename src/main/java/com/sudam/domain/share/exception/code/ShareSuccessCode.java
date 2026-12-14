@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ShareSuccessCode implements BaseSuccessCode {
 
+    SHARE_SENT(HttpStatus.OK, "SHARE200_1", "공유를 보낸 것으로 기록했습니다."),
     SHARE_CREATED(HttpStatus.CREATED, "SHARE201_1", "공유 정보가 생성되었습니다."),
     ;
 
