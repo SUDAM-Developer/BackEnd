@@ -50,8 +50,8 @@ public record DailyScheduleResponse(
             SessionStatus status,                   // SCHEDULED · COMPLETED · CANCELED
             String cancelReason,                    // 휴강 사유. 휴강 사유 컬럼이 생기기 전까지 null
             boolean hasRecord,                      // 수업 기록이 있으면 true ('기록됨', [기록완료])
-            boolean timeChanged,                    // 시간을 바꾼 회차
-            boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 카톡을 안 보냄. 시간 변경(PR-10) 전까지 false
+            boolean timeChanged,                    // 시간을 바꾼 회차 ('· 시간 변경')
+            boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 누름)
             Object makeup,                          // 휴강 회차에 걸린 보강 요청. 보강 기능 전까지 null
             @Schema(description = "카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타). 3월마다 하나씩 오르고 13 이상은 고3을 넘김(졸업)",
                     example = "8")
@@ -66,17 +66,19 @@ public record DailyScheduleResponse(
 
         /***
          * 함수 기능: 계산기 회차 하나와 그 과외 정보를 회차 카드로 만든다. 학년은 카드 날짜 기준으로 계산한다.
-         *          cancelReason · pendingTimeChange · makeup은 휴강 사유 컬럼 · 시간 변경(PR-10) · 보강 기능이 생기면 채운다.
+         *          cancelReason · makeup은 휴강 사유 컬럼 · 보강 기능이 생기면 채운다.
          * @param slot             회차
          * @param tutoring         회차의 과외
          * @param cycle            회차의 사이클 정보 (CycleTimeline#cycleOf)
          * @param regularSchedules 카드 날짜에 적용 중인 정규 일정 (정렬된 것)
          * @param hasRecord        수업 기록이 있는지
          * @param action           오른쪽 버튼
+         * @param pendingTimeChange 반영 전 시간 바꾸기 요청이 있는지
          * @return 회차 카드
          */
         public static Lesson of(LessonSlot slot, Tutoring tutoring, SlotCycle cycle,
-                                List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action) {
+                                List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action,
+                                boolean pendingTimeChange) {
             int gradeLevel = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(),
                     slot.date());
             return Lesson.builder()
@@ -93,6 +95,7 @@ public record DailyScheduleResponse(
                     .status(slot.status())
                     .hasRecord(hasRecord)
                     .timeChanged(slot.timeChanged())
+                    .pendingTimeChange(pendingTimeChange)
                     .gradeLevel(gradeLevel)
                     .gradeLabel(GradeLabel.label(gradeLevel, tutoring.getGradeOther()))
                     .regularSchedules(regularSchedules)

@@ -33,7 +33,7 @@ import java.time.LocalTime;
  * 수업 회차. 예정 회차는 저장하지 않고 반복 일정(tutoring_schedules)으로 계산하며,
  * 기록 · 휴강 · 보강처럼 "무언가 일어난" 회차만 이 테이블에 남는다 (ERD 5. 수업 도메인).
  *
- * <p>시간 변경(time_changed_at) 컬럼은 그 기능에서 추가한다.
+ * <p>시간을 바꾼 회차(5.2.4)는 바뀐 시각을 start_time · end_time에 두고 time_changed_at을 남긴다.
  */
 @Entity
 @Getter
@@ -98,6 +98,9 @@ public class Session extends BaseTimeEntity {
     private CancelReason cancelReason;
 
     private LocalDateTime canceledAt;
+
+    // 수업 시간 바꾸기(5.2.4)를 반영한 시각. 있으면 일정 목록에 '· 시간 변경'.
+    private LocalDateTime timeChangedAt;
     
     @Builder(access = AccessLevel.PRIVATE)
     private Session(Tutoring tutoring, Cycle cycle, TutoringSchedule schedule, SessionType sessionType,
@@ -210,5 +213,35 @@ public class Session extends BaseTimeEntity {
         this.cycle = cycle;
         this.status = SessionStatus.COMPLETED;
         this.isRecognized = true;
+    }
+
+    /***
+     * 함수 기능: 아직 저장 행이 없는 반복 일정 회차의 시간을 바꾼다 (5.2.4). 예정(SCHEDULED) 그대로 바뀐 시각만 담은 행을 만든다.
+     *          이후 기록 · 휴강은 이 행(sessionId)으로 한다.
+     * @param originalDate 반복 일정상 날짜 (= 수업 날짜, 날짜는 바꾸지 않는다)
+     */
+    public static Session scheduleTimeChangedRegular(Tutoring tutoring, TutoringSchedule schedule, LocalDate originalDate,
+                                                     LocalTime startTime, LocalTime endTime, LocalDateTime changedAt) {
+        Session session = Session.builder()
+                .tutoring(tutoring)
+                .schedule(schedule)
+                .sessionType(SessionType.REGULAR)
+                .status(SessionStatus.SCHEDULED)
+                .sessionDate(originalDate)
+                .originalDate(originalDate)
+                .startTime(startTime)
+                .endTime(endTime)
+                .build();
+        session.timeChangedAt = changedAt;
+        return session;
+    }
+
+    /***
+     * 함수 기능: 이미 저장된 예정 회차(보강 · 시간을 바꾼 회차)의 시각만 바꾼다 (5.2.4). 날짜 · 종류 · 상태는 그대로다.
+     */
+    public void changeTime(LocalTime startTime, LocalTime endTime, LocalDateTime changedAt) {
+        this.startTime = startTime;
+        this.endTime = endTime;
+        this.timeChangedAt = changedAt;
     }
 }

@@ -1,0 +1,32 @@
+package com.sudam.domain.session.repository;
+
+import com.sudam.domain.session.entity.SessionTimeChange;
+import com.sudam.domain.session.enums.TimeChangeStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+public interface SessionTimeChangeRepository extends JpaRepository<SessionTimeChange, Long> {
+
+    // 과외 · 선생님을 함께 읽는다 (반영 · 공유 메시지에서 소유 확인).
+    @Query("""
+            select c from SessionTimeChange c join fetch c.tutoring t join fetch t.teacher
+            where c.id = :id
+            """)
+    Optional<SessionTimeChange> findWithTutoringById(@Param("id") Long id);
+
+    // 과외들의 기간 안 요청 (daily '시간 바꾸기 요청 중' 표시, 같은 회차 이전 요청 대체).
+    @Query("""
+            select c from SessionTimeChange c
+            where c.tutoring.id in :tutoringIds and c.status = :status
+              and c.targetDate between :from and :to
+            """)
+    List<SessionTimeChange> findByStatusIn(@Param("tutoringIds") Collection<Long> tutoringIds,
+                                           @Param("status") TimeChangeStatus status,
+                                           @Param("from") LocalDate from, @Param("to") LocalDate to);
+}

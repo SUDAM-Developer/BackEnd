@@ -13,6 +13,9 @@ import com.sudam.domain.schedule.enums.LessonAction;
 import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.schedule.exception.ScheduleException;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.entity.SessionTimeChange;
+import com.sudam.domain.session.enums.TimeChangeStatus;
+import com.sudam.domain.session.repository.SessionTimeChangeRepository;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.repository.RecognizedSession;
 import com.sudam.domain.session.service.CycleTimeline;
@@ -79,6 +82,7 @@ class ScheduleServiceTest {
     @Mock private TutoringScheduleRepository tutoringScheduleRepository;
     @Mock private TeacherEventRepository eventRepository;
     @Mock private ParticipantRepository participantRepository;
+    @Mock private SessionTimeChangeRepository timeChangeRepository;
 
     private ScheduleService scheduleService;
     private Tutoring seoa;
@@ -88,7 +92,7 @@ class ScheduleServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(NOW).atZone(SEOUL).toInstant(), SEOUL);
         scheduleService = new ScheduleService(tutoringRepository, lessonCalendar, sessionRecordRepository,
-                tutoringScheduleRepository, eventRepository, participantRepository, clock);
+                tutoringScheduleRepository, eventRepository, participantRepository, timeChangeRepository, clock);
         seoa = tutoring(SEOA_ID, "김서아", List.of(Subject.MATH));
         doyun = tutoring(DOYUN_ID, "이도윤", List.of(Subject.MATH, Subject.ENGLISH));
     }
@@ -96,6 +100,27 @@ class ScheduleServiceTest {
     @Nested
     @DisplayName("daily")
     class Daily {
+
+        @Test
+        @DisplayName("반영 전 시간 바꾸기 요청이 있는 회차는 pendingTimeChange다")
+        void 시간_바꾸기_요청_중() {
+            // given
+            LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
+            givenActiveTutorings(seoa);
+            given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
+            givenTimelines(timeline(seoa, 8, List.of(today)));
+            SessionTimeChange pending = org.mockito.Mockito.mock(SessionTimeChange.class);
+            given(pending.isFor(today)).willReturn(true);
+            given(timeChangeRepository.findByStatusIn(any(), eq(TimeChangeStatus.REQUESTED), eq(TODAY),
+                    eq(TODAY.plusWeeks(8)))).willReturn(List.of(pending));
+
+            // when
+            DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, null, null);
+
+            // then
+            assertThat(response.sessions()).singleElement()
+                    .satisfies(lesson -> assertThat(lesson.pendingTimeChange()).isTrue());
+        }
 
         @Test
         @DisplayName("오늘 미기록 정규 회차는 [기록하기]이고 학생 이름 · 과목 · 예측 사이클 번호를 담는다")

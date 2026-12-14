@@ -59,10 +59,9 @@ public record LessonSlot(
     static LessonSlot stored(Session session) {
         Long scheduleId = session.getSchedule() == null ? null : session.getSchedule().getId();
         Long cycleId = session.getCycle() == null ? null : session.getCycle().getId();
-        // 시간 변경 컬럼(time_changed_at)은 강민 휴강 · 시간 변경 작업에서 추가된다. 그때 이 값을 채운다.
         return new LessonSlot(session.getTutoring().getId(), session.getId(), scheduleId, session.getOriginalDate(),
                 session.getSessionDate(), session.getStartTime(), session.getEndTime(), session.getSessionType(),
-                session.getStatus(), session.getIsRecognized(), cycleId, false);
+                session.getStatus(), session.getIsRecognized(), cycleId, session.getTimeChangedAt() != null);
     }
 
     LessonSlot withTimesIfAbsent(LocalTime start, LocalTime end) {

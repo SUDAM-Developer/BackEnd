@@ -17,7 +17,7 @@
 - 덮어쓰기: 저장 행은 session_date 또는 original_date가 기간 안인 것을 읽어요. [그 수업으로]처럼 날짜를 옮긴 기록은 원래 날짜의 예정 회차를 지우고 기록 날짜에 나와요. 정규 기록 행은 시각을 저장하지 않으므로 반복 일정 시각으로 채워요.
 - 정렬: session_date → start_time(NULL 뒤) → 저장 회차 id → 일정 id (계산 회차는 id가 없어 저장 회차 뒤).
 - 사이클 번호: 인정 회차는 소속 사이클 안 정렬 순서, 미인정 휴강은 날짜로 소속만(번호 없음), 오늘 이후 SCHEDULED(계산 + 저장된 보강 · 시간 변경)는 규칙 7로 예측해요. **지난 미기록 회차는 '지금 기록하면 될 번호'(진행 중 인정 수 + 1)이고 예측 순번은 차지하지 않아요.** `startsNewCycle`은 진행 중 사이클 다음 사이클의 첫 예측 회차에만 true예요.
-- `timeChanged`는 `sessions.time_changed_at` 컬럼이 생기기 전까지 항상 false예요 (휴강 · 시간 변경 작업에서 채움).
+- `timeChanged`는 `sessions.time_changed_at`이 있으면 true예요 (#119).
 
 | 상황 | sessions에 생기는 행 |
 | --- | --- |
@@ -115,7 +115,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 인정 여부: 기록 · 보강 기록은 TRUE. 휴강은 사유가 STUDENT_SAME_DAY이고 정책의 same_day_cancel_recognized가 TRUE일 때만 TRUE, 나머지는 FALSE (2.2.5).
 - 시간을 바꾼 회차를 나중에 기록하면 같은 행이 COMPLETED로 바뀌고 time_changed_at은 남아요.
 - cycle_id를 미인정 휴강에 넣지 않는 이유: 다음 주 수업을 미리 휴강한 뒤 그 사이 정산이 되면, 처리 시점 사이클에 휴강이 잘못 잡혀요.
-- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.session.entity.Session`이에요. `cycle_id`는 `Cycle` 연관관계(`@ManyToOne(LAZY)`, NULL 허용)예요. `time_changed_at`은 시간 변경 기능에서 추가해요. `cancel_reason` · `canceled_at`은 휴강(#91, V3)에서 추가했고 enum은 `CancelReason`이에요. 생성은 정적 팩토리로만 해요: 정규 회차 기록 `Session.completeRegular`(REGULAR · COMPLETED · 인정 회차), 저장 전 정규 회차 휴강 `Session.cancelRegular`(REGULAR · CANCELED). 저장된 SCHEDULED 행의 휴강은 `cancel`, 기록은 `complete`(COMPLETED · 인정 회차 · 진행 중 사이클, 날짜 · 시각은 그대로)로 상태를 바꿔요. UNSIGNED는 붙이지 않았어요.
+- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.session.entity.Session`이에요. `cycle_id`는 `Cycle` 연관관계(`@ManyToOne(LAZY)`, NULL 허용)예요. `time_changed_at`은 시간 바꾸기(#119, V9)에서 추가했어요. 저장 전 정규 회차의 시간 바꾸기는 `Session.scheduleTimeChangedRegular`(REGULAR · SCHEDULED · 바뀐 시각), 저장된 회차는 `changeTime`(시각만)이에요. `cancel_reason` · `canceled_at`은 휴강(#91, V3)에서 추가했고 enum은 `CancelReason`이에요. 생성은 정적 팩토리로만 해요: 정규 회차 기록 `Session.completeRegular`(REGULAR · COMPLETED · 인정 회차), 저장 전 정규 회차 휴강 `Session.cancelRegular`(REGULAR · CANCELED). 저장된 SCHEDULED 행의 휴강은 `cancel`, 기록은 `complete`(COMPLETED · 인정 회차 · 진행 중 사이클, 날짜 · 시각은 그대로)로 상태를 바꿔요. UNSIGNED는 붙이지 않았어요.
 
 ### makeup_requests (보강 요청)
 
@@ -178,6 +178,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 같은 회차에 REQUESTED가 남아 있는데 다시 요청하면 이전 행은 CANCELED.
 - 선생님이 보냈어요로 표시해도 웹훅과 똑같이 적용해요. 적용할 때 아래 검사를 다시 해서, 그사이 기록 · 휴강됐거나 다른 수업과 겹치면 적용하지 않고 CANCELED로 바꿔요.
 - 검사: 지난 회차 · 오늘 이미 지난 시각 불가, 지금 시각과 같으면 불가, 같은 날 선생님의 다른 수업과 시간이 겹치면 불가, 초대 미수락이면 불가.
+- 구현 메모 (#119, V9): 엔티티 `SessionTimeChange`(created_at · updated_at은 공통 규칙대로). 웹훅 전이라 선생님 확인 `POST /api/v1/time-changes/{id}/apply`가 반영하고 같은 트랜잭션에서 공유 기록을 SENT(MANUAL)로 바꿔요. 반영 검사에 걸리면 CANCELED를 남기고 409(롤백하지 않음). 시간은 09:00~22:00 30분 단위, 자정을 넘기지 않아요. API는 [docs/api/record.md](../api/record.md#수업-시간-바꾸기-524).
 
 ### calendar_subscriptions (캘린더 구독)
 

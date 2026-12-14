@@ -62,7 +62,8 @@
 - `cycle`: 기록한 인정 회차는 확정 번호, 지난 미기록은 '지금 기록하면 될 번호'(인정 수 + 1), 앞으로의 예정은 남은 회차를 넘으면 다음 사이클(`startsNewCycle`), 미인정 휴강은 `noInCycle: null`.
 - `action`: 기록됨 · 휴강 · 보강 = `NONE`, 오늘 · 지난 미기록 정규 = `RECORD`, 앞으로의 정규 예정 = `ADJUST`. 정산이 끝난 날짜의 미기록 회차는 만들지 않는다.
 - `events`: 그날 선생님 일정(등록순). 카드는 `categoryName` + `studentName`, 시각 '종일', 아래 `memo`다. `tutoringId`로 거르면 그 과외의 일정만 준다('학생 없이' 일정은 빠짐).
-- 아직 고정값: `cancelReason` = `null`(휴강 사유 컬럼 전), `pendingTimeChange` = `false`(시간 변경 전), `makeup` = `null`(보강 전), `timeChanged` = `false`(시간 변경 컬럼 전).
+- `timeChanged`: 시간을 바꾼 회차('· 시간 변경'). `pendingTimeChange`: 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 부름). [수업 시간 바꾸기](./record.md#수업-시간-바꾸기-524)
+- 아직 고정값: `cancelReason` = `null`(휴강 사유 컬럼 전), `makeup` = `null`(보강 전).
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
