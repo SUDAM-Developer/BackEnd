@@ -30,6 +30,6 @@
 - 링크 열기 순서 (9.1.1): 토큰으로 참여자 조회 → 만료 · 삭제 · 과외 삭제 확인 → 처음 열면 초대 수락(PENDING → AGREED) → 역할별 화면. 종료된 과외는 link_expires_at까지 보기만 가능.
 - 구현 메모 (#77): 별도 API 없이 학부모 링크 조회 API가 `resolveParent` 다음에 `ParticipantLinkService.acceptInvite`를 호출해요 (L-07 수업 계획서 · 과외 안내 `GET /api/v1/links/{token}`, 리포트 열기, 보강 링크 열기). `WHERE notification_consent = 'PENDING'` 조건부 UPDATE가 1행을 바꿨을 때만 link_shares에 INVITE_ACCEPTED를 남겨서 동시에 열려도 1건이에요. REJECTED를 만드는 경로는 아직 없어요.
 - 본인 인증(문자 인증)은 하지 않아요. 링크 토큰이 곧 열쇠예요. 보완: 추측할 수 없는 토큰, 재발급 · 폐기, 수업 종료 30일 후 만료, 링크 페이지 noindex · Referrer-Policy: no-referrer, 처음 열림 알림(초대 수락), 없는 토큰 반복 요청 제한(레디스).
-- 링크 재발급 · 참여자 삭제 때 그 참여자의 캘린더 구독(calendar_subscriptions)도 함께 폐기해요 (9.2.3).
+- 링크 재발급 · 참여자 삭제 때 그 참여자의 캘린더 구독(calendar_subscriptions)도 함께 폐기해요 (9.2.3). 같은 트랜잭션에서 `CalendarSubscriptionService.revokeForParticipant(participantId)`를 불러요 (#137에서 만듦, 호출은 #124).
 - 받는 사람 상태(7.2.2)는 계산해요. 학부모: 링크로 보는 중(AGREED) / 초대 수락 대기(PENDING) / 수신 거부(REJECTED). 학생: 링크로 보는 중 / 초대 안 함(번호 없음) / 자녀 동의 대기(학년 1~8이고 guardian_consent_at NULL). 받지 않음 = NONE.
 
