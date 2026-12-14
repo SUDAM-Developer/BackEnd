@@ -137,4 +137,22 @@ public class LinkShare {
         share.sentAt = acceptedAt;
         return share;
     }
+
+    /***
+     * 함수 기능: 선생님이 일정을 학부모 링크에 공유한 기록을 만든다 (5.1.3 '일정 공유 · 종류', 채널 링크 화면).
+     *          카톡으로 보내는 것이 아니라 링크 화면에 보이게 된 것을 서버가 남긴다.
+     * @param participant 링크가 있는 학부모 (과외 · 선생님을 함께 조회한 것)
+     * @param eventId     공유한 선생님 일정
+     * @param sharedAt    공유를 켜고 저장한 시각
+     * @return 저장 전 LinkShare
+     */
+    public static LinkShare eventShared(Participant participant, Long eventId, LocalDateTime sharedAt) {
+        LinkShare share = new LinkShare(participant, ShareKind.EVENT_SHARE, ShareSourceType.TEACHER_EVENT, eventId,
+                sharedAt);
+        share.channel = ShareChannel.LINK_PAGE;
+        share.status = ShareStatus.SENT;
+        share.sentVia = ShareSentVia.SYSTEM;
+        share.sentAt = sharedAt;
+        return share;
+    }
 }

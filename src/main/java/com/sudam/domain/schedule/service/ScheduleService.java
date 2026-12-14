@@ -1,5 +1,10 @@
 package com.sudam.domain.schedule.service;
 
+import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
+import com.sudam.domain.schedule.entity.TeacherEvent;
+import com.sudam.domain.schedule.enums.EventCategory;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.schedule.dto.response.DailyScheduleResponse;
 import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
@@ -25,10 +30,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -45,6 +52,8 @@ public class ScheduleService {
     // daily '다가오는 수업'을 찾는 범위와 건수 (5.1.1 처리 규칙 5).
     private static final int UPCOMING_WEEKS = 8;
     private static final int UPCOMING_LIMIT = 3;
+    // 달력 칸에 그리는 일정 네모 수 (5.1.1).
+    private static final int EVENT_CATEGORY_LIMIT = 2;
     private static final Comparator<TutoringSchedule> REGULAR_SCHEDULE_ORDER = Comparator
             .comparing(TutoringSchedule::getDayOfWeek)
             .thenComparing(TutoringSchedule::getStartTime);
@@ -53,6 +62,8 @@ public class ScheduleService {
     private final LessonCalendar lessonCalendar;
     private final SessionRecordRepository sessionRecordRepository;
     private final TutoringScheduleRepository tutoringScheduleRepository;
+    private final TeacherEventRepository eventRepository;
+    private final ParticipantRepository participantRepository;
     private final Clock clock;
 
     /***
@@ -62,8 +73,10 @@ public class ScheduleService {
      * @return 수업이 있는 날만 날짜순으로 담은 달력
      */
     public MonthlyScheduleResponse monthly(Long teacherId, YearMonth yearMonth) {
+        LocalDate from = yearMonth.atDay(1);
+        LocalDate to = yearMonth.atEndOfMonth();
         List<Tutoring> tutorings = activeTutoringsOf(teacherId);
-        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, yearMonth.atDay(1), yearMonth.atEndOfMonth());
+        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, from, to);
 
         // 계산기 결과가 이미 날짜 → 시작 시각순이라 날짜로 묶기만 하면 점 순서가 유지된다.
         Map<LocalDate, List<MonthlyScheduleResponse.Lesson>> lessonsByDate = slots.stream()
@@ -71,12 +84,30 @@ public class ScheduleService {
                         slot -> new MonthlyScheduleResponse.Lesson(slot.tutoringId(),
                                 slot.status() == SessionStatus.CANCELED, slot.sessionType() == SessionType.MAKEUP),
                         Collectors.toList())));
-        List<MonthlyScheduleResponse.Day> days = lessonsByDate.entrySet().stream()
-                .map(entry -> new MonthlyScheduleResponse.Day(entry.getKey(), List.copyOf(entry.getValue()),
-                        entry.getValue().size(), List.of()))
+        // 일정 네모: 그날 종류를 등록순으로 중복 없이 2개까지.
+        Map<LocalDate, List<EventCategory>> categoriesByDate = eventRepository.findActiveIn(teacherId, from, to, null)
+                .stream()
+                .collect(Collectors.groupingBy(TeacherEvent::getEventDate, TreeMap::new, Collectors.collectingAndThen(
+                        Collectors.mapping(TeacherEvent::getCategory, Collectors.toCollection(LinkedHashSet::new)),
+                        categories -> categories.stream().limit(EVENT_CATEGORY_LIMIT).toList())));
+
+        TreeSet<LocalDate> dates = new TreeSet<>(lessonsByDate.keySet());
+        dates.addAll(categoriesByDate.keySet());
+        List<MonthlyScheduleResponse.Day> days = dates.stream()
+                .map(date -> {
+                    List<MonthlyScheduleResponse.Lesson> lessons = lessonsByDate.getOrDefault(date, List.of());
+                    return new MonthlyScheduleResponse.Day(date, List.copyOf(lessons), lessons.size(),
+                            categoriesByDate.getOrDefault(date, List.of()));
+                })
                 .toList();
+
+        Set<Long> linkedTutoringIds = tutorings.isEmpty() ? Set.of() : participantRepository
+                .findShareableParents(tutorings.stream().map(Tutoring::getId).toList()).stream()
+                .map(parent -> parent.getTutoring().getId())
+                .collect(Collectors.toSet());
         List<MonthlyScheduleResponse.Student> students = tutorings.stream()
-                .map(tutoring -> new MonthlyScheduleResponse.Student(tutoring.getId(), tutoring.getStudentName()))
+                .map(tutoring -> new MonthlyScheduleResponse.Student(tutoring.getId(), tutoring.getStudentName(),
+                        linkedTutoringIds.contains(tutoring.getId())))
                 .toList();
         return new MonthlyScheduleResponse(yearMonth, LocalDate.now(clock), students, days);
     }
@@ -115,7 +146,9 @@ public class ScheduleService {
                 tutoringById.get(slot.tutoringId()), timelines.get(slot.tutoringId()), recorded,
                 schedules.getOrDefault(slot.tutoringId(), List.of()), today);
 
-        return new DailyScheduleResponse(target, isToday, List.of(),
+        List<TeacherEventResponse> events = eventRepository.findActiveIn(teacherId, target, target, tutoringId)
+                .stream().map(TeacherEventResponse::from).toList();
+        return new DailyScheduleResponse(target, isToday, events,
                 daySlots.stream().map(toLesson).toList(),
                 upcomingSlots.stream().map(toLesson).toList());
     }
