@@ -149,6 +149,23 @@ class LessonCalendarTest {
     }
 
     @Test
+    @DisplayName("수업을 종료하면 종료일 뒤의 저장 회차(보강 예정 등)는 찾지 않는다")
+    void 종료_뒤_저장_회차() {
+        // given: 11/2 종료, 11/5 보강 예정 · 11/2 당일 보강
+        Session later = withId(Session.scheduleMakeup(tutoring, TODAY.plusDays(3), LocalTime.of(18, 0),
+                LocalTime.of(19, 0)), 2001L);
+        Session sameDay = withId(Session.scheduleMakeup(tutoring, TODAY, LocalTime.of(20, 0), LocalTime.of(21, 0)),
+                2002L);
+        given(sessionRepository.findById(2001L)).willReturn(Optional.of(later));
+        given(sessionRepository.findById(2002L)).willReturn(Optional.of(sameDay));
+        tutoring.end(TODAY.atTime(17, 0));
+
+        // when & then
+        assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2001L))).isEmpty();
+        assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2002L))).isPresent();
+    }
+
+    @Test
     @DisplayName("기간 회차는 마지막 정산 날짜까지의 계산 회차를 빼고 저장 행으로 덮어쓴다")
     void 기간_회차() {
         // given: 10/26까지 정산, 11/2 기록

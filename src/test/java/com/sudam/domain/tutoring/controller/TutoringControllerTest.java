@@ -1,5 +1,7 @@
 package com.sudam.domain.tutoring.controller;
 
+import com.sudam.domain.tutoring.service.TutoringEndService;
+import com.sudam.domain.tutoring.dto.response.TutoringEndResponse;
 import com.sudam.domain.tutoring.service.TutoringSettingService;
 import com.sudam.domain.tutoring.service.TutoringPolicyService;
 import com.sudam.domain.tutoring.dto.response.TutoringSettingsResponse;
@@ -105,6 +107,9 @@ class TutoringControllerTest {
 
     @MockitoBean
     private TutoringSettingService tutoringSettingService;
+
+    @MockitoBean
+    private TutoringEndService tutoringEndService;
 
     @BeforeEach
     void clearStore() {
@@ -425,7 +430,8 @@ class TutoringControllerTest {
                         new TutoringDetailResponse.NextLesson(LocalDate.of(2026, 12, 16), LocalTime.of(18, 0),
                                 LocalTime.of(19, 30), SessionType.REGULAR, false),
                         new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SELECTED,
-                                LocalDate.of(2026, 12, 18), LocalTime.of(20, 0))));
+                                LocalDate.of(2026, 12, 18), LocalTime.of(20, 0))),
+                new TutoringDetailResponse.EndPreview(5, 8, 45_000, PaymentTiming.PREPAID, 360_000, 135_000, true));
     }
 
     @Test
@@ -514,6 +520,36 @@ class TutoringControllerTest {
                         .content("{}").with(teacher()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.result.anyField").exists());
+    }
+
+    @Test
+    @DisplayName("수업 종료는 TUTORING200_8이고, createFinalReport가 없으면 400, 이미 종료면 409")
+    void 수업_종료() throws Exception {
+        // given
+        given(tutoringEndService.end(TEACHER_ID, 31L, true)).willReturn(new TutoringEndResponse(31L,
+                TutoringStatus.ENDED, java.time.LocalDateTime.of(2026, 12, 14, 20, 0),
+                java.time.LocalDateTime.of(2027, 1, 13, 20, 0),
+                new TutoringEndResponse.Settlement(5, 430L,
+                        new TutoringEndResponse.InvoiceItem(520L, "마지막 정산", 225_000), 0)));
+        given(tutoringEndService.end(TEACHER_ID, 32L, false))
+                .willThrow(new TutoringException(TutoringErrorCode.TUTORING_ENDED));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/tutorings/31/end").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"createFinalReport\":true}").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("TUTORING200_8"))
+                .andExpect(jsonPath("$.result.status").value("ENDED"))
+                .andExpect(jsonPath("$.result.settlement.invoice.invoiceName").value("마지막 정산"))
+                .andExpect(jsonPath("$.result.settlement.reportId").value(430));
+        mockMvc.perform(post("/api/v1/tutorings/31/end").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.createFinalReport").exists());
+        mockMvc.perform(post("/api/v1/tutorings/32/end").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"createFinalReport\":false}").with(teacher()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TUTORING409_2"));
     }
 
     // 운영 principal과 같은 CustomOAuth2User(userId, Role)를 SecurityContext에 넣는다 (security-convention.md).
