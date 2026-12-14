@@ -1,5 +1,6 @@
 package com.sudam.domain.user.service;
 
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.payment.service.PaymentSummaryReader;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
@@ -56,6 +57,7 @@ public class UserService {
     private final TutoringDraftRepository tutoringDraftRepository;
     private final TeacherIntroRepository teacherIntroRepository;
     private final CalendarSubscriptionRepository calendarSubscriptionRepository;
+    private final ConsultStudentRepository consultStudentRepository;
 
     /***
      * 함수 기능: 소셜 공급자 정보로 회원을 조회하고, 없으면 선생님으로 가입시킨다.
@@ -83,6 +85,8 @@ public class UserService {
         // 소개서에는 학교 · 전공과 경험이 들어 있어 함께 지운다.
         teacherIntroRepository.deleteSectionsByTeacherId(userId);
         teacherIntroRepository.deleteByTeacherId(userId);
+        // 상담 학생 정보에는 학생 이름과 상담 메모가 들어 있어 함께 지운다.
+        consultStudentRepository.deleteByTeacherId(userId);
         // 캘린더 피드에는 학생 이름과 수업 일정이 들어 있어 구독 주소를 모두 폐기한다.
         calendarSubscriptionRepository.revokeAllByTeacherId(userId);
     }

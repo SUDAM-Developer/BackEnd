@@ -1,5 +1,7 @@
 package com.sudam.domain.onboarding.service;
 
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.intro.IntroFixtures;
 import com.sudam.domain.intro.entity.TeacherIntro;
 import com.sudam.domain.intro.entity.TeacherIntroSection;
@@ -58,6 +60,7 @@ class OnboardingServiceTest {
     @Mock private TutoringRepository tutoringRepository;
     @Mock private TeacherIntroRepository teacherIntroRepository;
     @Mock private PaymentSummaryReader paymentSummaryReader;
+    @Mock private ConsultStudentRepository consultStudentRepository;
 
     private OnboardingService service;
     private TeacherProfile teacher;
@@ -68,7 +71,7 @@ class OnboardingServiceTest {
         PaymentProperties properties = new PaymentProperties(Map.of(PaymentProduct.BUNDLE, 12900), 7,
                 new PaymentProperties.DepositAccount("", "", ""));
         service = new OnboardingService(teacherProfileRepository, tutoringRepository, teacherIntroRepository,
-                paymentSummaryReader, properties, clock);
+                consultStudentRepository, paymentSummaryReader, properties, clock);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
 
@@ -107,8 +110,32 @@ class OnboardingServiceTest {
         assertThat(first.target().screen()).isEqualTo(OnboardingScreen.INTRO_INPUT);
         assertThat(response.card().steps().get(1).subtitle()).isEqualTo("학생을 찾으면 상담에서 들은 내용으로");
         assertThat(response.card().steps().get(3).target().screen()).isEqualTo(OnboardingScreen.STUDENT_INFO);
+        assertThat(response.card().steps().get(1).target().consultStudentId()).isNull();
         assertThat(response.introCard()).isNull();
         assertThat(response.pass()).isNull();
+    }
+
+    @Test
+    @DisplayName("상담 학생을 넣었으면 ②는 마지막 상담 학생을 다시 열고, 다른 단계에는 상담 학생 ID가 없다")
+    void 상담_학생_다시_열기() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.NONE);
+        givenTutoring(false);
+        ConsultStudent last = mock(ConsultStudent.class);
+        given(last.getId()).willReturn(12L);
+        given(consultStudentRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(last));
+
+        // when
+        OnboardingResponse response = service.get(TEACHER_ID);
+
+        // then — 완료 판정은 커리큘럼 기준이라 아직 미완료다
+        OnboardingResponse.Step second = response.card().steps().get(1);
+        assertThat(second.target()).isEqualTo(new OnboardingResponse.Target(OnboardingScreen.STUDENT_INFO, 12L));
+        assertThat(second.done()).isFalse();
+        assertThat(response.card().steps().get(2).target().consultStudentId()).isNull();
     }
 
     @Test

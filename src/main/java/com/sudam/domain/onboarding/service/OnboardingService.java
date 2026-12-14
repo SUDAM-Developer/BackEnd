@@ -1,5 +1,7 @@
 package com.sudam.domain.onboarding.service;
 
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.intro.entity.TeacherIntro;
 import com.sudam.domain.intro.enums.IntroFillStatus;
 import com.sudam.domain.intro.enums.IntroSectionKey;
@@ -46,10 +48,13 @@ import java.util.List;
 public class OnboardingService {
 
     static final int STEP_COUNT = 4;
+    // ② 학생 정보 넣기 (0부터 센 순서)
+    private static final int STUDENT_INFO_STEP = 1;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
     private final TeacherIntroRepository teacherIntroRepository;
+    private final ConsultStudentRepository consultStudentRepository;
     private final PaymentSummaryReader paymentSummaryReader;
     private final PaymentProperties paymentProperties;
     private final Clock clock;
@@ -140,8 +145,15 @@ public class OnboardingService {
             }
         }
         List<Step> steps = new ArrayList<>();
+        // ② 학생 정보는 마지막으로 넣은 상담 학생을 다시 연다 (없으면 빈 화면).
+        Long lastConsultStudentId = consultStudentRepository
+                .findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(profile.getId())
+                .map(ConsultStudent::getId)
+                .orElse(null);
         for (int i = 0; i < STEP_COUNT; i++) {
-            steps.add(new Step(i + 1, done[i], i == highlight, subtitles[i], Target.of(screens[i])));
+            Target target = i == STUDENT_INFO_STEP ? new Target(screens[i], lastConsultStudentId)
+                    : Target.of(screens[i]);
+            steps.add(new Step(i + 1, done[i], i == highlight, subtitles[i], target));
         }
         return List.copyOf(steps);
     }
