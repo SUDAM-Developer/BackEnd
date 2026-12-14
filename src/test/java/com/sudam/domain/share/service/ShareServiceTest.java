@@ -23,6 +23,7 @@ import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
+import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
@@ -596,6 +597,38 @@ class ShareServiceTest {
             // when & then
             assertErrorCode(() -> shareService.create(TEACHER_ID,
                     new CreateShareRequest(ShareKind.SETTLEMENT_REPORT, null, PARENT_ID)), "SHARE400_2");
+        }
+    }
+
+    @Nested
+    @DisplayName("공유 보냄 처리 ([보냈어요])")
+    class MarkSent {
+
+        private static final Long SHARE_ID = 501L;
+
+        @Test
+        @DisplayName("내 REQUESTED 공유면 SENT로 바꾸고 고정 시각을 보낸 시각으로 돌려준다")
+        void 보냄_처리() {
+            // given
+            LinkShare share = withId(LinkShare.request(parent, ShareKind.LESSON_UPDATE, ShareSourceType.SESSION,
+                    SESSION_ID, NOW.minusMinutes(5)), SHARE_ID);
+            given(linkShareRepository.findByIdAndTeacherId(SHARE_ID, TEACHER_ID)).willReturn(Optional.of(share));
+
+            // when
+            ShareSentResponse response = shareService.markSent(TEACHER_ID, SHARE_ID);
+
+            // then
+            assertThat(response).isEqualTo(new ShareSentResponse(SHARE_ID, ShareStatus.SENT, NOW));
+        }
+
+        @Test
+        @DisplayName("공유 기록이 없거나 다른 선생님의 기록이면 SHARE404_3")
+        void 없는_기록() {
+            // given
+            given(linkShareRepository.findByIdAndTeacherId(SHARE_ID, OTHER_TEACHER_ID)).willReturn(Optional.empty());
+
+            // when & then
+            assertErrorCode(() -> shareService.markSent(OTHER_TEACHER_ID, SHARE_ID), "SHARE404_3");
         }
     }
 

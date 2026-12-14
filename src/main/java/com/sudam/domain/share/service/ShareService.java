@@ -3,6 +3,7 @@ package com.sudam.domain.share.service;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareResponse;
+import com.sudam.domain.share.dto.response.ShareSentResponse;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
@@ -22,8 +23,8 @@ import java.util.Map;
 
 /**
  * 카카오톡 공유 정보를 만든다. 선생님이 공유 창을 열기 직전에 불러 메시지(링크 · 제목 · 설명 · 버튼)를 받고,
- * 공유 기록(link_shares)을 REQUESTED로 남긴다. 보낸 것은 원인 데이터의 확인 API가 SENT로 바꾼다 (LinkShareRecorder).
- * 종류별 검증 · 메시지는 ShareMessageStrategy 구현체가 만들고, 여기서는 종류와 상관없는 규칙만 처리한다.
+ * 공유 기록(link_shares)을 REQUESTED로 남긴다. 보낸 것은 원인 데이터의 확인 API(LinkShareRecorder)
+ * 또는 [보냈어요](markSent)가 SENT로 바꾼다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -76,6 +77,20 @@ public class ShareService {
                 .description(draft.description())
                 .buttonTitle(draft.buttonTitle())
                 .build();
+    }
+
+    /***
+     * 함수 기능: 선생님이 공유 창에서 보낸 뒤 [보냈어요]를 누르면 그 공유 기록을 SENT(MANUAL)로 바꾼다.
+     * @param teacherId 로그인한 선생님 (users.id)
+     * @param shareId   공유 정보 생성 응답의 shareId
+     * @return 공유 기록 ID · 상태 · 보낸 시각
+     */
+    @Transactional
+    public ShareSentResponse markSent(Long teacherId, Long shareId) {
+        LinkShare share = linkShareRepository.findByIdAndTeacherId(shareId, teacherId)
+                .orElseThrow(() -> new ShareException(ShareErrorCode.SHARE_NOT_FOUND));
+        share.markSentByTeacher(LocalDateTime.now(clock));
+        return ShareSentResponse.from(share);
     }
 
     // 선생님이 '링크 복사' 버튼을 여러번 클릭 -> 같은 LinkShare가 여러번 생성 -> '안 보낸 카톡'에 같은 근황이 3건이 뜨게된다.

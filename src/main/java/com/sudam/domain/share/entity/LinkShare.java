@@ -6,6 +6,8 @@ import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSentVia;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.enums.ShareStatus;
+import com.sudam.domain.share.exception.ShareException;
+import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
 import jakarta.persistence.Column;
@@ -25,11 +27,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * 공유 기록 (ERD link_shares). 선생님이 카카오톡 공유 창을 열 때 REQUESTED로 만들고,
  * 보낸 것이 확인되면 SENT가 된다. 학부모 · 학생에게 가는 메시지는 모두 선생님의 카톡 공유로 나간다.
- * 웹훅(chat_type · hash_chat_id)은 아직 받지 않아 UT에서는 선생님 확인(MANUAL)으로만 SENT가 된다.
+ * 웹훅(chat_type · hash_chat_id)은 아직 받지 않아 선생님 확인(원인 데이터의 확인 API 또는 [보냈어요])으로만 SENT가 된다.
  */
 @Entity
 @Getter
@@ -43,6 +47,11 @@ import java.time.LocalDateTime;
         }
 )
 public class LinkShare {
+
+    // 선생님이 직접 [보냈어요]로 보냄 처리하는 종류.
+    private static final Set<ShareKind> MANUAL_SENDABLE_KINDS = EnumSet.of(
+            ShareKind.INVITE, ShareKind.INVITE_RESEND, ShareKind.FIRST_INVOICE,
+            ShareKind.LESSON_UPDATE, ShareKind.HOMEWORK, ShareKind.MAKEUP);
 
     // 카카오 공유 serverCallbackArgs에 실어 보낼 발송 ID.
     @Id
@@ -139,8 +148,7 @@ public class LinkShare {
     }
 
     /***
-     * 함수 기능: 선생님이 일정을 학부모 링크에 공유한 기록을 만든다 (5.1.3 '일정 공유 · 종류', 채널 링크 화면).
-     *          카톡으로 보내는 것이 아니라 링크 화면에 보이게 된 것을 서버가 남긴다.
+     * 함수 기능: 선생님이 일정을 학부모 링크에 공유한 기록을 만든다.
      * @param participant 링크가 있는 학부모 (과외 · 선생님을 함께 조회한 것)
      * @param eventId     공유한 선생님 일정
      * @param sharedAt    공유를 켜고 저장한 시각
@@ -154,5 +162,24 @@ public class LinkShare {
         share.sentVia = ShareSentVia.SYSTEM;
         share.sentAt = sharedAt;
         return share;
+    }
+
+    /***
+     * 함수 기능: 선생님이 카카오톡 공유 창에서 보낸 뒤 [보냈어요]를 누르면 이 공유를 SENT(MANUAL)로 바꾼다.
+     * @param sentAt 보낸 것으로 확인한 시각
+     */
+    public void markSentByTeacher(LocalDateTime sentAt) {
+        if (!MANUAL_SENDABLE_KINDS.contains(kind)) {
+            throw new ShareException(ShareErrorCode.NOT_MANUAL_SENDABLE_KIND);
+        }
+        if (status == ShareStatus.SENT) {
+            return;
+        }
+        if (status != ShareStatus.REQUESTED) {
+            throw new ShareException(ShareErrorCode.SHARE_DISMISSED);
+        }
+        this.status = ShareStatus.SENT;
+        this.sentVia = ShareSentVia.MANUAL;
+        this.sentAt = sentAt;
     }
 }
