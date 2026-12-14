@@ -1,0 +1,162 @@
+package com.sudam.domain.consult.service;
+
+import com.sudam.domain.consult.dto.request.ConsultStudentRequest;
+import com.sudam.domain.consult.dto.response.ConsultStudentResponse;
+import com.sudam.domain.consult.dto.response.ConsultStudentSaveResponse;
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.consult.enums.FrequencyChoice;
+import com.sudam.domain.consult.enums.PeriodChoice;
+import com.sudam.domain.consult.exception.ConsultException;
+import com.sudam.domain.consult.exception.code.ConsultErrorCode;
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.tutoring.service.GradeLabel;
+import com.sudam.domain.user.entity.TeacherProfile;
+import com.sudam.domain.user.enums.Subject;
+import com.sudam.domain.user.repository.TeacherProfileRepository;
+import com.sudam.global.util.SchoolYear;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+
+/**
+ * 첫 과외 준비 ② '학생 정보 넣기' (11.3.1 T-26). [커리큘럼 초안 받기]는 이 저장(이미 있으면 수정) 뒤에 커리큘럼 초안을 부른다.
+ * 커리큘럼 · 이용권은 커리큘럼 작업이 맡는다. 그 전까지 응답의 curriculumId는 항상 null이다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ConsultStudentService {
+
+    private static final int OTHER_GRADE = 0;
+
+    private final ConsultStudentRepository consultStudentRepository;
+    private final TeacherProfileRepository teacherProfileRepository;
+    private final Clock clock;
+
+    /***
+     * 함수 기능: 상담 학생 정보를 새로 저장한다.
+     * @param teacherId 로그인한 선생님
+     * @param request 학생 정보 (필수 7개는 검증을 마친 값)
+     * @return 상담 학생 ID · 커리큘럼 ID(없음) · 읽기 전용 여부 · 저장 시각
+     * @throws ConsultException 선생님 프로필 없음(404_2)
+     */
+    @Transactional
+    public ConsultStudentSaveResponse create(Long teacherId, ConsultStudentRequest request) {
+        TeacherProfile teacher = teacherProfileRepository.findById(teacherId)
+                .orElseThrow(() -> new ConsultException(ConsultErrorCode.TEACHER_PROFILE_NOT_FOUND));
+        ConsultStudent saved = consultStudentRepository.saveAndFlush(ConsultStudent.create(teacher, values(request)));
+        return toSaveResponse(saved);
+    }
+
+    /***
+     * 함수 기능: 상담 학생 정보를 조회한다 (T-26 다시 열기).
+     * @throws ConsultException 없거나 지웠거나 내 상담 학생이 아님(404_1)
+     */
+    public ConsultStudentResponse get(Long teacherId, Long consultStudentId) {
+        ConsultStudent consultStudent = findOwned(teacherId, consultStudentId);
+        LocalDate today = LocalDate.now(clock);
+        int currentGrade = GradeLabel.currentLevel(consultStudent.getGradeLevel(),
+                consultStudent.getGradeSchoolYear(), today);
+        PeriodChoice period = PeriodChoice.fromLabel(consultStudent.getPeriodLabel());
+        FrequencyChoice frequency = FrequencyChoice.fromLabel(consultStudent.getFrequencyLabel());
+
+        return new ConsultStudentResponse(
+                consultStudent.getId(),
+                consultStudent.getStudentName(),
+                consultStudent.getGradeLevel(),
+                consultStudent.getGradeOther(),
+                GradeLabel.label(currentGrade, consultStudent.getGradeOther()),
+                consultStudent.getSubject(),
+                consultStudent.getSubjectOther(),
+                consultStudent.getSubject() == Subject.OTHER
+                        ? consultStudent.getSubjectOther() : consultStudent.getSubject().getName(),
+                choice(consultStudent.getCurrentLevel().name(), consultStudent.getCurrentLevelOther(),
+                        consultStudent.getCurrentLevel().getLabel()),
+                choice(consultStudent.getGoal().name(), consultStudent.getGoalOther(),
+                        consultStudent.getGoal().getLabel()),
+                consultStudent.getUpcomingExam(),
+                labelChoice(period.name(), period == PeriodChoice.OTHER, consultStudent.getPeriodLabel()),
+                labelChoice(frequency.name(), frequency == FrequencyChoice.OTHER, consultStudent.getFrequencyLabel()),
+                consultStudent.getPeriodWeeks(),
+                consultStudent.getLessonsPerWeek(),
+                consultStudent.getConsultMemo(),
+                null,
+                consultStudent.getTutoring() == null ? null : consultStudent.getTutoring().getId(),
+                consultStudent.isReadOnly(),
+                consultStudent.getCreatedAt(),
+                consultStudent.getUpdatedAt());
+    }
+
+    /***
+     * 함수 기능: 상담 학생 정보를 덮어쓴다. 이미 받은 커리큘럼은 바뀌지 않는다 ([다시 만들기]로 반영).
+     * @throws ConsultException 없거나 내 상담 학생이 아님(404_1), 과외로 만든 뒤(409_1)
+     */
+    @Transactional
+    public ConsultStudentSaveResponse update(Long teacherId, Long consultStudentId, ConsultStudentRequest request) {
+        ConsultStudent consultStudent = findOwned(teacherId, consultStudentId);
+        if (consultStudent.isReadOnly()) {
+            throw new ConsultException(ConsultErrorCode.CONSULT_STUDENT_READ_ONLY);
+        }
+        consultStudent.update(values(request));
+        // 응답의 수정 시각이 이번 저장 시각이 되도록 먼저 반영한다.
+        consultStudentRepository.flush();
+        return toSaveResponse(consultStudent);
+    }
+
+    private ConsultStudent findOwned(Long teacherId, Long consultStudentId) {
+        return consultStudentRepository.findById(consultStudentId)
+                .filter(found -> !found.isDeleted() && found.isOwnedBy(teacherId))
+                .orElseThrow(() -> new ConsultException(ConsultErrorCode.CONSULT_STUDENT_NOT_FOUND));
+    }
+
+    // 칩이면 기타 입력값을 버리고, 기타면 앞뒤 공백을 지운다. 학년도는 오늘 기준으로 남겨 학년이 해마다 오르게 한다.
+    private ConsultStudent.Values values(ConsultStudentRequest request) {
+        IntroChoice<PeriodChoice> period = request.period().toChoice();
+        IntroChoice<FrequencyChoice> frequency = request.frequency().toChoice();
+        IntroChoice<?> currentLevel = request.currentLevel().toChoice();
+        IntroChoice<?> goal = request.goal().toChoice();
+        boolean otherGrade = request.gradeLevel() == OTHER_GRADE;
+        boolean otherSubject = request.subject() == Subject.OTHER;
+
+        return ConsultStudent.Values.builder()
+                .studentName(request.studentName().strip())
+                .gradeLevel(request.gradeLevel())
+                .gradeOther(otherGrade ? request.gradeOther().strip() : null)
+                .gradeSchoolYear(SchoolYear.of(LocalDate.now(clock)))
+                .subject(request.subject())
+                .subjectOther(otherSubject ? request.subjectOther().strip() : null)
+                .currentLevel(request.currentLevel().code())
+                .currentLevelOther(currentLevel.other())
+                .goal(request.goal().code())
+                .goalOther(goal.other())
+                .upcomingExam(blankToNull(request.upcomingExam()))
+                .periodLabel(period.other() != null ? period.other() : period.code().getLabel())
+                .periodWeeks(ConsultPlanCalculator.periodWeeks(period.code(), period.other()))
+                .frequencyLabel(frequency.other() != null ? frequency.other() : frequency.code().getLabel())
+                .lessonsPerWeek(ConsultPlanCalculator.lessonsPerWeek(frequency.code(), frequency.other()))
+                .consultMemo(blankToNull(request.consultMemo()))
+                .build();
+    }
+
+    private static ConsultStudentSaveResponse toSaveResponse(ConsultStudent consultStudent) {
+        return new ConsultStudentSaveResponse(consultStudent.getId(), null, consultStudent.isReadOnly(),
+                consultStudent.getUpdatedAt());
+    }
+
+    private static ConsultStudentResponse.Choice choice(String code, String other, String chipLabel) {
+        return new ConsultStudentResponse.Choice(code, other, other != null ? other : chipLabel);
+    }
+
+    // 기간 · 횟수는 라벨만 저장하므로 기타면 라벨이 곧 입력값이다.
+    private static ConsultStudentResponse.Choice labelChoice(String code, boolean other, String label) {
+        return new ConsultStudentResponse.Choice(code, other ? label : null, label);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+}
