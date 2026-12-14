@@ -1,5 +1,9 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.tutoring.enums.PaymentTiming;
+import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.invoice.enums.InvoiceStatus;
+import com.sudam.domain.cycle.enums.CycleStatus;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 import com.sudam.domain.cycle.repository.CycleRepository;
@@ -79,6 +83,7 @@ public class TutoringDetailService {
     private final LessonCalendar lessonCalendar;
     private final CycleRepository cycleRepository;
     private final NextCycleStartFinder nextCycleStartFinder;
+    private final InvoiceRepository invoiceRepository;
     private final Clock clock;
 
     /***
@@ -122,7 +127,8 @@ public class TutoringDetailService {
                 settings(tutoring),
                 receivers(participants, needsGuardianConsent),
                 schedules(tutoring, today),
-                upcoming(tutoring, participants, today));
+                upcoming(tutoring, participants, today),
+                endPreview(tutoring, policies, timeline));
     }
 
     // 진행 중 사이클에 적용되는 정책. 과외 만들기가 1사이클 정책을 항상 만들므로 없으면 데이터 오류다.
@@ -177,6 +183,27 @@ public class TutoringDetailService {
                             scheduled);
                 })
                 .toList();
+    }
+
+    // [수업 종료] 시트 금액. 종료 API와 같은 계산이고, 선불이면 이번 사이클 청구의 입금 여부를 본다.
+    private TutoringDetailResponse.EndPreview endPreview(Tutoring tutoring, List<TutoringPolicy> policies,
+                                                         CycleTimeline timeline) {
+        if (tutoring.getStatus() != TutoringStatus.ACTIVE) {
+            return null;
+        }
+        TutoringPolicy policy = TutoringPolicies.applicableTo(policies, timeline.currentCycleNo())
+                .orElseThrow(() -> new ProjectException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
+        Invoice prepaidInvoice = policy.getPaymentTiming() == PaymentTiming.PREPAID
+                ? cycleRepository.findByTutoringIdAndStatus(tutoring.getId(), CycleStatus.IN_PROGRESS)
+                        .flatMap(cycle -> invoiceRepository.findFirstByBilledCycleIdAndStatusNotOrderByIdDesc(
+                                cycle.getId(), InvoiceStatus.CANCELED))
+                        .orElse(null)
+                : null;
+        TutoringEndCalculator.Result result = TutoringEndCalculator.calculate(policy, timeline.recognizedCount(),
+                prepaidInvoice);
+        return new TutoringDetailResponse.EndPreview(result.recognizedCount(), result.settlementSessionCount(),
+                result.unitPrice(), result.paymentTiming(), result.finalAmount(), result.refundableAmount(),
+                result.prepaidPaid());
     }
 
     // 교재별 마지막 진도: 오늘까지의 회차 진도 중 최신 행. 기록이 없으면 시작 진도 (기록 화면과 같은 규칙).

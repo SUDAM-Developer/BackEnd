@@ -2,10 +2,12 @@ package com.sudam.domain.tutoring.controller;
 
 import com.sudam.domain.tutoring.dto.request.TuitionChangeRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
+import com.sudam.domain.tutoring.dto.request.TutoringEndRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringSettingsUpdateRequest;
 import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringDetailResponse;
+import com.sudam.domain.tutoring.dto.response.TutoringEndResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringListResponse;
 import com.sudam.domain.tutoring.dto.response.TuitionChangeResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringSettingsResponse;
@@ -14,6 +16,7 @@ import com.sudam.domain.tutoring.exception.code.TutoringSuccessCode;
 import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
 import com.sudam.domain.tutoring.service.TutoringDetailService;
+import com.sudam.domain.tutoring.service.TutoringEndService;
 import com.sudam.domain.tutoring.service.TutoringListService;
 import com.sudam.domain.tutoring.service.TutoringPolicyService;
 import com.sudam.domain.tutoring.service.TutoringSettingService;
@@ -51,6 +54,7 @@ public class TutoringController {
     private final TutoringDetailService tutoringDetailService;
     private final TutoringPolicyService tutoringPolicyService;
     private final TutoringSettingService tutoringSettingService;
+    private final TutoringEndService tutoringEndService;
 
     @Operation(summary = "과외 만들기",
             description = "선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. "
@@ -125,5 +129,18 @@ public class TutoringController {
                                                                 @Valid @RequestBody TutoringSettingsUpdateRequest request) {
         return ApiResponse.onSuccess(TutoringSuccessCode.SETTINGS_UPDATED,
                 tutoringSettingService.update(principal.getUserId(), tutoringId, request));
+    }
+
+    @Operation(summary = "수업 종료",
+            description = "학생 상세 맨 아래 [수업 종료] 시트. createFinalReport = [마지막 리포트와 함께 종료]. "
+                    + "후불은 인정 n회 × 회당 단가로 '마지막 정산' 청구, 선불은 입금 전이면 청구액을 n회분으로 바꾸고 입금했으면 돌려 드릴 금액을 남긴다. "
+                    + "인정 회차가 0이면 정산 · 리포트 없이 종료(settlement = null). 시트 금액은 학생 상세 endPreview와 같다. 이미 종료면 TUTORING409_2.")
+    @Idempotent(required = false)
+    @PostMapping("/{tutoringId}/end")
+    public ApiResponse<TutoringEndResponse> end(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                @PathVariable Long tutoringId,
+                                                @Valid @RequestBody TutoringEndRequest request) {
+        return ApiResponse.onSuccess(TutoringSuccessCode.ENDED,
+                tutoringEndService.end(principal.getUserId(), tutoringId, request.createFinalReport()));
     }
 }
