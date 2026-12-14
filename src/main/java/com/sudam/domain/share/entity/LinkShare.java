@@ -30,11 +30,7 @@ import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.Set;
 
-/**
- * 공유 기록 (ERD link_shares). 선생님이 카카오톡 공유 창을 열 때 REQUESTED로 만들고,
- * 보낸 것이 확인되면 SENT가 된다. 학부모 · 학생에게 가는 메시지는 모두 선생님의 카톡 공유로 나간다.
- * 웹훅(chat_type · hash_chat_id)은 아직 받지 않아 선생님 확인(원인 데이터의 확인 API 또는 [보냈어요])으로만 SENT가 된다.
- */
+// 카카오톡 공유 기록. 선생님이 카카오톡 공유 창을 열 때 REQUESTED로 만들고, 보낸 것이 확인되면 SENT가 된다.
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -181,5 +177,26 @@ public class LinkShare {
         this.status = ShareStatus.SENT;
         this.sentVia = ShareSentVia.MANUAL;
         this.sentAt = sentAt;
+    }
+
+    /***
+     * 함수 기능: 카카오톡 공유 웹훅(메시지 전달 성공)을 받으면 이 공유를 SENT(WEBHOOK)로 바꾸고 채팅방 정보를 남긴다.
+     * @param chatType   웹훅 CHAT_TYPE
+     * @param hashChatId 웹훅 HASH_CHAT_ID
+     * @param sentAt     웹훅을 받은 시각
+     */
+    public void markSentByWebhook(String chatType, String hashChatId, LocalDateTime sentAt) {
+        // 이미 링크를 열람한 경우에는 return
+        if (status == ShareStatus.VIEWED) {
+            return;
+        }
+        // REQUESTED와 DISMISSED(먼저 연 공유 창에서 늦게 보낸 것)는 실제로 전달됐으므로 SENT로 바꾼다.
+        if (status != ShareStatus.SENT) {
+            this.status = ShareStatus.SENT;
+            this.sentVia = ShareSentVia.WEBHOOK;
+            this.sentAt = sentAt;
+        }
+        this.chatType = chatType;
+        this.hashChatId = hashChatId;
     }
 }

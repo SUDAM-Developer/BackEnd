@@ -84,3 +84,5 @@ sudam:
       CARE: 70
       PROOF: 70
       GUIDE: 84
+  share:
+    kakao-admin-key: ${KAKAO_ADMIN_KEY:} # 카카오톡 공유 웹훅

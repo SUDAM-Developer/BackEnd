@@ -45,6 +45,7 @@ public class SecurityConfig {
         "/api/v1/auth/reissue", // 토큰 재발급 uri
         "/api/v1/links/**", // 학부모 링크 화면. 로그인 대신 참여자 링크 토큰으로 확인한다
         "/cal/**", // 캘린더 구독 ICS 피드. 캘린더 앱이 로그인 없이 구독 토큰으로 가져간다
+        "/webhooks/**", // 카카오톡 공유 웹훅
         "/swagger-ui/**", // Swagger UI 정적 리소스
         "/swagger-ui.html", // Swagger UI 진입 경로
         "/v3/api-docs/**" // OpenAPI 문서(JSON)

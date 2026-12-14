@@ -1,0 +1,65 @@
+package com.sudam.domain.share.service;
+
+import com.sudam.domain.share.dto.request.KakaoShareWebhookRequest;
+import com.sudam.domain.share.exception.ShareException;
+import com.sudam.domain.share.exception.code.ShareErrorCode;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.LocalDateTime;
+
+@Slf4j
+@Service
+@Transactional(readOnly = true)
+public class ShareWebhookService {
+
+    private static final String KAKAO_AK_PREFIX = "KakaoAK ";
+
+    private final LinkShareRepository linkShareRepository;
+    private final Clock clock;
+    private final String kakaoAdminKey;
+
+    public ShareWebhookService(LinkShareRepository linkShareRepository, Clock clock,
+                               @Value("${sudam.share.kakao-admin-key}") String kakaoAdminKey) {
+        this.linkShareRepository = linkShareRepository;
+        this.clock = clock;
+        this.kakaoAdminKey = kakaoAdminKey;
+    }
+
+    /***
+     * 함수 기능: 어드민 키를 확인하고 웹훅의 공유 기록을 SENT(WEBHOOK)로 바꾼다.
+     * @param authorization Authorization 헤더 (KakaoAK {대표 어드민 키})
+     * @param request       웹훅 본문
+     */
+    @Transactional
+    public void receive(String authorization, KakaoShareWebhookRequest request) {
+        verifyAdminKey(authorization);
+        if (request.shareId() == null) {
+            log.warn("[카카오 공유 웹훅] shareId 없음, chatType={}", request.chatType());
+            return;
+        }
+        linkShareRepository.findById(request.shareId())
+                .ifPresentOrElse(share -> share.markSentByWebhook(request.chatType(), request.hashChatId(), LocalDateTime.now(clock)),
+                () -> log.warn("[카카오 공유 웹훅] 없는 공유 기록, shareId={}", request.shareId()));
+    }
+
+    // 전달받은 Kakao AK를 검증한다.
+    private void verifyAdminKey(String authorization) {
+        if (kakaoAdminKey.isBlank()) {
+            log.warn("[카카오 공유 웹훅] 어드민 키가 설정되지 않아 거절");
+            throw new ShareException(ShareErrorCode.WEBHOOK_UNAUTHORIZED);
+        }
+        byte[] expected = (KAKAO_AK_PREFIX + kakaoAdminKey).getBytes(StandardCharsets.UTF_8);
+        // String.equals()는 앞에서부터 시작하여 글자가 다르면 멈추기에, 응답 시간으로 키가 추측될 수 있다.
+        // MessageDigest.isEqual()를 통해 항상 끝까지 비교한다.
+        if (authorization == null || !MessageDigest.isEqual(expected, authorization.getBytes(StandardCharsets.UTF_8))) {
+            throw new ShareException(ShareErrorCode.WEBHOOK_UNAUTHORIZED);
+        }
+    }
+}

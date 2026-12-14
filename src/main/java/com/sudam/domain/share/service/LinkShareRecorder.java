@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 /**
- * 보낸 것이 확인된 공유를 SENT로 남긴다. 웹훅을 받기 전(UT)에는 선생님 확인 API
- * (리포트 발송 확인 · 입금 안내 다시 보내기 확인)가 원인 데이터를 바꾸는 같은 트랜잭션에서 부른다.
+ * 보낸 것이 확인된 공유를 SENT로 남긴다. 선생님 확인 API(리포트 발송 확인 · 입금 안내 다시 보내기 확인 · 시간 변경 반영)가
+ * 원인 데이터를 바꾸는 같은 트랜잭션에서 부른다. 웹훅이 먼저 SENT로 바꿨으면 바꿀 행이 없다.
  */
 @Service
 @RequiredArgsConstructor
