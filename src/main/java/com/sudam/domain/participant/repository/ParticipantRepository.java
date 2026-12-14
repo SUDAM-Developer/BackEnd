@@ -44,6 +44,9 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             """)
     List<Participant> findActiveParents(@Param("tutoringIds") Collection<Long> tutoringIds);
 
+    // 과외의 삭제되지 않은 학부모 · 학생 전체 (등록 순). 학생 상세 '받는 사람' 카드에 쓴다.
+    List<Participant> findAllByTutoringIdAndRemovedAtIsNullOrderById(Long tutoringId);
+
     // 과외에 이 수신 상태인 학부모(삭제 안 됨)가 있는지. 휴강 완료의 [보강 조율하기] 표시(AGREED)에 쓴다.
     boolean existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(
             Long tutoringId, ParticipantRole role, NotificationConsent notificationConsent);

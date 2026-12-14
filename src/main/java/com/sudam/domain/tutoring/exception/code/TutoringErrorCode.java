@@ -17,6 +17,7 @@ public enum TutoringErrorCode implements BaseErrorCode {
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "TUTORING400_5", "입력값을 확인해 주세요."),
     UNSUPPORTED_BANK_CODE(HttpStatus.BAD_REQUEST, "TUTORING400_6", "지원하지 않는 은행 코드입니다."),
     TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_1", "선생님 프로필을 찾을 수 없습니다."),
+    TUTORING_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_2", "과외를 찾을 수 없습니다."),
     ;
 
     private final HttpStatus status;
