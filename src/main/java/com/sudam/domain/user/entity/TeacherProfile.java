@@ -1,9 +1,12 @@
 package com.sudam.domain.user.entity;
 
+import com.sudam.domain.user.enums.OnboardingStage;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -49,12 +52,20 @@ public class TeacherProfile extends BaseTimeEntity {
     @Column(nullable = false)
     private Set<Subject> subjects;
 
+    // 가입 마지막 단계 (1.1.5). NULL이면 아직 고르지 않았다(가입 중).
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private OnboardingStage onboardingStage;
+
     // 처음 과외를 만든 시각. 탭 잠금 해제 기준이라 과외를 모두 종료 · 삭제해도 지우지 않는다.
     @Column(name = "first_tutoring_created_at")
     private LocalDateTime firstTutoringCreatedAt;
 
     // 소개서 전문 열림 = 묶음 결제 승인 시각 (11.5.4). NULL이면 진단 · 미리보기만 볼 수 있다.
     private LocalDateTime introUnlockedAt;
+
+    // 첫 과외 준비 카드 ✕ 시각 (11.1.1). 네 단계를 마친 뒤에만 숨길 수 있다.
+    private LocalDateTime prepCardHiddenAt;
 
     private TeacherProfile(User user, String name, Collection<Subject> subjects, String subjectOther) {
         this.user = user;
@@ -98,5 +109,30 @@ public class TeacherProfile extends BaseTimeEntity {
 
     public boolean isIntroUnlocked() {
         return introUnlockedAt != null;
+    }
+
+    /***
+     * 함수 기능: 가입 마지막 단계를 고른다 (1.1.5). 다시 고르면 덮어쓴다.
+     */
+    public void chooseStage(OnboardingStage stage) {
+        this.onboardingStage = stage;
+    }
+
+    /***
+     * 함수 기능: 준비 중 홈 + 탭 잠금인지 (11.1.2). '첫 과외 준비'를 골랐고 과외를 한 번도 만들지 않았을 때다.
+     *          과외를 만든 뒤 모두 종료 · 삭제해도 다시 잠그지 않는다 (first_tutoring_created_at은 지우지 않는다).
+     */
+    public boolean isTabsLocked() {
+        return onboardingStage == OnboardingStage.PREPARING && firstTutoringCreatedAt == null;
+    }
+
+    public void hidePrepCard(LocalDateTime at) {
+        if (this.prepCardHiddenAt == null) {
+            this.prepCardHiddenAt = at;
+        }
+    }
+
+    public boolean isPrepCardHidden() {
+        return prepCardHiddenAt != null;
     }
 }

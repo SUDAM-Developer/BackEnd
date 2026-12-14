@@ -95,7 +95,7 @@ public class UserService {
     public MeResponse getMe(Long userId) {
         User user = findUser(userId);
         Optional<TeacherProfile> profile = teacherProfileRepository.findById(userId);
-        UserStatus status = resolveStatus(userId, profile.isPresent());
+        UserStatus status = resolveStatus(userId, profile);
 
         return new MeResponse(user.getRole(), profile.map(TeacherProfile::getName).orElse(null), status);
     }
@@ -182,8 +182,8 @@ public class UserService {
         return SettingsResponse.from(profile, profile.getUser().getProvider(), paymentSummaryReader.summarize(profile));
     }
 
-    // 온보딩 상태 = 필수 약관 전부 동의 여부 → 프로필 존재 여부 순으로 판단한다.
-    private UserStatus resolveStatus(Long userId, boolean hasProfile) {
+    // 온보딩 상태 = 필수 약관 전부 동의 여부 → 프로필 존재 여부 → 가입 단계 선택 여부 순으로 판단한다.
+    private UserStatus resolveStatus(Long userId, Optional<TeacherProfile> profile) {
 
         // 동의가 필수인 약관 목록을 가져온다.
         List<Terms> required = currentTerms().values().stream().filter(Terms::isRequired).toList();
@@ -194,8 +194,12 @@ public class UserService {
         if (agreedCount < required.size()) {
             return UserStatus.TERMS_REQUIRED;
         }
-        if (!hasProfile) {
+        if (profile.isEmpty()) {
             return UserStatus.PROFILE_REQUIRED;
+        }
+        // 가입 마지막 단계(1.1.5)를 아직 고르지 않았다.
+        if (profile.get().getOnboardingStage() == null) {
+            return UserStatus.STAGE_REQUIRED;
         }
         return UserStatus.ACTIVE;
     }
