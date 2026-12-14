@@ -13,6 +13,7 @@ import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.entity.UserTermsAgreement;
 import com.sudam.domain.user.enums.Provider;
 import com.sudam.domain.user.enums.Role;
+import com.sudam.domain.user.enums.OnboardingStage;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.enums.TermsCode;
 import com.sudam.domain.user.enums.UserStatus;
@@ -136,12 +137,29 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("약관 동의와 프로필이 모두 있으면 상태는 ACTIVE이고 프로필 이름을 돌려준다")
-    void 프로필_있으면_ACTIVE() {
+    @DisplayName("프로필은 있지만 가입 단계를 아직 고르지 않았으면 STAGE_REQUIRED다")
+    void 단계_미선택이면_STAGE_REQUIRED() {
         // given
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
         given(teacherProfileRepository.findById(USER_ID))
                 .willReturn(Optional.of(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null)));
+        givenAgreed(service, privacy, contact);
+
+        // when
+        MeResponse me = userService.getMe(USER_ID);
+
+        // then
+        assertThat(me.status()).isEqualTo(UserStatus.STAGE_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("약관 동의 · 프로필 · 가입 단계가 모두 있으면 상태는 ACTIVE이고 프로필 이름을 돌려준다")
+    void 프로필_있으면_ACTIVE() {
+        // given
+        TeacherProfile profile = TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null);
+        profile.chooseStage(OnboardingStage.PREPARING);
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+        given(teacherProfileRepository.findById(USER_ID)).willReturn(Optional.of(profile));
         givenAgreed(service, privacy, contact);
 
         // when
