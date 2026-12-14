@@ -5,6 +5,7 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
@@ -29,6 +30,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,13 +56,14 @@ public class ParentTutoringService {
     private final TextbookRepository textbookRepository;
     private final TutoringPolicyRepository tutoringPolicyRepository;
     private final LessonCalendar lessonCalendar;
+    private final TeacherEventRepository teacherEventRepository;
     private final Clock clock;
 
     /***
      * 함수 기능: 링크 토큰의 학부모에게 과외 안내를 돌려준다. 링크를 처음 연 것이면 초대 수락으로 처리한다.
      *          조회가 실패하면 수락도 함께 롤백된다.
      * @param linkToken 학부모 링크 토큰
-     * @return 선생님 · 과목 · 학생, 일정 · 교재 · 정산 방식, 다가오는 수업, 숙제 알림 동의 칸 (금액 · 계좌 없음)
+     * @return 선생님 · 과목 · 학생, 일정 · 교재 · 정산 방식, 다가오는 수업 · 공유 일정, 숙제 알림 동의 칸 (금액 · 계좌 없음)
      * @throws ParticipantException 링크가 없거나 만료 · 폐기됐거나 학부모가 아니면 PARTICIPANT404_1
      */
     @Transactional
@@ -102,21 +105,33 @@ public class ParentTutoringService {
                 policy.getPaymentTiming());
     }
 
-    // 지금 이후 첫 예정 회차 1건. 그 회차가 과외의 맨 첫 회차면 FIRST_LESSON.
+    // 다가오는 수업 0~1건 + 오늘부터 8주 안의 공유 일정. 날짜 순이고 같은 날이면 수업이 먼저다 (L-07 다가오는 일정).
     private List<ParentTutoringResponse.Upcoming> upcoming(Tutoring tutoring, LocalDate today) {
         // 종료 과외는 빈 배열. lessonsOf는 저장 행(종료 전에 잡은 보강 등)을 과외 기간과 상관없이 돌려주므로 먼저 끊는다.
         if (tutoring.getStatus() == TutoringStatus.ENDED) {
             return List.of();
         }
+        List<ParentTutoringResponse.Upcoming> items = new ArrayList<>();
+        nextLesson(tutoring, today).ifPresent(items::add);
+        teacherEventRepository.findSharedIn(tutoring.getId(), today, today.plusDays(LESSON_SEARCH_DAYS)).stream()
+                .map(event -> ParentTutoringResponse.Upcoming.sharedEvent(event.getEventDate(), event.getCategory()))
+                .forEach(items::add);
+        // 정렬이 안정적이라 같은 날짜면 먼저 넣은 수업이 앞에 남는다.
+        items.sort(Comparator.comparing(ParentTutoringResponse.Upcoming::date));
+        return items;
+    }
+
+    // 지금 이후 첫 예정 회차 1건. 그 회차가 과외의 맨 첫 회차면 FIRST_LESSON.
+    private Optional<ParentTutoringResponse.Upcoming> nextLesson(Tutoring tutoring, LocalDate today) {
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<LessonSlot> next = heldLessons(tutoring, today).filter(slot -> isAfter(slot, now)).findFirst();
         if (next.isEmpty()) {
-            return List.of();
+            return Optional.empty();
         }
         LessonSlot slot = next.get();
         LessonSlot first = heldLessons(tutoring, tutoring.getCreatedAt().toLocalDate()).findFirst().orElse(slot);
         boolean isFirst = first.date().equals(slot.date()) && Objects.equals(first.startTime(), slot.startTime());
-        return List.of(new ParentTutoringResponse.Upcoming(
+        return Optional.of(new ParentTutoringResponse.Upcoming(
                 isFirst ? UpcomingType.FIRST_LESSON : UpcomingType.NEXT_LESSON, slot.date(), slot.startTime()));
     }
 
