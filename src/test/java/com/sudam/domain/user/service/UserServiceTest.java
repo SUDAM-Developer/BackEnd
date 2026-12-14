@@ -1,5 +1,6 @@
 package com.sudam.domain.user.service;
 
+import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
 import com.sudam.domain.user.dto.response.MeResponse;
@@ -58,6 +59,8 @@ class UserServiceTest {
     private UserTermsAgreementRepository userTermsAgreementRepository;
     @Mock
     private TeacherProfileRepository teacherProfileRepository;
+    @Mock
+    private TutoringDraftRepository tutoringDraftRepository;
 
     @InjectMocks
     private UserService userService;

@@ -61,6 +61,9 @@ public class PaymentRequest extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private PaymentRequestStatus status;
 
+    // 구독 요청 때 저장한 과외 (1.2.2). 과외 도메인 엔티티에 묶이지 않게 ID만 둔다. 탈퇴로 저장본이 지워지면 DB가 NULL로 바꾼다.
+    private Long tutoringDraftId;
+
     @Column(nullable = false)
     private LocalDateTime requestedAt;
 
@@ -95,6 +98,13 @@ public class PaymentRequest extends BaseTimeEntity {
     public static PaymentRequest request(TeacherProfile teacher, PaymentProduct product, int amount,
                                          String depositorName, LocalDateTime requestedAt) {
         return new PaymentRequest(teacher, product, amount, depositorName, requestedAt);
+    }
+
+    /***
+     * 함수 기능: 과외 임시 저장과 함께 만든 구독 결제 요청이면 저장본을 연결한다.
+     */
+    public void linkTutoringDraft(Long tutoringDraftId) {
+        this.tutoringDraftId = tutoringDraftId;
     }
 
     /***

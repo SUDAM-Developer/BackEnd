@@ -24,6 +24,10 @@ public interface PaymentRequestRepository extends JpaRepository<PaymentRequest, 
     Optional<PaymentRequest> findByTeacherIdAndProductAndStatus(Long teacherId, PaymentProduct product,
                                                                PaymentRequestStatus status);
 
+    // 가장 최근 요청 ('저장해 둔 과외' 카드의 확인 못 함 판단).
+    Optional<PaymentRequest> findFirstByTeacherIdAndProductOrderByRequestedAtDescIdDesc(Long teacherId,
+                                                                                       PaymentProduct product);
+
     List<PaymentRequest> findByTeacherIdAndStatus(Long teacherId, PaymentRequestStatus status);
 
     // 설정 '입금 내역' (1.2.5) 최신순.

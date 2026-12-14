@@ -6,7 +6,7 @@
 
 ### 과외 만들기 — `POST /api/v1/tutorings` (`201`, `TUTORING201_1`)
 
-선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. 과외 · 일정 · 교재 · 정산 정책 · 알림 설정 · 사이클 1 · 참여자 · (선불이면) 첫 청구를 **한 트랜잭션**으로 만들고, 실패하면 전부 롤백한다. 요청 헤더 `Idempotency-Key`(UUID)가 **필수**다 (공통 '멱등 키' 절 참고). 구독 검사는 아직 없어 과외를 몇 개든 만들 수 있다.
+선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. 과외 · 일정 · 교재 · 정산 정책 · 알림 설정 · 사이클 1 · 참여자 · (선불이면) 첫 청구를 **한 트랜잭션**으로 만들고, 실패하면 전부 롤백한다. 요청 헤더 `Idempotency-Key`(UUID)가 **필수**다 (공통 '멱등 키' 절 참고). **구독 검사 (1.2.2):** 수업 중 과외(삭제 안 됨)가 1개 이상이면 구독이 이용 중 · 유예여야 한다. 아니면 구독 결제가 승인 대기일 때 `TUTORING402_2`(토스트 '구독 입금을 확인하고 있어요'), 그 외 `TUTORING402_1`(T-33 구독 시트 → 아래 '과외 임시 저장'). 프로필 잠금 안에서 세므로 동시에 두 과외를 보내도 둘 다 통과하지 않는다.
 
 | 요청 필드 | 필수 | 제약 |
 | --- | --- | --- |
@@ -38,7 +38,8 @@
 | `invite.parents[].phone` | O | `010-?####-?####` (하이픈은 지우고 저장) |
 | `invite.parents[].label` | X | `MOTHER` / `FATHER` / `GUARDIAN`. 없으면 `GUARDIAN` |
 | `invite.studentPhone` | X | 학부모 번호와 같은 형식 |
-| `draftId` / `consultStudentId` / `curriculumId` | X | 아직 연결하지 않았다. 값이 오면 `TUTORING400_4` |
+| `draftId` | X | [이어서 만들기]일 때 저장해 둔 과외 ID. 내 저장본(SAVED)이 아니면 `TUTORING404_3`. 과외가 만들어지면 저장본은 사용됨 |
+| `consultStudentId` / `curriculumId` | X | 아직 연결하지 않았다. 값이 오면 `TUTORING400_4` |
 
 ```json
 {
@@ -95,10 +96,12 @@
 | 같은 요일 일정 두 번 | 400 | `TUTORING400_1` |
 | 시작 ≥ 종료 · 10분 단위 아님 | 400 | `TUTORING400_2` |
 | 같은 번호 두 번 (학부모끼리 · 학부모와 학생, 하이픈을 지운 뒤 비교) | 400 | `TUTORING400_3` |
-| `draftId` · `consultStudentId` · `curriculumId`가 `null`이 아님 | 400 | `TUTORING400_4` |
+| `consultStudentId` · `curriculumId`가 `null`이 아님 | 400 | `TUTORING400_4` |
 | 기타 칸 누락 (`gradeOther` · `subjectOther` · `customUnitLabel`) / `subjects` 중복 / `skipped=false`인데 `parentUpdateAnswer` 없음 | 400 | `TUTORING400_5` |
 | `account.bankCode`가 은행 목록에 없음 (형식 오류는 `COMMON400`) | 400 | `TUTORING400_6` |
+| 수업 중 과외가 있고 구독이 이용 중 · 유예가 아님 / 구독 결제 승인 대기 | 402 | `TUTORING402_1` / `TUTORING402_2` |
 | 선생님 프로필 없음 (등록 전) | 404 | `TUTORING404_1` |
+| `draftId`가 내 저장본이 아니거나 이미 사용함 | 404 | `TUTORING404_3` |
 
 Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도메인 + 상태 + 순번)을 따르고, 이름은 `TutoringErrorCode` 상수명이다.
 
@@ -146,7 +149,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 ### 학생 목록 — `GET /api/v1/tutorings?status=` (`200`, `TUTORING200_2`)
 
 학생 탭 '수업 중 N' 카드 목록 (HI-FI 3-1차 T-16). 카드: '윤서아 고1 · 영어' / '월 · 수 · 금 18:00' / '7/8회차' / '수신 동의함' 태그. '수업 중 N'은 `activeCount`.
-같은 화면 위쪽의 '승인 대기' · '승인 완료' 카드(저장해 둔 과외)는 이 API가 아니라 `GET /api/v1/tutoring-drafts/current`(PR-14) 몫이다.
+같은 화면 위쪽의 '승인 대기' · '승인 완료' 카드(저장해 둔 과외)는 이 API가 아니라 `GET /api/v1/tutoring-drafts/current` 몫이다 (아래 '과외 임시 저장').
 
 | Query | 필수 | 설명 |
 | --- | --- | --- |
@@ -259,3 +262,47 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   - `scheduledPolicy` · `nextCycleStartDate` · `policyHistory` · `endPreview`는 아직 없다.
 
 ---
+
+## 과외 임시 저장 (1.2.2 · 7.1.1)
+
+두 번째 학생부터는 구독이다. 과외 만들기가 `TUTORING402_1`이면 프론트는 T-33 구독 시트(금액 · 계좌는 [결제 안내](./payment.md) `product=SUBSCRIPTION`)를 띄우고, [입금했어요]가 입력한 과외를 저장하면서 구독 결제 요청을 만든다. 관리자가 승인하면 학생 탭 카드의 [이어서 만들기]가 저장한 값에 `draftId`를 붙여 `POST /tutorings`를 부른다.
+
+### 과외 임시 저장 — `POST /api/v1/tutoring-drafts` (`201`, `TUTORING201_2`)
+
+본문은 과외 만들기와 **같은 구조 · 같은 검증**이다 (`draftId`는 보내지 않는다, 있으면 `TUTORING400_4`). 저장본은 선생님당 1건이고 다시 저장하면 덮어쓴다. 같은 트랜잭션에서 구독 결제 요청(승인 대기, `payment_requests.tutoring_draft_id` 연결)을 만든다. 저장해도 아무것도 열리지 않는다.
+
+```json
+{
+  "draftId": 9, "studentName": "박도윤",
+  "paymentRequest": { "paymentRequestId": 4, "product": "SUBSCRIPTION", "productName": "구독", "amount": 4900, "depositorName": "한서윤", "status": "PENDING", "requestedAt": "2026-12-14T00:41:10", "processedAt": null }
+}
+```
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 본문 검증 실패 | 400 | `COMMON400` · `TUTORING400_*` (과외 만들기와 같음) |
+| 구독 결제가 이미 승인 대기 | 402 | `TUTORING402_2` |
+| 프로필 없음 | 404 | `TUTORING404_1` |
+| 구독이 필요 없음 (수업 중 과외 0개 또는 구독 이용 중 · 유예) — 바로 과외를 만들면 된다 | 409 | `TUTORING409_1` |
+
+### 저장해 둔 과외 — `GET /api/v1/tutoring-drafts/current` (`200`, `TUTORING200_6`)
+
+학생 탭 맨 위 카드 'OO 과외 · 저장해 둔 정보'. 저장본이 없거나 이미 사용했으면 `result`가 `null`이다.
+
+```json
+{
+  "draftId": 9, "studentName": "박도윤", "status": "APPROVED", "paymentRequestId": 5, "savedAt": "2026-12-14T00:41:10",
+  "payload": { "preset": { }, "student": { }, "schedules": [ { "dayOfWeek": 2, "startTime": "17:00:00", "endTime": "18:30:00" } ], "...": "과외 만들기 본문 그대로" }
+}
+```
+
+| `status` | 카드 | 조건 (계산, 저장 안 함) |
+| --- | --- | --- |
+| `PENDING` | '구독 입금 확인 중 · 확인되면 이어서 만들 수 있어요' + 승인 대기 배지 | 구독 결제 승인 대기 |
+| `APPROVED` | '구독이 시작됐어요 · 이어서 초대까지 마무리해요' + [이어서 만들기] | 구독 이용 중 · 유예 |
+| `REJECTED` | '입금 확인 못 함' + [다시 입금했어요] → `POST /payment-requests {"product":"SUBSCRIPTION"}` | 가장 최근 구독 요청이 반려 |
+| `PAYMENT_REQUIRED` | 다시 입금 안내 | 그 외 (구독 만료 등) |
+
+- `paymentRequestId`: 가장 최근 구독 결제 요청 (입금 확인 화면 T-32로 갈 때).
+- `payload`의 시각은 `HH:mm:ss`로 내려간다. 그대로 다시 보내도 된다.
+

@@ -5,6 +5,8 @@ import com.sudam.domain.cycle.service.CycleOpener;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.service.FirstInvoiceIssuer;
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.payment.enums.SubscriptionAccess;
+import com.sudam.domain.payment.service.SubscriptionAccessReader;
 import com.sudam.domain.participant.service.ParentContact;
 import com.sudam.domain.participant.service.ParticipantInviter;
 import com.sudam.domain.session.service.LessonCalendar;
@@ -17,14 +19,17 @@ import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
+import com.sudam.domain.tutoring.entity.TutoringDraft;
 import com.sudam.domain.tutoring.entity.TutoringSetting;
 import com.sudam.domain.tutoring.enums.Bank;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.PresetType;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.exception.TutoringException;
 import com.sudam.domain.tutoring.exception.code.TutoringErrorCode;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
+import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
@@ -73,6 +78,8 @@ public class TutoringCreateService {
     private final FirstInvoiceIssuer firstInvoiceIssuer;
     private final LessonCalendar lessonCalendar;
     private final ShareLinkFactory shareLinkFactory;
+    private final TutoringDraftRepository draftRepository;
+    private final SubscriptionAccessReader subscriptionAccessReader;
     private final Clock clock;
 
     /***
@@ -80,7 +87,7 @@ public class TutoringCreateService {
      * @param teacherId 선생님 회원 ID (= teacher_profiles PK)
      * @param request   과외 만들기 요청
      * @return 생성 결과
-     * @throws TutoringException 교차 검증 실패(400) · 프로필 없음(404)
+     * @throws TutoringException 교차 검증 실패(400) · 구독 필요(402) · 프로필 · 저장본 없음(404)
      */
     @Transactional
     public TutoringCreateResponse create(Long teacherId, TutoringCreateRequest request) {
@@ -92,6 +99,10 @@ public class TutoringCreateService {
         // 같은 선생님의 첫 과외가 동시에 만들어져 isFirstTutoring이 둘 다 true가 되거나 교착되지 않도록 프로필을 먼저 잠근다 (잠금 순서: 프로필 → 과외).
         TeacherProfile teacher = teacherProfileRepository.findByIdForUpdate(teacherId)
                 .orElseThrow(() -> new TutoringException(TutoringErrorCode.TEACHER_PROFILE_NOT_FOUND));
+
+        // 두 번째 학생부터는 구독 (1.2.2). 프로필 잠금 안에서 세므로 동시에 두 과외를 만들어도 둘 다 통과하지 않는다.
+        ensureSubscriptionAllows(teacherId);
+        Optional<TutoringDraft> draft = findDraft(teacherId, request.draftId());
 
         Tutoring saved = tutoringRepository.save(buildTutoring(teacher, request, today));
         // CycleOpener 계약: 사이클을 열기 전에 과외 행을 잠근다. 방금 저장한 행이라 없을 수 없다.
@@ -111,6 +122,7 @@ public class TutoringCreateService {
                 ? Optional.of(firstInvoiceIssuer.issue(policy, cycle))
                 : Optional.empty();
 
+        draft.ifPresent(found -> found.markUsed(tutoring, now));
         boolean isFirstTutoring = teacher.markFirstTutoringCreated(now);
         TutoringCreateResponse.FirstLesson firstLesson = findFirstLesson(tutoring, today);
 
@@ -127,10 +139,42 @@ public class TutoringCreateService {
                 false);
     }
 
+    /***
+     * 함수 기능: 수업 중 과외가 1개 이상인데 구독이 이용 중 · 유예가 아니면 막는다.
+     *          구독 결제 승인 대기면 TUTORING402_2(토스트), 그 외 TUTORING402_1(구독 시트).
+     */
+    void ensureSubscriptionAllows(Long teacherId) {
+        long activeCount = tutoringRepository.countByTeacherIdAndStatusAndDeletedAtIsNull(teacherId,
+                TutoringStatus.ACTIVE);
+        if (activeCount == 0) {
+            return;
+        }
+        SubscriptionAccess access = subscriptionAccessReader.check(teacherId);
+        if (access == SubscriptionAccess.PENDING) {
+            throw new TutoringException(TutoringErrorCode.SUBSCRIPTION_PENDING);
+        }
+        if (access == SubscriptionAccess.REQUIRED) {
+            throw new TutoringException(TutoringErrorCode.SUBSCRIPTION_REQUIRED);
+        }
+    }
+
+    // [이어서 만들기]: 내 저장본(SAVED)만 받는다. 다른 선생님 것 · 이미 쓴 것은 TUTORING404_3.
+    private Optional<TutoringDraft> findDraft(Long teacherId, Long draftId) {
+        if (draftId == null) {
+            return Optional.empty();
+        }
+        return Optional.of(draftRepository.findById(draftId)
+                .filter(found -> found.getTeacher().getId().equals(teacherId) && found.isSaved())
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.DRAFT_NOT_FOUND)));
+    }
+
     // ===== 교차 검증 (저장 전에 모두) =====
 
-    private void validate(TutoringCreateRequest request) {
-        if (request.draftId() != null || request.consultStudentId() != null || request.curriculumId() != null) {
+    /***
+     * 함수 기능: 필드를 넘나드는 규칙을 검사한다. 과외 임시 저장(TutoringDraftService)도 같은 규칙을 쓴다.
+     */
+    void validate(TutoringCreateRequest request) {
+        if (request.consultStudentId() != null || request.curriculumId() != null) {
             throw new TutoringException(TutoringErrorCode.UNSUPPORTED_FIELD);
         }
         validatePreset(request.preset());
