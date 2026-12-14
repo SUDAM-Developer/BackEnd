@@ -53,6 +53,7 @@
 - 결제 승인 전(intro_unlocked_at NULL)에는 관리 방식(CARE) 칸 본문만 내려주고 나머지 7칸 본문은 응답에 넣지 않아요 (11.2.3 ‘블러 칸 실제 본문은 클라이언트로 보내지 않음’). 관리 방식 칸이 없으면 첫 칸을 공개해요.
 - 짧게(SHORT) = HEADLINE · ABOUT · STYLE · CARE · GUIDE 5칸.
 - 칸별 사용 비율(%)과 인기 선생님 소개서 건수 N은 설정값이에요.
+- 구현 메모 (#115, V7): `com.sudam.domain.intro`. 두 테이블과 입력 저장 · 조회 · 칸 고치기 · 길이 · 복사 API를 만들었어요. `ai_status` · `diagnosed_at` · `generated_at`과 칸 만들기는 AI 생성 작업이 채워요. teacher_intro_sections에는 공통 규칙대로 `created_at`도 있어요. 설정값은 `sudam.intro.*`(reference-count · typical-length · usage-percent)예요. 탈퇴하면 칸 → 소개서 순으로 지워요. API는 [docs/api/intro.md](../api/intro.md).
 
 ### consult_students (상담 학생 정보)
 
