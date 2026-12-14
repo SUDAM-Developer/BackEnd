@@ -12,6 +12,7 @@ public enum ShareErrorCode implements BaseErrorCode {
     UNSUPPORTED_KIND(HttpStatus.BAD_REQUEST, "SHARE400_1", "아직 지원하지 않는 공유 종류입니다."),
     SOURCE_ID_REQUIRED(HttpStatus.BAD_REQUEST, "SHARE400_2", "공유할 대상(sourceId)을 함께 보내 주세요."),
     NOT_MANUAL_SENDABLE_KIND(HttpStatus.BAD_REQUEST, "SHARE400_3", "[보냈어요]로 처리하지 않는 공유 종류입니다."),
+    WEBHOOK_UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "SHARE401_1", "카카오톡 공유 웹훅 인증에 실패했습니다."),
     RECIPIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "SHARE404_1", "받는 사람을 찾을 수 없습니다."),
     SESSION_RECORD_NOT_FOUND(HttpStatus.NOT_FOUND, "SHARE404_2", "기록한 수업을 찾을 수 없습니다."),
     SHARE_NOT_FOUND(HttpStatus.NOT_FOUND, "SHARE404_3", "공유 기록을 찾을 수 없습니다."),
