@@ -1,5 +1,9 @@
 package com.sudam.domain.tutoring.controller;
 
+import com.sudam.domain.tutoring.service.TutoringSettingService;
+import com.sudam.domain.tutoring.service.TutoringPolicyService;
+import com.sudam.domain.tutoring.dto.response.TutoringSettingsResponse;
+import com.sudam.domain.tutoring.dto.response.TuitionChangeResponse;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
@@ -61,6 +65,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -94,6 +99,12 @@ class TutoringControllerTest {
 
     @MockitoBean
     private TutoringDetailService tutoringDetailService;
+
+    @MockitoBean
+    private TutoringPolicyService tutoringPolicyService;
+
+    @MockitoBean
+    private TutoringSettingService tutoringSettingService;
 
     @BeforeEach
     void clearStore() {
@@ -401,6 +412,7 @@ class TutoringControllerTest {
                 new TutoringDetailResponse.CycleItem(2, 5, 8),
                 new TutoringDetailResponse.Policy(77L, 8, PaymentTiming.PREPAID, 360_000, 45_000, false,
                         new TutoringDetailResponse.Account("004", "국민", "12345678901492", "한서윤")),
+                null, List.of(),
                 List.of(new TutoringDetailResponse.TextbookItem(210L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6,
                         false)),
                 null,
@@ -453,6 +465,55 @@ class TutoringControllerTest {
                 false,
                 new TutoringCreateResponse.FirstInvoice(10L, "첫 8회차", 360_000, "088", "Bank", "6789", "Kim"),
                 false);
+    }
+
+    @Test
+    @DisplayName("수업료 바꾸기는 201 · TUTORING201_3이고, 범위 밖 금액은 400, 같은 금액은 TUTORING400_7이다")
+    void 수업료_바꾸기() throws Exception {
+        // given
+        given(tutoringPolicyService.changeTuition(TEACHER_ID, 31L, 380_000)).willReturn(new TuitionChangeResponse(
+                90L, 3, java.time.LocalDate.of(2026, 12, 21), 380_000, 360_000, 47_500, false));
+        given(tutoringPolicyService.changeTuition(TEACHER_ID, 31L, 360_000))
+                .willThrow(new TutoringException(TutoringErrorCode.SAME_TUITION_FEE));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/tutorings/31/policies").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tuitionFee\":380000}").with(teacher()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("TUTORING201_3"))
+                .andExpect(jsonPath("$.result.effectiveCycleNo").value(3))
+                .andExpect(jsonPath("$.result.effectiveFromDate").value("2026-12-21"))
+                .andExpect(jsonPath("$.result.previousTuitionFee").value(360_000))
+                .andExpect(jsonPath("$.result.overwritten").value(false));
+        mockMvc.perform(post("/api/v1/tutorings/31/policies").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tuitionFee\":9000}").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.tuitionFee").exists());
+        mockMvc.perform(post("/api/v1/tutorings/31/policies").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tuitionFee\":360000}").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TUTORING400_7"));
+    }
+
+    @Test
+    @DisplayName("공유 설정 바꾸기는 TUTORING200_7이고, 아무 키도 없으면 400이다")
+    void 공유_설정_바꾸기() throws Exception {
+        // given
+        given(tutoringSettingService.update(eq(TEACHER_ID), eq(31L), any())).willReturn(
+                new TutoringSettingsResponse(ParentUpdateFrequency.AT_SETTLEMENT, true, true, PresetType.THOROUGH,
+                        java.time.LocalDateTime.of(2026, 12, 14, 15, 0)));
+
+        // when & then
+        mockMvc.perform(patch("/api/v1/tutorings/31/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unpaidReminderEnabled\":true}").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("TUTORING200_7"))
+                .andExpect(jsonPath("$.result.parentUpdateFrequency").value("AT_SETTLEMENT"))
+                .andExpect(jsonPath("$.result.presetType").value("THOROUGH"));
+        mockMvc.perform(patch("/api/v1/tutorings/31/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.anyField").exists());
     }
 
     // 운영 principal과 같은 CustomOAuth2User(userId, Role)를 SecurityContext에 넣는다 (security-convention.md).
