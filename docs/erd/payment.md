@@ -16,6 +16,8 @@
 
 승인 도구 (11.5.4): 운영자(users.is_admin)는 관리자 API(목록 · 승인 · 반려)와 단순한 관리자 페이지로 처리하고, 새 요청과 24시간 넘은 요청은 슬랙으로 알림을 받아요. 승인 · 반려는 서비스 한 곳에서 한 트랜잭션으로 처리해요(상태 변경 · 소개서 열기 · 이용권 지급 · 구독 생성 · 연장 · 처리자 기록 · 선생님 푸시). DB를 직접 고치지 않아요.
 
+구현 메모 (#111, V5): `com.sudam.domain.payment`. payment_requests · curriculum_passes · subscriptions와 teacher_profiles.intro_unlocked_at을 만들었어요. payment_requests의 consult_student_id · tutoring_draft_id는 그 테이블이 생기는 PR에서 ALTER로 더해요. pending_key는 DB 생성 열이라 엔티티에 매핑하지 않아요. 승인 · 반려는 조건부 UPDATE 대신 행 잠금(findByIdForUpdate) 후 엔티티 메서드가 PENDING을 확인해요(같은 효과). 슬랙 알림 · admin_alerted_at 채우기 · 다음 달 안내 작업은 아직 없어요. API는 [docs/api/payment.md](../api/payment.md).
+
 ### payment_requests (결제 요청)
 
 | 컬럼 | 타입 | 제약 | 설명 |

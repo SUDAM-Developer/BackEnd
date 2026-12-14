@@ -75,6 +75,12 @@ com.sudam
 │   │   ├── enums                       # InvoiceKind, InvoiceStatus, AdjustedBy
 │   │   ├── repository                  # InvoiceRepository는 잠금 조회 findByIdForUpdate 제공
 │   │   └── exception                   # InvoiceException, code/InvoiceErrorCode
+│   ├── payment                         # 계좌이체 + 수동 승인 결제 (결제 요청 · 커리큘럼 이용권 · 구독)
+│   │   ├── controller                  # PaymentRequestController(선생님), CurriculumPassController(연장), AdminPaymentController(users.is_admin)
+│   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산)
+│   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
+│   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
+│   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
 │   ├── share                           # 카카오톡 공유 기록(link_shares). POST /shares가 메시지를 만들고 REQUESTED를 남긴다
 │   │   ├── service                     # ShareService(종류로 전략을 골라 실행 · 기록 저장), LinkShareRecorder(확인 API가 부르는 SENT 처리, MANDATORY), ShareLinkFactory(링크 URL)
 │   │   │   └── message                 # ShareMessageStrategy(종류별 검증 · 메시지) 구현체 4개, ShareDraft, ShareRecipientFinder. 새 종류는 구현체만 추가
@@ -188,14 +194,14 @@ GET  /api/v1/users/me                   status 계산(저장 안 함): 필수 �
 POST /api/v1/users/me/terms-agreements  현재 시행 중인(effective_at <= now, code별 최신 version) 필수 약관이 빠지면 USER400_1. 멱등
 POST /api/v1/users/me/profile           이미 있으면 USER409_1. OTHER 포함 시 subjectOther 필수(USER400_2)
 PUT  /api/v1/users/me/profile           없으면 USER404_2. 전체 교체 후 flush로 updated_at 확정
-GET  /api/v1/users/me/settings          profile · provider만 DB 값, 소개서 · 결제 · 알림은 고정 기본값
+GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 · 이용권 · 구독은 payment의 PaymentSummaryReader가 계산
 ```
 
 과목은 `Subject` enum이고 `teacher_profiles.subjects` · `tutorings.subjects`는 enum 이름 배열 JSON 컬럼이다. `OTHER`일 때만 각 테이블의 `subject_other`를 쓴다.
 
 ## 설정 / 실행 전제
 
-- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
+- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.

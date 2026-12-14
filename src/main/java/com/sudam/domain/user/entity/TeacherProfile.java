@@ -53,6 +53,9 @@ public class TeacherProfile extends BaseTimeEntity {
     @Column(name = "first_tutoring_created_at")
     private LocalDateTime firstTutoringCreatedAt;
 
+    // 소개서 전문 열림 = 묶음 결제 승인 시각 (11.5.4). NULL이면 진단 · 미리보기만 볼 수 있다.
+    private LocalDateTime introUnlockedAt;
+
     private TeacherProfile(User user, String name, Collection<Subject> subjects, String subjectOther) {
         this.user = user;
         update(name, subjects, subjectOther);
@@ -82,5 +85,18 @@ public class TeacherProfile extends BaseTimeEntity {
         }
         this.firstTutoringCreatedAt = at;
         return true;
+    }
+
+    /***
+     * 함수 기능: 묶음 결제 승인으로 소개서 전문을 연다 (11.5.4). 이미 열려 있으면 처음 연 시각을 그대로 둔다.
+     */
+    public void unlockIntro(LocalDateTime at) {
+        if (this.introUnlockedAt == null) {
+            this.introUnlockedAt = at;
+        }
+    }
+
+    public boolean isIntroUnlocked() {
+        return introUnlockedAt != null;
     }
 }
