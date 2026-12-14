@@ -1,0 +1,110 @@
+# API — 상담 학생 정보
+
+> 공통 규칙 · 응답 형식 · 성공/에러 코드: [README](./README.md) · 테이블: [ERD 첫 과외 준비](../erd/prep.md#consult_students-상담-학생-정보)
+
+첫 과외 준비 ② '학생 정보 넣기'(11.3.1, 피그마 T-26). 상담에서 들은 내용을 저장하고, 이 값으로 커리큘럼 초안을 만든다.
+
+[커리큘럼 초안 받기]를 누르면 프론트가 먼저 이 API로 저장한다. 이미 저장한 학생이면 `PATCH`로 고친다. 그다음에 커리큘럼 초안을 부른다. 저장과 초안을 나눈 이유는 결제 화면에 다녀와도 입력값이 남게 하기 위해서다.
+
+**아직 없는 것:** 아래 항목은 커리큘럼 작업에서 더한다. 그 전까지 응답의 `curriculumId`는 항상 `null`이다.
+
+- 커리큘럼 초안 · 이용권 사용(11.4.1 · 11.5.3)
+- 카톡 캡처 글자 읽기
+- 상담 학생 목록(P1, 디자인 없음)
+
+| 메서드 | 경로 | 코드 | 설명 |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/consult-students` | `CONSULT201_1` | 저장. **`Idempotency-Key` 헤더 필수** |
+| `GET` | `/api/v1/consult-students/{consultStudentId}` | `CONSULT200_2` | 다시 열기 (칩 · 입력칸 채우기) |
+| `PATCH` | `/api/v1/consult-students/{consultStudentId}` | `CONSULT200_3` | 수정 (전체 덮어쓰기, 본문은 저장과 같음) |
+
+## 저장 · 수정 본문
+
+```json
+{
+  "studentName": "이도윤",
+  "gradeLevel": 10, "gradeOther": null,
+  "subject": "ENGLISH", "subjectOther": null,
+  "currentLevel": { "code": "MIDDLE" },
+  "goal": { "code": "SCHOOL_EXAM" },
+  "upcomingExam": "12월 기말고사",
+  "period": { "code": "OTHER", "other": "2개월" },
+  "frequency": { "code": "W2" },
+  "consultMemo": "어머님: 실수가 많아요. 숙제는 너무 많으면 안 해요."
+}
+```
+
+| 필드 | 필수 | 코드 · 제약 |
+| --- | --- | --- |
+| `studentName` | O | 1~10자. 앞뒤 공백은 지워 저장 |
+| `gradeLevel` · `gradeOther` | O | 6~12 = 초6~고3, `0` = 기타 → `gradeOther` 1~20자 필수 |
+| `subject` · `subjectOther` | O | `ENGLISH` · `MATH` · `KOREAN` · `SCIENCE` · `SOCIAL` · `OTHER` → `subjectOther` 1~20자 필수 |
+| `currentLevel` 현재 성적 | O | `TOP` 상위권 · `UPPER_MIDDLE` 중상위권 · `MIDDLE` 중위권 · `LOWER` 하위권 · `OTHER` |
+| `goal` 목표 | O | `SCHOOL_EXAM` 내신 대비 · `SUNEUNG` 수능 대비 · `ADVANCE` 선행 · `BASICS` 기초 다지기 · `OTHER` |
+| `upcomingExam` 다가오는 시험 | | 0~50자 |
+| `period` 기간 | O | `M1` 1개월 · `M3` 3개월 · `M6` 6개월 · `Y1` 1년 · `OTHER` |
+| `frequency` 수업 횟수 | O | `W1` 주 1회 · `W2` 주 2회 · `W3` 주 3회 · `OTHER` |
+| `consultMemo` 상담 메모 | | 0~2,000자. **학부모 · 학생에게 공유하지 않는다** |
+
+- 칩 그룹(`{code, other}`)은 `OTHER`를 고르면 `other`(1~20자)를 반드시 채운다. 공백만이면 400이다. 칩을 고르면 `other`는 버린다.
+- 학년 · 과목도 기타가 아니면 `gradeOther` · `subjectOther`를 버린다.
+- 학년은 저장한 학년도(3월 시작)를 함께 남긴다. 그래서 해가 바뀌면 다시 열 때 한 학년 오른다(과외 학년과 같은 규칙).
+- 기간 · 횟수는 커리큘럼 계산용 숫자로도 저장한다.
+
+| 기간 · 횟수 | 계산 |
+| --- | --- |
+| 기간 칩 | 1개월 4주 · 3개월 12주 · 6개월 24주 · 1년 48주 |
+| 기간 기타 | 숫자와 단위를 읽는다: 'n개월'(n달) → n×4, 'n주' → n, 'n년' → n×48. 못 읽거나 1~96주 밖이면 12주 |
+| 횟수 칩 | 주 1~3회 |
+| 횟수 기타 | 처음 나오는 숫자를 읽는다('주 4회' → 4). 못 읽거나 1~7 밖이면 주 2회 |
+
+### 저장 · 수정 응답
+
+```json
+{ "consultStudentId": 12, "curriculumId": null, "readOnly": false, "updatedAt": "2026-12-14T20:50:00" }
+```
+
+- 저장 직후 화면이 커리큘럼으로 넘어가므로 폼 값은 다시 내려주지 않는다. 다시 채울 때는 조회 API를 쓴다.
+- 같은 `Idempotency-Key`로 다시 보내면 새로 저장하지 않고 첫 응답을 그대로 돌려준다(헤더 `Idempotent-Replayed: true`).
+- 수정해도 이미 받은 커리큘럼은 바뀌지 않는다. 반영하려면 커리큘럼 [다시 만들기]를 쓴다(이용권 추가 차감 없음, 커리큘럼 작업).
+
+## 조회 응답
+
+```json
+{
+  "consultStudentId": 12,
+  "studentName": "이도윤",
+  "gradeLevel": 10, "gradeOther": null, "gradeLabel": "고1",
+  "subject": "ENGLISH", "subjectOther": null, "subjectName": "영어",
+  "currentLevel": { "code": "MIDDLE", "other": null, "label": "중위권" },
+  "goal": { "code": "SCHOOL_EXAM", "other": null, "label": "내신 대비" },
+  "upcomingExam": "12월 기말고사",
+  "period": { "code": "OTHER", "other": "2개월", "label": "2개월" },
+  "frequency": { "code": "W2", "other": null, "label": "주 2회" },
+  "periodWeeks": 8, "lessonsPerWeek": 2,
+  "consultMemo": "어머님: 실수가 많아요. 숙제는 너무 많으면 안 해요.",
+  "curriculumId": null, "tutoringId": null, "readOnly": false,
+  "createdAt": "2026-12-14T20:50:00", "updatedAt": "2026-12-14T21:03:00"
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `gradeLevel` · `gradeOther` | 저장한 칩 값 그대로(칩을 다시 고를 때 쓴다) |
+| `gradeLabel` | 오늘 기준 학년 라벨. 학년도가 바뀌면 오른다. 고3을 넘기면 '졸업', 기타면 입력값 |
+| `subjectName` | 과목 표시 이름. 기타면 입력값 |
+| `currentLevel` · `goal` · `period` · `frequency` | `code`(칩), `other`(기타 입력값, 칩이면 null), `label`(화면 문구, 기타면 입력값) |
+| `periodWeeks` · `lessonsPerWeek` | 위 계산값 |
+| `curriculumId` | 받은 커리큘럼. 값이 있으면 하단 버튼을 [커리큘럼 보기]로 바꾼다. 커리큘럼 작업 전까지 null |
+| `tutoringId` · `readOnly` | 과외로 만들었으면 값 · `true`(수정 불가) |
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 필수 누락 · 학년 범위 밖 · 기타 빈칸 · 길이 초과 | 400 | `COMMON400` (`result`에 필드별 메시지) |
+| 저장에 멱등 키가 없거나 UUID가 아님 | 400 | `IDEMPOTENCY400_1` |
+| 없거나 지웠거나 내 상담 학생이 아님 | 404 | `CONSULT404_1` |
+| 선생님 프로필 없음 (저장) | 404 | `CONSULT404_2` |
+| 과외로 만든 뒤 수정 | 409 | `CONSULT409_1` |
+
+- 준비 카드 ②의 `target.consultStudentId`(마지막으로 넣은 상담 학생)로 T-26을 다시 연다 ([onboarding.md](./onboarding.md)).
+- 탈퇴하면 그 선생님의 상담 학생 정보를 지운다 (학생 이름 · 상담 메모).
