@@ -182,7 +182,7 @@
 7. 청구 생성 `Invoice.issue(policy, billedCycleId, reportId, kind, amount, snapshot)`. 계좌는 그 정책에서 복사해요.
    - **후불**: kind = CURRENT, 청구 대상 = 이번 사이클, 이번 사이클 정책, **금액 = 수업료 그대로** (회차를 다 채웠으니까요. 인정 회차 × 회당 단가는 단가 버림 때문에 수업료보다 작을 수 있어요).
    - **선불**: kind = NEXT, 청구 대상 = 새 사이클, **새 사이클 번호의 정책**(예약된 수업료 변경 반영), 금액 = 그 정책 수업료.
-   - 회차가 모자랄 때(수업 종료, UT 이후)만 인정 회차 × 회당 단가(`InvoiceAmountCalculator.shortfall`, 단가는 `Invoice.unitPriceOf`)예요. 수업 종료 청구는 아직 만들지 않아요.
+   - 회차가 모자랄 때(수업 종료, UT 이후)만 인정 회차 × 회당 단가(`InvoiceAmountCalculator.shortfall`, 단가는 `Invoice.unitPriceOf`)예요. 수업 종료 청구는 `TutoringEndService`가 만들어요(#132).
    - 선불 첫 사이클 청구(FIRST)는 정산이 만들지 않아요 (과외 만들기 담당, 아래 '선불 첫 청구').
 8. 결과 반환. 커밋 후 인공지능 초안 생성 · ‘정산 준비됨’ 알림은 비동기이고 아직 범위 밖이에요.
 
@@ -212,5 +212,5 @@
 
 **미입금 알림 (6.3.2, 선생님께)**: 매일 09:00 작업. 미입금 알림을 켠 과외의 청구 중 PENDING · PARTIAL이고 reminder_sent_at이 NULL이며 내일 수업(예정 회차 계산)이 있는 것 → 선생님 웹 푸시 1회 + reminder_sent_at. 다음 수업 일정이 없으면 notified_at + 7일 09:00. CONFIRM_REQUESTED · PAID가 되면 대상에서 빠져요(발송 취소).
 
-**수업 종료 (7.1.2)**: 인정 회차 r. 후불이고 r > 0이면 kind = FINAL 청구(r × 회당 단가). 선불은 이미 받은 이번 사이클 청구가 입금 대기(입금 없음)면 금액을 r × 회당 단가로 바꾸고(adjusted_by = SYSTEM, 돌려 드릴 금액 없음), 입금됐으면 refundable_amount = (정산 회차 − r) × 회당 단가. r = 0이면 정산 · 리포트 없이 종료.
+**수업 종료 (7.1.2)**: 인정 회차 r. 후불이고 r > 0이면 kind = FINAL 청구(r × 회당 단가). 선불은 이미 받은 이번 사이클 청구가 입금 대기(입금 없음)면 금액을 r × 회당 단가로 바꾸고(adjusted_by = SYSTEM, 돌려 드릴 금액 없음), 입금됐으면 refundable_amount = (정산 회차 − r) × 회당 단가. r = 0이면 정산 · 리포트 없이 종료. 구현 메모 (#132): `POST /tutorings/{id}/end`(`TutoringEndService`), 금액 계산은 학생 상세 `endPreview`와 같은 `TutoringEndCalculator`예요. r = 0이고 선불 청구가 입금 전이면 그 청구를 취소하고, 입금했으면 정산 회차 전부를 refundable_amount로 남겨요. 사이클은 닫기만 하고 다음 사이클은 열지 않아요.
 

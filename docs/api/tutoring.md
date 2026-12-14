@@ -192,7 +192,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 ### 학생 상세 — `GET /api/v1/tutorings/{tutoringId}` (`200`, `TUTORING200_5`)
 
-학생 탭 카드를 눌러 여는 T-17 학생 상세. 카드 순서(정산 조건 → 변경 이력 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)대로 한 번에 내려준다. [수업 종료] 시트 금액(`endPreview`)은 아직 없다.
+학생 탭 카드를 눌러 여는 T-17 학생 상세. 카드 순서(정산 조건 → 변경 이력 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)대로 한 번에 내려준다. 맨 아래 [수업 종료] 시트 금액(`endPreview`)도 담는다.
 
 ```json
 {
@@ -220,7 +220,8 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   "upcoming": {
     "nextLesson": { "date": "2026-12-16", "startTime": "18:00", "endTime": "19:30", "sessionType": "REGULAR", "timeChanged": false },
     "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00" }
-  }
+  },
+  "endPreview": { "recognizedCount": 6, "settlementSessionCount": 8, "unitPrice": 45000, "paymentTiming": "PREPAID", "finalAmount": 360000, "refundableAmount": 90000, "prepaidPaid": true }
 }
 ```
 
@@ -264,12 +265,17 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   - 과목은 `subjectId` 대신 `subjectName` (과목 복수).
   - `receiveStatus`는 `NOT_INVITED`가 `GUARDIAN_CONSENT_PENDING`보다 앞선다 (번호 없는 학생은 동의를 받을 대상이 아님).
   - 성공 코드 `TUTORING200_2` → `TUTORING200_5`, 404 `TUTORING404_1` → `TUTORING404_2` (기존 코드와 겹침).
-  - `nextCycleStartDate`는 따로 두지 않고 `scheduledPolicy.effectiveFromDate`에 담는다. `endPreview`는 수업 종료 PR에서 더한다.
+  - `nextCycleStartDate`는 따로 두지 않고 `scheduledPolicy.effectiveFromDate`에 담는다.
 - `scheduledPolicy`: 다음 사이클부터 적용될 수업료('OOO원 적용 예정' 배지). 없으면 `null`이다. `effectiveFromDate`는 다음 사이클 첫 수업 예상일(일정 탭과 같은 예측)이고 모르면 `null`이다.
 - `policyHistory`: 정산 조건 변경 이력, 최신순이다. 사이클마다 실제로 적용되는 줄만 담는다.
   - 적용된 줄의 `effectiveFromDate`는 그 사이클 시작일이다. 1번 사이클 줄이 '첫 사이클부터'다.
   - 예정 줄은 `scheduled: true`이고, 문구는 'O월 O일 사이클부터 · OOO원 적용 예정'이다.
   - 1줄뿐이면 변경한 적이 없는 것이므로 화면은 이력 칸을 숨긴다.
+- `endPreview`: [수업 종료] 시트 문구. 수업 중일 때만 있고, 종료 API와 같은 계산이다(프론트가 따로 계산하지 않음).
+  - 후불: '인정 {recognizedCount}회 × 회당 {unitPrice}원 = {finalAmount}원을 마지막 교육비로 안내해요.'
+  - 선불 · 입금함(`prepaidPaid`): '선불로 받은 {settlementSessionCount}회 중 {recognizedCount}회를 진행했어요. 남은 k회 × 회당 {unitPrice}원 = {refundableAmount}원은 앱 밖에서 직접 돌려 드려요.' `refundableAmount`가 0이면 환불 줄을 뺀다.
+  - 선불 · 입금 전: 청구액이 {finalAmount}원(진행한 회차분)으로 바뀐다. 돌려 드릴 금액은 없다.
+  - `recognizedCount`가 0이면 버튼 하나 [수업 종료]다(정산 · 리포트 없음).
 
 
 ### 수업료 바꾸기 — `POST /api/v1/tutorings/{tutoringId}/policies` (`201`, `TUTORING201_3`)
@@ -319,6 +325,45 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | 학생 번호 없이 숙제 알림 켬 | 400 | `TUTORING400_8` |
 | 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
 | 종료한 과외 | 409 | `TUTORING409_2` |
+
+### 수업 종료 — `POST /api/v1/tutorings/{tutoringId}/end` (`200`, `TUTORING200_8`)
+
+학생 상세 맨 아래 [수업 종료] → 'OO 학생 수업을 종료할까요?' 시트(7.1.2). 시트 금액은 학생 상세 `endPreview`를 쓴다.
+
+```json
+{ "createFinalReport": true }
+```
+
+```json
+{
+  "tutoringId": 31, "status": "ENDED", "endedAt": "2026-12-14T20:00:00", "linkExpiresAt": "2027-01-13T20:00:00",
+  "settlement": {
+    "recognizedCount": 5, "reportId": 430,
+    "invoice": { "invoiceId": 520, "invoiceName": "마지막 정산", "amount": 225000 },
+    "refundableAmount": 0
+  }
+}
+```
+
+한 트랜잭션에서 과외 행을 잠그고 처리한다.
+- 이번 사이클 인정 회차 n이 **0이면** 정산 · 리포트 없이 종료한다(`settlement: null`, 사이클은 그대로). 선불 이번 사이클 청구가 입금 전이면 그 청구를 취소하고, 입금했으면 정산 회차 전부를 돌려 드릴 금액으로 남긴다.
+- **n > 0이면** 이번 사이클을 닫고(다음 사이클은 열지 않음) `createFinalReport`면 마지막 정산 리포트를 만든다(리포트 탭 '발송 대기').
+  - 후불: '마지막 정산'(`FINAL`) 청구 = n × 회당 단가.
+  - 선불 · 이번 사이클 청구 입금 전: 청구액을 n × 회당 단가로 바꾼다(조정 기록 `adjusted_by = SYSTEM`, 사유 '수업 종료 · 진행한 n회만 청구').
+  - 선불 · 이미 입금: 청구는 그대로 두고 `refundable_amount = (정산 회차 − n) × 회당 단가`를 남긴다. 앱 밖에서 직접 돌려 드린다.
+- 과외를 `ENDED`로 바꾸고, 모든 참여자 링크를 **종료 + 30일 뒤 만료**한다(그동안 보기만 가능).
+- 앞으로의 수업
+  - 선택 대기 · 다른 날짜 요청 보강 요청은 지운다.
+  - 보내기 전(`REQUESTED`) 시간 바꾸기는 취소한다.
+  - 종료일 뒤의 저장 회차(보강 예정 · 시간을 바꾼 회차)는 지우지 않는다. 다만 회차 찾기(`LessonCalendar.findLesson`)가 더는 찾지 않아서 기록 · 휴강 · 보강 · 시간 바꾸기가 404다. 종료 과외는 일정 탭 · 캘린더 피드 · 학부모 링크 일정에서도 빠진다.
+- 확인 대기 · 미입금 청구는 그대로 두고 수입 탭에서 계속 확인한다.
+- `Idempotency-Key`는 선택이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `createFinalReport` 없음 | 400 | `COMMON400` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 이미 종료한 과외 | 409 | `TUTORING409_2` |
 ---
 
 ## 과외 임시 저장 (1.2.2 · 7.1.1)

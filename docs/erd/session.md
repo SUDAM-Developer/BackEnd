@@ -135,7 +135,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 후보 검사 (5.2.2, 프론트와 서버 같은 규칙): 날짜는 오늘 다음 날부터, 시각은 09:00~22:00 30분 단위, 후보끼리 같은 날짜 · 시각 중복 금지, 선생님의 모든 과외 수업(휴강 제외, 예정 회차 계산 포함)과 시작 시각이 같으면 금지. 수업 길이 겹침까지는 막지 않아요(명세 ‘백엔드 판단’ → 같은 시작 시각만).
 - 학부모 선택: UPDATE … SET status = ‘SELECTED’ WHERE id = ? AND status = ‘SENT’. 영향받은 행이 0이면 409 ALREADY_SELECTED. 같은 트랜잭션에서 보강 회차(sessions, MAKEUP, SCHEDULED) 생성 후 makeup_session_id 연결. 지난 날짜 후보는 고를 수 없어요.
 - [다른 날짜 요청] → OTHER_DATE_REQUESTED + 선생님 푸시. 선생님이 후보를 다시 보내면 candidates · candidates_sent_at을 바꾸고 SENT로 돌아가요.
-- 48시간 무응답은 link_shares.sent_at으로, 후보 만료(모두 지남)는 조회 시점에 계산해요. 수업 종료(7.1.2) 때 선택 대기 · 다른 날짜 요청 상태의 요청은 삭제해요.
+- 48시간 무응답은 link_shares.sent_at으로, 후보 만료(모두 지남)는 조회 시점에 계산해요. 수업 종료(7.1.2) 때 선택 대기 · 다른 날짜 요청 상태의 요청은 삭제해요. 종료일 뒤의 저장 회차(보강 예정 · 시간을 바꾼 회차)는 보강 요청 · 시간 바꾸기가 FK로 참조해서 지우지 않고, `LessonCalendar.findLesson`이 찾지 않게 해서 기록 · 휴강 · 보강 · 시간 바꾸기를 막아요(#132).
 - 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.makeup.entity.MakeupRequest`, 테이블은 V4(#92)에서 만들었어요. `send_count`는 읽는 곳이 없고 후보 다시 보내기가 범위 밖이라 만들지 않았어요(그 기능에서 `DEFAULT 1`로 추가). `candidates` 원소는 `MakeupCandidate`(`date` · `startTime` · `endTime`)로 종료 시각까지 저장해요. 생성은 `MakeupRequest.send`(SENT), 학부모 답변은 `select`(→ SELECTED, 보강 회차 `Session.scheduleMakeup`) · `requestOtherDate`(→ OTHER_DATE_REQUESTED, 재요청은 그대로)예요 (#94). **위 '학부모 선택'의 조건부 UPDATE는 쓰지 않고 상태를 엔티티에서 검사해요.** 그래서 두 학부모가 동시에 고르면 둘 다 통과할 수 있어요(동시 선택 방지는 아직 없음, 필요하면 `findByIdForUpdate` 잠금으로 보완). 후보 만료는 날짜가 아니라 시작 시각 기준이에요. 이미 답한 요청의 409는 `ALREADY_SELECTED` 대신 `MAKEUP409_4` 하나예요. UNSIGNED는 붙이지 않았어요.
 
 ### teacher_events (선생님 일정)

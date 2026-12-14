@@ -18,7 +18,7 @@
 | `phone` | VARCHAR(11) | NULL | 학부모 필수 · 학생 선택 (2.4.1). 삭제 시 NULL |
 | `link_token` | VARCHAR(64) | NULL, UNIQUE | 링크 토큰 원문. 재발급은 덮어쓰기, 폐기는 NULL |
 | `link_issued_at` | DATETIME | NULL | 발급 · 재발급 시각 |
-| `link_expires_at` | DATETIME | NULL | 진행 중에는 NULL. 수업 종료 시 종료일 + 30일 |
+| `link_expires_at` | DATETIME | NULL | 진행 중에는 NULL. 수업 종료 시 종료 시각 + 30일 (`Participant.expireLinkAt`, #132) |
 | `receive_method` | ENUM(‘LINK’,‘APP’,‘NONE’) | NOT NULL, DEFAULT ‘LINK’ | LINK = 링크 / APP = 앱 (P1) / NONE = 받지 않음 |
 | `notification_consent` | ENUM(‘PENDING’,‘AGREED’,‘REJECTED’) | NOT NULL, DEFAULT ‘PENDING’ | 초대 수락 (9.1.2). PENDING = ‘초대 수락 대기’(링크 열기 전), AGREED = 링크를 처음 열어 초대 수락. 학부모가 고르는 동의 · 거부 화면은 없어요 (Hi-fi L-07) |
 | `notification_consent_at` | DATETIME | NULL | 수락 시각. AGREED로 바뀔 때 발송 기록 ‘초대 수락’(열람) + 선생님 ‘초대 수락’ 푸시(UT 이후) |
