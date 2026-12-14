@@ -192,7 +192,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 ### 학생 상세 — `GET /api/v1/tutorings/{tutoringId}` (`200`, `TUTORING200_5`)
 
-학생 탭 카드를 눌러 여는 T-17 학생 상세. 카드 순서(정산 조건 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)대로 한 번에 내려준다. 변경 이력 · 예정 정책(PR-12 수업료 변경)과 [수업 종료] 시트 금액(PR-13)은 아직 없다.
+학생 탭 카드를 눌러 여는 T-17 학생 상세. 카드 순서(정산 조건 → 변경 이력 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)대로 한 번에 내려준다. [수업 종료] 시트 금액(`endPreview`)은 아직 없다.
 
 ```json
 {
@@ -204,6 +204,11 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
     "sameDayCancelRecognized": false,
     "account": { "bankCode": "004", "bankName": "국민", "accountNumber": "12345678901492", "accountHolder": "한서윤" }
   },
+  "scheduledPolicy": { "policyId": 90, "effectiveCycleNo": 3, "effectiveFromDate": "2026-12-21", "tuitionFee": 380000, "unitPrice": 47500 },
+  "policyHistory": [
+    { "policyId": 90, "effectiveCycleNo": 3, "effectiveFromDate": "2026-12-21", "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 380000, "scheduled": true },
+    { "policyId": 77, "effectiveCycleNo": 1, "effectiveFromDate": "2026-09-01", "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000, "scheduled": false }
+  ],
   "textbooks": [ { "textbookId": 210, "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "lastPosition": 6, "ended": false } ],
   "curriculum": null,
   "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": false, "presetType": "THOROUGH" },
@@ -259,8 +264,61 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   - 과목은 `subjectId` 대신 `subjectName` (과목 복수).
   - `receiveStatus`는 `NOT_INVITED`가 `GUARDIAN_CONSENT_PENDING`보다 앞선다 (번호 없는 학생은 동의를 받을 대상이 아님).
   - 성공 코드 `TUTORING200_2` → `TUTORING200_5`, 404 `TUTORING404_1` → `TUTORING404_2` (기존 코드와 겹침).
-  - `scheduledPolicy` · `nextCycleStartDate` · `policyHistory` · `endPreview`는 아직 없다.
+  - `nextCycleStartDate`는 따로 두지 않고 `scheduledPolicy.effectiveFromDate`에 담는다. `endPreview`는 수업 종료 PR에서 더한다.
+- `scheduledPolicy`: 다음 사이클부터 적용될 수업료('OOO원 적용 예정' 배지). 없으면 `null`이다. `effectiveFromDate`는 다음 사이클 첫 수업 예상일(일정 탭과 같은 예측)이고 모르면 `null`이다.
+- `policyHistory`: 정산 조건 변경 이력, 최신순이다. 사이클마다 실제로 적용되는 줄만 담는다.
+  - 적용된 줄의 `effectiveFromDate`는 그 사이클 시작일이다. 1번 사이클 줄이 '첫 사이클부터'다.
+  - 예정 줄은 `scheduled: true`이고, 문구는 'O월 O일 사이클부터 · OOO원 적용 예정'이다.
+  - 1줄뿐이면 변경한 적이 없는 것이므로 화면은 이력 칸을 숨긴다.
 
+
+### 수업료 바꾸기 — `POST /api/v1/tutorings/{tutoringId}/policies` (`201`, `TUTORING201_3`)
+
+학생 상세 [정산 조건 바꾸기] → '수업료를 바꿀까요?' 시트의 [다음 사이클부터 적용](2.5.1). **지금 사이클 정산은 그대로**이고, 다음 사이클(진행 중 + 1)부터 새 금액이 적용된다. 정산 회차 · 선불/후불 · 당일 취소 규칙 · 계좌 변경은 P1이다.
+
+```json
+{ "tuitionFee": 380000 }
+```
+
+```json
+{ "policyId": 90, "effectiveCycleNo": 3, "effectiveFromDate": "2026-12-21", "tuitionFee": 380000, "previousTuitionFee": 360000, "unitPrice": 47500, "overwritten": false }
+```
+
+- 진행 중 정책을 계좌까지 그대로 복사하고 수업료만 바꾼 정책 이력 행을 만든다(`effective_cycle_no = 진행 중 + 1`).
+- **다음 사이클이 시작되기 전에 다시 바꾸면 그 예정 행의 수업료만 덮어쓰고**(이력 1줄), `overwritten: true`를 준다.
+- 선불의 다음 사이클 청구는 정산 때 새 사이클 정책으로 만들어지므로 자동으로 새 금액이 된다. 이미 만든 청구는 바꾸지 않는다.
+- 응답은 학생 상세 `scheduledPolicy` · `policyHistory` 예정 줄과 같은 값이다. 토스트는 '다음 사이클부터 적용돼요 · 이번 정산은 그대로'다.
+- 정산 실행과 같은 과외 행 잠금으로 순서를 맞춘다. `Idempotency-Key`는 선택이다(보내면 24시간 같은 응답).
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `tuitionFee` 없음 · 10,000 미만 · 10,000,000 초과 | 400 | `COMMON400` |
+| 지금 사이클 수업료와 같음 | 400 | `TUTORING400_7` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+
+### 공유 설정 바꾸기 — `PATCH /api/v1/tutorings/{tutoringId}/settings` (`200`, `TUTORING200_7`)
+
+학생 상세 공유 설정 카드(7.2.2). **보낸 키만** 바꾼다. 근황 빈도는 다음 기록부터, 숙제 · 미입금 알림은 바로 적용된다.
+
+```json
+{ "parentUpdateFrequency": "AT_SETTLEMENT", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": true }
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `parentUpdateFrequency` | `EVERY_SESSION` 매 수업 후 · `AT_SETTLEMENT` 정산 때만 · `NONE` 보내지 않음 |
+| `homeworkNotifyEnabled` | 학생 숙제 알림. 학생 번호가 없으면 켤 수 없다('학생 초대 전') |
+| `unpaidReminderEnabled` | 미입금 알림 (전날 9시, 선생님께) |
+
+응답은 `{ parentUpdateFrequency, homeworkNotifyEnabled, unpaidReminderEnabled, presetType, updatedAt }`이다. `presetType`은 처음 판정한 값 그대로이고, 설정을 바꿔도 다시 판정하지 않는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 키를 하나도 안 보냄(`result.anyField`) · 잘못된 값 | 400 | `COMMON400` |
+| 학생 번호 없이 숙제 알림 켬 | 400 | `TUTORING400_8` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
 ---
 
 ## 과외 임시 저장 (1.2.2 · 7.1.1)

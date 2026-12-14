@@ -1,5 +1,7 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.cycle.repository.CycleRepository;
+import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.makeup.entity.MakeupCandidate;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
@@ -65,6 +67,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -95,6 +98,8 @@ class TutoringDetailServiceTest {
     @Mock private ParticipantRepository participantRepository;
     @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private LessonCalendar lessonCalendar;
+    @Mock private CycleRepository cycleRepository;
+    @Mock private NextCycleStartFinder nextCycleStartFinder;
 
     private TutoringDetailService tutoringDetailService;
     private Tutoring tutoring;
@@ -104,7 +109,7 @@ class TutoringDetailServiceTest {
     void setUp() {
         tutoringDetailService = new TutoringDetailService(tutoringRepository, tutoringPolicyRepository,
                 tutoringScheduleRepository, tutoringSettingRepository, textbookRepository, sessionProgressRepository,
-                participantRepository, makeupRequestRepository, lessonCalendar,
+                participantRepository, makeupRequestRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(TEACHER_ID, 10);
         participants = new ArrayList<>(List.of(parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED)));
@@ -149,6 +154,43 @@ class TutoringDetailServiceTest {
         // then
         assertThat(response.currentPolicy().policyId()).isEqualTo(77L);
         assertThat(response.currentPolicy().tuitionFee()).isEqualTo(360_000);
+    }
+
+    @Test
+    @DisplayName("예정 수업료가 있으면 scheduledPolicy와 변경 이력(최신순, 예정 줄 포함)을 담는다")
+    void 예정_수업료와_변경_이력() {
+        // given — 진행 중 2사이클, 1사이클부터 360,000원, 3사이클부터 380,000원 예정
+        LocalDate nextStart = LocalDate.of(2026, 12, 21);
+        given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID))
+                .willReturn(List.of(withId(policy(1, 360_000), 77L), withId(policy(3, 380_000), 90L)));
+        given(nextCycleStartFinder.find(tutoring)).willReturn(Optional.of(nextStart));
+        Cycle first = Cycle.open(tutoring, 1, LocalDateTime.of(2026, 9, 1, 10, 0));
+        Cycle second = Cycle.open(tutoring, 2, LocalDateTime.of(2026, 10, 27, 20, 0));
+        given(cycleRepository.findAllByTutoringIdOrderByCycleNo(TUTORING_ID)).willReturn(List.of(first, second));
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.scheduledPolicy()).isEqualTo(
+                new TutoringDetailResponse.ScheduledPolicy(90L, 3, nextStart, 380_000, 47_500));
+        assertThat(response.policyHistory()).extracting(TutoringDetailResponse.PolicyHistoryItem::policyId,
+                        TutoringDetailResponse.PolicyHistoryItem::effectiveFromDate,
+                        TutoringDetailResponse.PolicyHistoryItem::scheduled)
+                .containsExactly(tuple(90L, nextStart, true), tuple(77L, LocalDate.of(2026, 9, 1), false));
+    }
+
+    @Test
+    @DisplayName("예정 수업료가 없으면 scheduledPolicy는 null이고 다음 사이클 시작일은 계산하지 않는다")
+    void 예정_수업료_없음() {
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.scheduledPolicy()).isNull();
+        assertThat(response.policyHistory()).singleElement()
+                .satisfies(item -> assertThat(item.scheduled()).isFalse());
+        then(nextCycleStartFinder).shouldHaveNoInteractions();
     }
 
     @Test

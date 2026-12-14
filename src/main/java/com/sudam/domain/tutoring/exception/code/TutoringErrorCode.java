@@ -16,12 +16,15 @@ public enum TutoringErrorCode implements BaseErrorCode {
     UNSUPPORTED_FIELD(HttpStatus.BAD_REQUEST, "TUTORING400_4", "아직 지원하지 않는 항목입니다."),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "TUTORING400_5", "입력값을 확인해 주세요."),
     UNSUPPORTED_BANK_CODE(HttpStatus.BAD_REQUEST, "TUTORING400_6", "지원하지 않는 은행 코드입니다."),
+    SAME_TUITION_FEE(HttpStatus.BAD_REQUEST, "TUTORING400_7", "지금과 같은 수업료입니다."),
+    STUDENT_PHONE_REQUIRED(HttpStatus.BAD_REQUEST, "TUTORING400_8", "학생 초대 전이라 숙제 알림을 켤 수 없어요."),
     SUBSCRIPTION_REQUIRED(HttpStatus.PAYMENT_REQUIRED, "TUTORING402_1", "두 번째 학생부터는 구독이 필요해요."),
     SUBSCRIPTION_PENDING(HttpStatus.PAYMENT_REQUIRED, "TUTORING402_2", "구독 입금을 확인하고 있어요. 확인되면 이어서 만들 수 있어요."),
     TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_1", "선생님 프로필을 찾을 수 없습니다."),
   TUTORING_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_2", "과외를 찾을 수 없습니다."),
     DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_3", "저장해 둔 과외를 찾을 수 없습니다."),
     DRAFT_NOT_NEEDED(HttpStatus.CONFLICT, "TUTORING409_1", "구독 없이 바로 과외를 만들 수 있어요."),
+    TUTORING_ENDED(HttpStatus.CONFLICT, "TUTORING409_2", "이미 종료된 과외입니다."),
     
     ;
 
