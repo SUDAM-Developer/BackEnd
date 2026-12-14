@@ -29,4 +29,7 @@ public interface SessionTimeChangeRepository extends JpaRepository<SessionTimeCh
     List<SessionTimeChange> findByStatusIn(@Param("tutoringIds") Collection<Long> tutoringIds,
                                            @Param("status") TimeChangeStatus status,
                                            @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // 과외의 이 상태 요청 전부 (수업 종료 때 보내기 전 요청을 취소한다).
+    List<SessionTimeChange> findAllByTutoringIdAndStatus(Long tutoringId, TimeChangeStatus status);
 }

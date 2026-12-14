@@ -408,4 +408,12 @@ public class Invoice extends BaseTimeEntity {
         }
         this.status = recalculated;
     }
+
+    /***
+     * 함수 기능: 선불 중도 종료(7.1.2)에서 이미 받은 교육비 중 앱 밖에서 직접 돌려 드릴 금액을 남긴다 (표시용, 청구 금액은 그대로).
+     * @param refundableAmount (정산 회차 − 진행한 회차) × 회당 단가. 0이면 돌려 드릴 금액 없음
+     */
+    public void recordRefundable(int refundableAmount) {
+        this.refundableAmount = refundableAmount;
+    }
 }
