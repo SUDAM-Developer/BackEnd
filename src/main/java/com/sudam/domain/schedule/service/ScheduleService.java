@@ -11,7 +11,10 @@ import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
 import com.sudam.domain.schedule.enums.LessonAction;
 import com.sudam.domain.schedule.exception.ScheduleException;
 import com.sudam.domain.schedule.exception.code.ScheduleErrorCode;
+import com.sudam.domain.session.entity.SessionTimeChange;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.enums.TimeChangeStatus;
+import com.sudam.domain.session.repository.SessionTimeChangeRepository;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
@@ -64,6 +67,7 @@ public class ScheduleService {
     private final TutoringScheduleRepository tutoringScheduleRepository;
     private final TeacherEventRepository eventRepository;
     private final ParticipantRepository participantRepository;
+    private final SessionTimeChangeRepository timeChangeRepository;
     private final Clock clock;
 
     /***
@@ -142,9 +146,13 @@ public class ScheduleService {
                 regularSchedulesOf(Stream.concat(daySlots.stream(), upcomingSlots.stream()), target, until);
         Map<Long, Tutoring> tutoringById = tutorings.stream()
                 .collect(Collectors.toMap(Tutoring::getId, Function.identity()));
+        // 반영 전 시간 바꾸기 요청 ('시간 바꾸기 요청 중'). 과외 수와 상관없이 한 번에 읽는다.
+        List<SessionTimeChange> pendingChanges = tutorings.isEmpty() ? List.of() : timeChangeRepository
+                .findByStatusIn(tutoringById.keySet(), TimeChangeStatus.REQUESTED, target, until);
         Function<LessonSlot, DailyScheduleResponse.Lesson> toLesson = slot -> toLesson(slot,
                 tutoringById.get(slot.tutoringId()), timelines.get(slot.tutoringId()), recorded,
-                schedules.getOrDefault(slot.tutoringId(), List.of()), today);
+                schedules.getOrDefault(slot.tutoringId(), List.of()), today,
+                pendingChanges.stream().anyMatch(change -> change.isFor(slot)));
 
         List<TeacherEventResponse> events = eventRepository.findActiveIn(teacherId, target, target, tutoringId)
                 .stream().map(TeacherEventResponse::from).toList();
@@ -170,7 +178,7 @@ public class ScheduleService {
 
     private DailyScheduleResponse.Lesson toLesson(LessonSlot slot, Tutoring tutoring, CycleTimeline timeline,
                                                   Set<Long> recorded, List<TutoringSchedule> schedules,
-                                                  LocalDate today) {
+                                                  LocalDate today, boolean pendingTimeChange) {
         boolean hasRecord = slot.isStored() && recorded.contains(slot.sessionId());
         // 다가오는 수업은 몇 주 뒤일 수 있어서, 학년 · 정규 일정은 고른 날짜가 아니라 그 카드의 날짜로 정한다.
         List<DailyScheduleResponse.RegularSchedule> regularSchedules = schedules.stream()
@@ -178,7 +186,7 @@ public class ScheduleService {
                 .map(DailyScheduleResponse.RegularSchedule::from)
                 .toList();
         return DailyScheduleResponse.Lesson.of(slot, tutoring, timeline.cycleOf(slot), regularSchedules, hasRecord,
-                actionOf(slot, hasRecord, today));
+                actionOf(slot, hasRecord, today), pendingTimeChange);
     }
 
     // 카드에 나오는 과외의 조회 기간 정규 일정을 한 번에 읽어 과외별로 묶는다 (요일 → 시작 시각순). 카드가 없으면 읽지 않는다.
