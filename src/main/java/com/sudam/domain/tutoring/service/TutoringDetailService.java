@@ -1,5 +1,9 @@
 package com.sudam.domain.tutoring.service;
 
+import java.util.stream.Collectors;
+import java.util.function.Function;
+import com.sudam.domain.cycle.repository.CycleRepository;
+import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
@@ -73,6 +77,8 @@ public class TutoringDetailService {
     private final ParticipantRepository participantRepository;
     private final MakeupRequestRepository makeupRequestRepository;
     private final LessonCalendar lessonCalendar;
+    private final CycleRepository cycleRepository;
+    private final NextCycleStartFinder nextCycleStartFinder;
     private final Clock clock;
 
     /***
@@ -91,6 +97,11 @@ public class TutoringDetailService {
         boolean needsGuardianConsent = grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE;
 
         CycleTimeline timeline = lessonCalendar.timelines(List.of(tutoring)).get(tutoring.getId());
+        List<TutoringPolicy> policies = tutoringPolicyRepository.findAllByTutoringId(tutoring.getId());
+        // 예정 수업료가 있을 때만 다음 사이클 시작일을 예측한다 (일정을 반년 치 펼치는 계산이라).
+        boolean hasScheduled = tutoring.getStatus() == TutoringStatus.ACTIVE && policies.stream()
+                .anyMatch(policy -> policy.getEffectiveCycleNo() > timeline.currentCycleNo());
+        LocalDate nextCycleStart = hasScheduled ? nextCycleStartFinder.find(tutoring).orElse(null) : null;
         List<Participant> participants = participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(
                 tutoring.getId());
 
@@ -103,7 +114,9 @@ public class TutoringDetailService {
                         tutoring.subjectNames(), needsGuardianConsent),
                 new TutoringDetailResponse.CycleItem(timeline.currentCycleNo(), timeline.recognizedCount(),
                         timeline.settlementSessionCount()),
-                currentPolicy(tutoring, timeline.currentCycleNo()),
+                currentPolicy(tutoring, policies, timeline.currentCycleNo()),
+                scheduledPolicy(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
+                policyHistory(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
                 textbooks(tutoring, today),
                 null,
                 settings(tutoring),
@@ -113,9 +126,10 @@ public class TutoringDetailService {
     }
 
     // 진행 중 사이클에 적용되는 정책. 과외 만들기가 1사이클 정책을 항상 만들므로 없으면 데이터 오류다.
-    private TutoringDetailResponse.Policy currentPolicy(Tutoring tutoring, int currentCycleNo) {
+    private TutoringDetailResponse.Policy currentPolicy(Tutoring tutoring, List<TutoringPolicy> policies,
+                                                        int currentCycleNo) {
         TutoringPolicy policy = TutoringPolicies
-                .applicableTo(tutoringPolicyRepository.findAllByTutoringId(tutoring.getId()), currentCycleNo)
+                .applicableTo(policies, currentCycleNo)
                 .orElseThrow(() -> new ProjectException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
         // 은행 목록에 있는 은행이면 목록 표시 이름으로 맞춘다 (지난 과외 계좌와 같은 규칙).
         String bankName = BankCatalog.findByCode(policy.getBankCode())
@@ -126,6 +140,43 @@ public class TutoringDetailService {
                 policy.isSameDayCancelRecognized(),
                 new TutoringDetailResponse.Account(policy.getBankCode(), bankName, policy.getAccountNumber(),
                         policy.getAccountHolder()));
+    }
+
+    // 다음 사이클 이후에 적용될 예정 수업료 (수업료 바꾸기는 진행 중 + 1에만 만든다). 종료한 과외는 없음.
+    private TutoringDetailResponse.ScheduledPolicy scheduledPolicy(Tutoring tutoring, List<TutoringPolicy> policies,
+                                                                   int currentCycleNo, LocalDate nextCycleStart) {
+        if (tutoring.getStatus() != TutoringStatus.ACTIVE) {
+            return null;
+        }
+        return TutoringPolicies.applicableTo(policies, currentCycleNo + 1)
+                .filter(policy -> policy.getEffectiveCycleNo() > currentCycleNo)
+                .map(policy -> new TutoringDetailResponse.ScheduledPolicy(policy.getId(), policy.getEffectiveCycleNo(),
+                        nextCycleStart, policy.getTuitionFee(), Invoice.unitPriceOf(policy)))
+                .orElse(null);
+    }
+
+    // 변경 이력: 사이클마다 실제로 적용되는 줄만(같은 사이클에 여러 줄이면 나중 것), 최신순.
+    private List<TutoringDetailResponse.PolicyHistoryItem> policyHistory(Tutoring tutoring,
+                                                                         List<TutoringPolicy> policies,
+                                                                         int currentCycleNo,
+                                                                         LocalDate nextCycleStart) {
+        Map<Integer, LocalDate> cycleStarts = cycleRepository.findAllByTutoringIdOrderByCycleNo(tutoring.getId())
+                .stream()
+                .collect(Collectors.toMap(Cycle::getCycleNo, cycle -> cycle.getStartedAt().toLocalDate()));
+        Map<Integer, TutoringPolicy> effective = policies.stream()
+                .collect(Collectors.toMap(TutoringPolicy::getEffectiveCycleNo, Function.identity(),
+                        (earlier, later) -> later.getId() > earlier.getId() ? later : earlier));
+        boolean active = tutoring.getStatus() == TutoringStatus.ACTIVE;
+        return effective.values().stream()
+                .sorted(Comparator.comparing(TutoringPolicy::getEffectiveCycleNo).reversed())
+                .map(policy -> {
+                    boolean scheduled = active && policy.getEffectiveCycleNo() > currentCycleNo;
+                    return new TutoringDetailResponse.PolicyHistoryItem(policy.getId(), policy.getEffectiveCycleNo(),
+                            scheduled ? nextCycleStart : cycleStarts.get(policy.getEffectiveCycleNo()),
+                            policy.getSettlementSessionCnt(), policy.getPaymentTiming(), policy.getTuitionFee(),
+                            scheduled);
+                })
+                .toList();
     }
 
     // 교재별 마지막 진도: 오늘까지의 회차 진도 중 최신 행. 기록이 없으면 시작 진도 (기록 화면과 같은 규칙).

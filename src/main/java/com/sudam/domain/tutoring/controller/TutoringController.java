@@ -1,16 +1,22 @@
 package com.sudam.domain.tutoring.controller;
 
+import com.sudam.domain.tutoring.dto.request.TuitionChangeRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
+import com.sudam.domain.tutoring.dto.request.TutoringSettingsUpdateRequest;
 import com.sudam.domain.tutoring.dto.response.LastAccountResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringDetailResponse;
 import com.sudam.domain.tutoring.dto.response.TutoringListResponse;
+import com.sudam.domain.tutoring.dto.response.TuitionChangeResponse;
+import com.sudam.domain.tutoring.dto.response.TutoringSettingsResponse;
 import com.sudam.domain.tutoring.enums.TutoringListStatus;
 import com.sudam.domain.tutoring.exception.code.TutoringSuccessCode;
 import com.sudam.domain.tutoring.service.LastAccountService;
 import com.sudam.domain.tutoring.service.TutoringCreateService;
 import com.sudam.domain.tutoring.service.TutoringDetailService;
 import com.sudam.domain.tutoring.service.TutoringListService;
+import com.sudam.domain.tutoring.service.TutoringPolicyService;
+import com.sudam.domain.tutoring.service.TutoringSettingService;
 import com.sudam.global.ApiResponse;
 import com.sudam.global.idempotency.Idempotent;
 import com.sudam.global.idempotency.IdempotencyInterceptor;
@@ -25,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,6 +49,8 @@ public class TutoringController {
     private final LastAccountService lastAccountService;
     private final TutoringListService tutoringListService;
     private final TutoringDetailService tutoringDetailService;
+    private final TutoringPolicyService tutoringPolicyService;
+    private final TutoringSettingService tutoringSettingService;
 
     @Operation(summary = "과외 만들기",
             description = "선생님이 학생 · 교재 · 일정 · 정산 · 계좌 · 알림 · 초대 정보를 한 번에 보내 과외를 만든다. "
@@ -89,5 +98,32 @@ public class TutoringController {
                                                     @PathVariable Long tutoringId) {
         return ApiResponse.onSuccess(TutoringSuccessCode.DETAIL_FOUND,
                 tutoringDetailService.get(principal.getUserId(), tutoringId));
+    }
+
+    @Operation(summary = "수업료 바꾸기 (다음 사이클부터)",
+            description = "학생 상세 [정산 조건 바꾸기] → '수업료를 바꿀까요?' [다음 사이클부터 적용]. 지금 사이클 정산은 그대로다. "
+                    + "다음 사이클 전에 다시 바꾸면 예정 줄을 덮어쓴다(overwritten). 지금과 같으면 TUTORING400_7, 종료 과외는 TUTORING409_2.")
+    @Idempotent(required = false)
+    @PostMapping("/{tutoringId}/policies")
+    public ResponseEntity<ApiResponse<TuitionChangeResponse>> changeTuition(
+            @AuthenticationPrincipal CustomOAuth2User principal,
+            @PathVariable Long tutoringId,
+            @Valid @RequestBody TuitionChangeRequest request) {
+        TuitionChangeResponse response = tutoringPolicyService.changeTuition(principal.getUserId(), tutoringId,
+                request.tuitionFee());
+        return ResponseEntity
+                .status(TutoringSuccessCode.TUITION_SCHEDULED.getStatus())
+                .body(ApiResponse.onSuccess(TutoringSuccessCode.TUITION_SCHEDULED, response));
+    }
+
+    @Operation(summary = "공유 설정 바꾸기",
+            description = "학생 상세 공유 설정 카드. 보낸 키만 바꾼다(근황 빈도는 다음 기록부터, 숙제 · 미입금 알림은 바로). "
+                    + "학생 번호 없이 숙제 알림을 켜면 TUTORING400_8, 종료 과외는 TUTORING409_2.")
+    @PatchMapping("/{tutoringId}/settings")
+    public ApiResponse<TutoringSettingsResponse> updateSettings(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                                @PathVariable Long tutoringId,
+                                                                @Valid @RequestBody TutoringSettingsUpdateRequest request) {
+        return ApiResponse.onSuccess(TutoringSuccessCode.SETTINGS_UPDATED,
+                tutoringSettingService.update(principal.getUserId(), tutoringId, request));
     }
 }

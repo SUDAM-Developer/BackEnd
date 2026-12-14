@@ -29,8 +29,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 
 /**
- * 사이클 기준 과외 정책 이력. 바꿀 때는 수정하지 않고 새 행을 추가한다.
- * 사이클 N에 적용할 행은 TutoringPolicies.applicableTo로 고른다.
+ * 사이클 기준 과외 정책 이력. 바꿀 때는 적용 중인 행을 고치지 않고 다음 사이클부터 적용할 새 행을 추가한다 (2.5.1).
+ * 아직 적용 전인 예정 행만 수업료를 덮어쓸 수 있다 ('예정 이력 1줄'). 사이클 N에 적용할 행은 TutoringPolicies.applicableTo로 고른다.
  */
 @Entity
 @Getter
@@ -121,5 +121,32 @@ public class TutoringPolicy {
         this.accountNumber = digits;
         this.accountLast4 = digits.substring(digits.length() - ACCOUNT_LAST_DIGITS);
         this.accountHolder = accountHolder;
+    }
+
+    /***
+     * 함수 기능: 지금 정책을 그대로 복사(계좌 포함)하고 수업료만 바꾼 예정 행을 만든다 (2.5.1 다음 사이클부터 적용).
+     * @param current     진행 중 사이클에 적용 중인 정책
+     * @param nextCycleNo 적용을 시작할 사이클 번호 (진행 중 + 1)
+     * @param tuitionFee  새 수업료
+     */
+    public static TutoringPolicy scheduleFrom(TutoringPolicy current, int nextCycleNo, int tuitionFee) {
+        return TutoringPolicy.builder()
+                .tutoring(current.getTutoring())
+                .effectiveCycleNo(nextCycleNo)
+                .settlementSessionCnt(current.getSettlementSessionCnt())
+                .paymentTiming(current.getPaymentTiming())
+                .tuitionFee(tuitionFee)
+                .bankCode(current.getBankCode())
+                .bankName(current.getBankName())
+                .accountNumber(current.getAccountNumber())
+                .accountHolder(current.getAccountHolder())
+                .build();
+    }
+
+    /***
+     * 함수 기능: 아직 적용 전인 예정 행의 수업료를 새 값으로 덮어쓴다 (다음 사이클 전에 다시 바꿈). 적용 중인 행에는 쓰지 않는다.
+     */
+    public void changeScheduledFee(int tuitionFee) {
+        this.tuitionFee = tuitionFee;
     }
 }

@@ -18,8 +18,8 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * 학생 상세 (T-17). 카드 순서(정산 조건 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)에 맞춰 한 번에 내려준다.
- * 변경 이력 · 예정 정책(PR-12), 종료 미리보기(PR-13)는 아직 담지 않는다.
+ * 학생 상세 (T-17). 카드 순서(정산 조건 → 변경 이력 → 교재 → 커리큘럼 → 공유 설정 → 받는 사람 → 일정)에 맞춰 한 번에 내려준다.
+ * 종료 미리보기(수업 종료 시트 금액)는 아직 담지 않는다.
  *
  * @param tutoringId    과외 ID
  * @param status        ACTIVE · ENDED
@@ -27,6 +27,8 @@ import java.util.List;
  * @param student       제목 · 부제 ('고1 · 영어')
  * @param cycle         진행 중 사이클 (학생 목록과 같은 값)
  * @param currentPolicy 진행 중 사이클에 적용되는 정산 조건
+ * @param scheduledPolicy 다음 사이클부터 적용될 수업료 ('OOO원 적용 예정' 배지). 없으면 null
+ * @param policyHistory 정산 조건 변경 이력, 최신순 (예정 줄 포함). 1줄뿐이면 화면은 이력 칸을 숨긴다
  * @param textbooks     교재 (등록 순)
  * @param curriculum    커리큘럼 카드. 4단계 전까지 항상 null
  * @param settings      공유 설정
@@ -41,6 +43,8 @@ public record TutoringDetailResponse(
         Student student,
         CycleItem cycle,
         Policy currentPolicy,
+        ScheduledPolicy scheduledPolicy,
+        List<PolicyHistoryItem> policyHistory,
         List<TextbookItem> textbooks,
         Object curriculum,
         Settings settings,
@@ -97,5 +101,25 @@ public record TutoringDetailResponse(
     // 날짜가 정해지기 전(SENT · OTHER_DATE_REQUESTED)이면 selectedDate · selectedStartTime이 null
     public record Makeup(Long makeupRequestId, MakeupRequestStatus status, LocalDate selectedDate,
                          @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime selectedStartTime) {
+    }
+
+    /**
+     * 다음 사이클부터 적용될 수업료 (2.5.1).
+     *
+     * @param effectiveFromDate 다음 사이클 첫 수업 예상일. 예측할 수 없으면 null
+     */
+    public record ScheduledPolicy(Long policyId, int effectiveCycleNo, LocalDate effectiveFromDate, int tuitionFee,
+                                  int unitPrice) {
+    }
+
+    /**
+     * 변경 이력 한 줄. 'O월 O일 첫 사이클부터 · N회차 · 선불 · OOO원' / 예정이면 'O월 O일 사이클부터 · OOO원 적용 예정'.
+     *
+     * @param effectiveFromDate 적용된 줄은 그 사이클 시작일, 예정 줄은 다음 사이클 첫 수업 예상일 (모르면 null)
+     * @param scheduled         아직 적용 전인 예정 줄
+     */
+    public record PolicyHistoryItem(Long policyId, int effectiveCycleNo, LocalDate effectiveFromDate,
+                                    int settlementSessionCount, PaymentTiming paymentTiming, int tuitionFee,
+                                    boolean scheduled) {
     }
 }
