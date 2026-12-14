@@ -48,6 +48,9 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
     boolean existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(
             Long tutoringId, ParticipantRole role, NotificationConsent notificationConsent);
 
+    // 과외의 삭제되지 않은 참여자 중 그 역할 1명. 학생은 과외당 최대 1명이라 초대 페이지의 숙제 알림 동의 칸에 쓴다.
+    Optional<Participant> findByTutoringIdAndRoleAndRemovedAtIsNull(Long tutoringId, ParticipantRole role);
+
     // 초대 수락: PENDING일 때만 AGREED로 바꾼다. 벌크 UPDATE
     @Modifying
     @Query("""

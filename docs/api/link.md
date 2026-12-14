@@ -8,7 +8,47 @@
 
 링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 지금은 리포트 열기 · 보강 링크 열기 · 교육비 안내 열기에서 처리하고, 수업 계획서 · 과외 안내(L-07) 조회 API도 같은 처리(`ParticipantLinkService.acceptInvite`)를 호출한다. 행동 API(보강 답변 · [입금했어요])는 수락을 처리하지 않는다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
+
+### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
+
+초대 카카오톡(`INVITE` · `INVITE_RESEND`)의 [수업계획서 보기]로 여는 L-07 화면. 학부모가 처음 여는 링크라 위 '첫 입장 초대 수락'을 함께 처리한다. 커리큘럼 · 선생님 소개(4단계)가 생기기 전까지는 '과외 안내'(수업 · 정산 · 다가오는 일정)만 채운다.
+
+```json
+{
+  "tutoringStatus": "ACTIVE",
+  "header": { "teacherName": "한서윤", "subjects": "영어", "studentName": "윤서아" },
+  "plan": null,
+  "info": {
+    "schedules": [ { "dayOfWeek": 1, "startTime": "18:00:00", "endTime": "20:00:00" } ],
+    "textbooks": [ { "name": "수능특강" } ],
+    "settlementSessionCount": 8,
+    "paymentTiming": "PREPAID"
+  },
+  "upcoming": [ { "type": "FIRST_LESSON", "date": "2026-12-15", "startTime": "18:00:00" } ],
+  "homeworkConsent": { "visible": true, "agreed": false }
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `tutoringStatus` | String | `ACTIVE` · `ENDED`. 종료 과외도 링크 만료(종료 + 30일) 전까지 열리므로 프론트가 안내를 바꾸는 데 쓴다 |
+| `header.subjects` | String | 과목 표시 이름 ('영어 · 수학', 기타는 직접 입력값) |
+| `plan` | null | 커리큘럼 · 선생님 소개. 4단계 전까지 항상 `null` |
+| `info.schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일(1=월~7=일) → 시작 시각 순 |
+| `info.textbooks[]` | Array | 사용 중인 교재 (사용 종료 제외), 등록 순 |
+| `info.settlementSessionCount` · `paymentTiming` | Integer · String | 진행 중 사이클에 적용되는 정책의 정산 회차 · 선불/후불 |
+| `upcoming[]` | Array | 다가오는 수업 0~1건 (아래 규칙). 선생님 공유 일정은 PR-9 이후 같은 배열에 더한다 |
+| `homeworkConsent.visible` | Boolean | 숙제 알림 동의 칸을 보일지 |
+| `homeworkConsent.agreed` | Boolean | 학생 참여자의 `guardian_consent_at`이 있으면 true |
+
+- **금액 · 계좌 · 연락처 · 상담 메모를 담지 않는다** (Hi-fi L-07 설명). 교육비는 학부모 교육비 화면에서 본다.
+- `upcoming`: 오늘부터 8주 안에서 **지금 시각 이후** 첫 예정 회차(휴강 제외, 오늘 이미 시작한 수업 제외). 그 회차가 과외의 맨 첫 회차(생성일부터 휴강을 뺀 첫 회차)면 `FIRST_LESSON`, 아니면 `NEXT_LESSON`. 없으면(종료 과외 등) `[]`.
+- `homeworkConsent.visible`: 현재 학년(학년도 기준 계산)이 초1~중2(1~8)이고 번호가 있는 학생 참여자가 있을 때만 true. 학년 '기타'는 나이를 알 수 없어 false. 동의 저장 API는 다음 PR.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
 
 ### 학부모 정산 리포트 열기 — `GET /api/v1/links/{token}/reports/{reportId}` (`200`, `REPORT200_6`)
 
