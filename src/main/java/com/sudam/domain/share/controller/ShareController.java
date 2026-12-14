@@ -1,8 +1,10 @@
 package com.sudam.domain.share.controller;
 
 import com.sudam.domain.share.dto.request.CreateShareRequest;
+import com.sudam.domain.share.dto.response.ShareHistoryResponse;
 import com.sudam.domain.share.dto.response.ShareResponse;
 import com.sudam.domain.share.dto.response.ShareSentResponse;
+import com.sudam.domain.share.enums.ShareHistoryTab;
 import com.sudam.domain.share.exception.code.ShareSuccessCode;
 import com.sudam.domain.share.service.ShareService;
 import com.sudam.global.ApiResponse;
@@ -10,16 +12,20 @@ import com.sudam.global.security.oauth2.CustomOAuth2User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "카카오톡 공유", description = "카카오톡 공유 창에 넣을 정보 생성 API")
+@Tag(name = "카카오톡 공유", description = "카카오톡 공유 정보 생성 · 보냄 처리 · 발송 기록")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/shares")
@@ -48,5 +54,21 @@ public class ShareController {
     public ApiResponse<ShareSentResponse> markSent(@AuthenticationPrincipal CustomOAuth2User principal,
                                                    @PathVariable Long shareId) {
         return ApiResponse.onSuccess(ShareSuccessCode.SHARE_SENT, shareService.markSent(principal.getUserId(), shareId));
+    }
+
+    @Operation(summary = "발송 기록 조회",
+            description = "설정 > 발송 기록의 탭별 목록을 최신순으로 준다. "
+                    + "SENT(보냄) = 보냈고 아직 확인 안 함, CONFIRMED(확인함) = 받는 사람이 링크를 열어 확인함"
+                    + "(정산 리포트 열람 · 초대 수락 · 보강 답변), NOT_SENT(발송 전) = 공유 창만 열고 보낸 것이 확인되지 않음. "
+                    + "예약됨 탭은 예약 발송이 없어 조회하지 않는다.")
+    @GetMapping
+    public ApiResponse<ShareHistoryResponse> findHistory(
+            @AuthenticationPrincipal CustomOAuth2User principal,
+            @RequestParam ShareHistoryTab tab,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "page는 0 이상이어야 합니다.") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "size는 1 이상이어야 합니다.")
+            @Max(value = 50, message = "size는 50 이하여야 합니다.") int size) {
+        return ApiResponse.onSuccess(ShareSuccessCode.SHARE_HISTORY_FOUND,
+                shareService.findHistory(principal.getUserId(), tab, page, size));
     }
 }
