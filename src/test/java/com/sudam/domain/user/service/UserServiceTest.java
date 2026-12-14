@@ -1,6 +1,7 @@
 package com.sudam.domain.user.service;
 
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
+import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
@@ -66,6 +67,8 @@ class UserServiceTest {
     private TutoringDraftRepository tutoringDraftRepository;
     @Mock
     private TeacherIntroRepository teacherIntroRepository;
+    @Mock
+    private CalendarSubscriptionRepository calendarSubscriptionRepository;
 
     @InjectMocks
     private UserService userService;
@@ -291,7 +294,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("탈퇴하면 과외 임시 저장과 소개서(칸 먼저)를 지운다")
+    @DisplayName("탈퇴하면 과외 임시 저장과 소개서(칸 먼저)를 지우고 캘린더 구독 주소를 폐기한다")
     void 탈퇴_삭제() {
         // given
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
@@ -304,5 +307,6 @@ class UserServiceTest {
         inOrder.verify(tutoringDraftRepository).deleteByTeacherId(USER_ID);
         inOrder.verify(teacherIntroRepository).deleteSectionsByTeacherId(USER_ID);
         inOrder.verify(teacherIntroRepository).deleteByTeacherId(USER_ID);
+        verify(calendarSubscriptionRepository).revokeAllByTeacherId(USER_ID);
     }
 }

@@ -1,0 +1,247 @@
+package com.sudam.domain.schedule.service;
+
+import com.sudam.domain.participant.service.LinkTokenGenerator;
+import com.sudam.domain.payment.PaymentFixtures;
+import com.sudam.domain.schedule.dto.response.CalendarSubscriptionResponse;
+import com.sudam.domain.schedule.entity.CalendarSubscription;
+import com.sudam.domain.schedule.entity.TeacherEvent;
+import com.sudam.domain.schedule.enums.CalendarOwnerType;
+import com.sudam.domain.schedule.enums.EventCategory;
+import com.sudam.domain.schedule.exception.ScheduleException;
+import com.sudam.domain.schedule.exception.code.ScheduleErrorCode;
+import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
+import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.enums.SessionType;
+import com.sudam.domain.session.service.LessonCalendar;
+import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.repository.TutoringRepository;
+import com.sudam.domain.user.entity.TeacherProfile;
+import com.sudam.domain.user.enums.Subject;
+import com.sudam.domain.user.repository.TeacherProfileRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("캘린더 구독 주소 · ICS 피드")
+class CalendarServicesTest {
+
+    private static final Long TEACHER_ID = 1L;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 14, 15, 0);
+    private static final LocalDate TODAY = NOW.toLocalDate();
+
+    @Mock private CalendarSubscriptionRepository subscriptionRepository;
+    @Mock private TeacherProfileRepository teacherProfileRepository;
+    @Mock private LinkTokenGenerator tokenGenerator;
+    @Mock private TutoringRepository tutoringRepository;
+    @Mock private TeacherEventRepository eventRepository;
+    @Mock private LessonCalendar lessonCalendar;
+
+    private Clock clock;
+    private TeacherProfile teacher;
+
+    @BeforeEach
+    void setUp() {
+        clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
+        teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+    }
+
+    @Nested
+    @DisplayName("구독 주소")
+    class Subscription {
+
+        private CalendarSubscriptionService service;
+
+        @BeforeEach
+        void setUp() {
+            service = new CalendarSubscriptionService(subscriptionRepository, teacherProfileRepository, tokenGenerator,
+                    clock, "https://api.sudam.app/");
+            given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        }
+
+        @Test
+        @DisplayName("살아 있는 주소가 없으면 새로 발급하고 https · webcal · 구글 주소를 준다")
+        void 처음_발급() {
+            // given
+            given(subscriptionRepository.findByOwnerTypeAndTeacherIdAndRevokedAtIsNull(CalendarOwnerType.TEACHER,
+                    TEACHER_ID)).willReturn(Optional.empty());
+            given(tokenGenerator.generate()).willReturn("tok_abc");
+            given(subscriptionRepository.save(any(CalendarSubscription.class)))
+                    .willAnswer(invocation -> invocation.getArgument(0));
+
+            // when
+            CalendarSubscriptionResponse response = service.current(TEACHER_ID);
+
+            // then
+            assertThat(response.feedUrl()).isEqualTo("https://api.sudam.app/cal/tok_abc.ics");
+            assertThat(response.webcalUrl()).isEqualTo("webcal://api.sudam.app/cal/tok_abc.ics");
+            assertThat(response.googleUrl()).isEqualTo(
+                    "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fapi.sudam.app%2Fcal%2Ftok_abc.ics");
+            assertThat(response.issuedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("살아 있는 주소가 있으면 그대로 준다")
+        void 기존_주소() {
+            // given
+            CalendarSubscription existing = CalendarSubscription.forTeacher(teacher, "tok_old", NOW.minusDays(3));
+            given(subscriptionRepository.findByOwnerTypeAndTeacherIdAndRevokedAtIsNull(CalendarOwnerType.TEACHER,
+                    TEACHER_ID)).willReturn(Optional.of(existing));
+
+            // when
+            CalendarSubscriptionResponse response = service.current(TEACHER_ID);
+
+            // then
+            assertThat(response.feedUrl()).endsWith("/cal/tok_old.ics");
+            then(subscriptionRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("재발급은 이전 주소를 폐기해 먼저 반영한 뒤 새 주소를 만든다")
+        void 재발급() {
+            // given
+            CalendarSubscription existing = CalendarSubscription.forTeacher(teacher, "tok_old", NOW.minusDays(3));
+            given(subscriptionRepository.findByOwnerTypeAndTeacherIdAndRevokedAtIsNull(CalendarOwnerType.TEACHER,
+                    TEACHER_ID)).willReturn(Optional.of(existing));
+            given(tokenGenerator.generate()).willReturn("tok_new");
+            given(subscriptionRepository.save(any(CalendarSubscription.class)))
+                    .willAnswer(invocation -> invocation.getArgument(0));
+
+            // when
+            CalendarSubscriptionResponse response = service.reissue(TEACHER_ID);
+
+            // then
+            assertThat(existing.getRevokedAt()).isEqualTo(NOW);
+            assertThat(response.feedUrl()).endsWith("/cal/tok_new.ics");
+            var order = inOrder(subscriptionRepository);
+            order.verify(subscriptionRepository).flush();
+            order.verify(subscriptionRepository).save(any(CalendarSubscription.class));
+        }
+    }
+
+    @Nested
+    @DisplayName("ICS 피드")
+    class Feed {
+
+        private CalendarFeedService service;
+        private Tutoring seoa;
+
+        @BeforeEach
+        void setUp() {
+            service = new CalendarFeedService(subscriptionRepository, tutoringRepository, eventRepository,
+                    lessonCalendar, clock);
+            seoa = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
+                    .gradeLevel(8).gradeSchoolYear(2026).build();
+            ReflectionTestUtils.setField(seoa, "id", 31L);
+        }
+
+        private LessonSlot slot(Long sessionId, Long scheduleId, LocalDate date, LocalTime start, LocalTime end,
+                                SessionType type, SessionStatus status) {
+            return new LessonSlot(31L, sessionId, scheduleId, date, date, start, end, type, status, null, null, false);
+        }
+
+        @Test
+        @DisplayName("과거 4주 ~ 미래 8주 수업(휴강 · 보강 표시)과 일정을 담고 메모는 넣지 않는다. 가져간 시각을 남긴다")
+        void 피드() {
+            // given
+            CalendarSubscription subscription = CalendarSubscription.forTeacher(teacher, "tok", NOW.minusDays(1));
+            given(subscriptionRepository.findByToken("tok")).willReturn(Optional.of(subscription));
+            given(tutoringRepository.findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(TEACHER_ID,
+                    TutoringStatus.ACTIVE)).willReturn(List.of(seoa));
+            given(lessonCalendar.lessonsOf(List.of(seoa), TODAY.minusWeeks(4), TODAY.plusWeeks(8))).willReturn(List.of(
+                    slot(null, 7L, TODAY, LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR,
+                            SessionStatus.SCHEDULED),
+                    slot(301L, 7L, TODAY.plusDays(7), LocalTime.of(23, 0), LocalTime.of(0, 30), SessionType.REGULAR,
+                            SessionStatus.CANCELED),
+                    slot(302L, null, TODAY.plusDays(9), LocalTime.of(17, 0), LocalTime.of(18, 0), SessionType.MAKEUP,
+                            SessionStatus.SCHEDULED)));
+            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, TODAY.plusDays(3),
+                    "비밀 메모", true);
+            ReflectionTestUtils.setField(exam, "id", 70L);
+            given(eventRepository.findActiveIn(TEACHER_ID, TODAY.minusWeeks(4), TODAY.plusWeeks(8), null))
+                    .willReturn(List.of(exam));
+
+            // when
+            String ics = service.feed("tok");
+
+            // then
+            assertThat(ics).startsWith("BEGIN:VCALENDAR\r\n").endsWith("END:VCALENDAR\r\n");
+            assertThat(ics).contains(
+                    "UID:lesson-31-r7-2026-12-14@sudam.app",
+                    "DTSTART;TZID=Asia/Seoul:20261214T180000",
+                    "DTEND;TZID=Asia/Seoul:20261214T193000",
+                    "SUMMARY:서아 영어 수업",
+                    "SUMMARY:[휴강] 서아 영어 수업",
+                    "DTEND;TZID=Asia/Seoul:20261222T003000",
+                    "UID:lesson-31-s302@sudam.app",
+                    "SUMMARY:[보강] 서아 영어 수업",
+                    "UID:event-70@sudam.app",
+                    "DTSTART;VALUE=DATE:20261217",
+                    "DTEND;VALUE=DATE:20261218",
+                    "SUMMARY:학교 시험 · 서아");
+            assertThat(ics).doesNotContain("비밀 메모").doesNotContain("윤서아");
+            assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("없거나 폐기된 토큰은 SCHEDULE404_4")
+        void 폐기된_토큰() {
+            // given
+            CalendarSubscription revoked = CalendarSubscription.forTeacher(teacher, "old", NOW.minusDays(1));
+            revoked.revoke(NOW);
+            given(subscriptionRepository.findByToken("old")).willReturn(Optional.of(revoked));
+            given(subscriptionRepository.findByToken("nope")).willReturn(Optional.empty());
+
+            // when & then
+            assertThatThrownBy(() -> service.feed("old")).isInstanceOf(ScheduleException.class)
+                    .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
+            assertThatThrownBy(() -> service.feed("nope"))
+                    .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
+        }
+    }
+
+    @Test
+    @DisplayName("이름은 세 글자 이상이면 성을 빼고, 두 글자 이하는 그대로 둔다")
+    void 이름() {
+        assertThat(CalendarFeedService.givenName("윤서아")).isEqualTo("서아");
+        assertThat(CalendarFeedService.givenName("남궁민수")).isEqualTo("궁민수");
+        assertThat(CalendarFeedService.givenName("이준")).isEqualTo("이준");
+    }
+
+    @Test
+    @DisplayName("ICS 글자는 쉼표 · 세미콜론 · 줄바꿈을 이스케이프하고, 75바이트를 넘는 줄은 한글 중간을 자르지 않고 접는다")
+    void ICS_글자() {
+        assertThat(IcsWriter.escape("a,b;c\nd\\")).isEqualTo("a\\,b\\;c\\nd\\\\");
+        String folded = IcsWriter.fold("SUMMARY:" + "가".repeat(40));
+        assertThat(folded).contains("\r\n ");
+        for (String part : folded.split("\r\n")) {
+            assertThat(part.getBytes(java.nio.charset.StandardCharsets.UTF_8).length).isLessThanOrEqualTo(75);
+        }
+        assertThat(folded.replace("\r\n ", "")).isEqualTo("SUMMARY:" + "가".repeat(40));
+    }
+}
