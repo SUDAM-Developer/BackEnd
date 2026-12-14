@@ -1,5 +1,6 @@
 package com.sudam.domain.session.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.SessionStatus;
@@ -86,4 +87,13 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
                                           @Param("status") SessionStatus status,
                                           @Param("after") LocalDate after,
                                           @Param("until") LocalDate until);
+
+    // 과외의 저장된 예정 회차 (보강 예정 · 시간을 바꾼 회차). 수업 종료 때 지운다 (7.1.2 '앞으로의 수업 삭제').
+    @Query("select s.id from Session s where s.tutoring.id = :tutoringId "
+            + "and s.status = com.sudam.domain.session.enums.SessionStatus.SCHEDULED")
+    List<Long> findScheduledIds(@Param("tutoringId") Long tutoringId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Session s where s.id in :ids")
+    int deleteAllByIdIn(@Param("ids") Collection<Long> ids);
 }

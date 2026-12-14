@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -149,20 +150,15 @@ class LessonCalendarTest {
     }
 
     @Test
-    @DisplayName("수업을 종료하면 종료일 뒤의 저장 회차(보강 예정 등)는 찾지 않는다")
-    void 종료_뒤_저장_회차() {
-        // given: 11/2 종료, 11/5 보강 예정 · 11/2 당일 보강
-        Session later = withId(Session.scheduleMakeup(tutoring, TODAY.plusDays(3), LocalTime.of(18, 0),
-                LocalTime.of(19, 0)), 2001L);
-        Session sameDay = withId(Session.scheduleMakeup(tutoring, TODAY, LocalTime.of(20, 0), LocalTime.of(21, 0)),
-                2002L);
-        given(sessionRepository.findById(2001L)).willReturn(Optional.of(later));
-        given(sessionRepository.findById(2002L)).willReturn(Optional.of(sameDay));
-        tutoring.end(TODAY.atTime(17, 0));
+    @DisplayName("종료한 과외는 저장 회차도 계산 회차도 찾지 않는다 (새 기록 불가)")
+    void 종료한_과외() {
+        // given
+        tutoring.end(TODAY.atTime(22, 0));
 
-        // when & then
+        // when & then: 회차를 읽어 보지도 않는다.
         assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2001L))).isEmpty();
-        assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2002L))).isPresent();
+        assertThat(calendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, TODAY))).isEmpty();
+        then(sessionRepository).shouldHaveNoInteractions();
     }
 
     @Test

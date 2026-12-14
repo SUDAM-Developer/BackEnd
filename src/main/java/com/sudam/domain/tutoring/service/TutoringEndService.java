@@ -1,5 +1,7 @@
 package com.sudam.domain.tutoring.service;
 
+import java.util.List;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
@@ -42,9 +44,9 @@ import java.util.Set;
 /**
  * 수업 종료 (7.1.2). 한 트랜잭션에서 과외 행을 잠근 채로 이번 사이클을 정산 · 청구하고 과외를 종료한다.
  *
- * <p>앞으로의 수업: 종료일 뒤의 예정 회차는 계산기가 만들지 않고, 저장된 회차(보강 예정 · 시간을 바꾼 회차)는
- * {@code LessonCalendar.findLesson}이 찾지 않아 기록 · 휴강 · 보강 · 시간 바꾸기가 막힌다. 종료 과외는 일정 탭 · 캘린더 피드 ·
- * 학부모 링크 일정에서도 빠진다. 저장된 회차 행은 보강 요청 · 시간 바꾸기 이력이 참조하고 있어 지우지 않는다.
+ * <p>앞으로의 수업(기능명세서 7.1.2 '앞으로의 수업 · 보강 요청 삭제'): 저장된 예정 회차(보강 예정 · 시간을 바꾼 회차)와
+ * 그 회차를 가리키는 시간 바꾸기 이력 · 보강 요청을 FK 순서대로 지운다. 종료일 뒤의 계산 회차는 계산기가 만들지 않는다.
+ * 종료한 과외는 {@code LessonCalendar.findLesson}이 회차를 찾지 않아 새 기록이 불가하다 (피그마 S13 '새 기록 불가').
  */
 @Service
 @RequiredArgsConstructor
@@ -65,6 +67,7 @@ public class TutoringEndService {
     private final ParticipantRepository participantRepository;
     private final MakeupRequestRepository makeupRequestRepository;
     private final SessionTimeChangeRepository timeChangeRepository;
+    private final SessionRepository sessionRepository;
     private final Clock clock;
 
     /***
@@ -102,10 +105,17 @@ public class TutoringEndService {
         participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(tutoringId)
                 .forEach(participant -> participant.expireLinkAt(linkExpiresAt));
 
-        // 5. 앞으로의 수업 정리: 아직 날짜가 정해지지 않은 보강 요청은 지우고, 보내기 전 시간 바꾸기는 취소한다.
+        // 5. 앞으로의 수업 정리: 날짜를 아직 안 정한 보강 요청을 지우고, 보내기 전 시간 바꾸기를 취소한 뒤
+        //    저장된 예정 회차를 FK 순서(시간 바꾸기 이력 → 보강 요청 → 회차)로 지운다.
         makeupRequestRepository.deleteAll(makeupRequestRepository.findOpenByTutoringId(tutoringId, OPEN_MAKEUP_STATUSES));
         timeChangeRepository.findAllByTutoringIdAndStatus(tutoringId, TimeChangeStatus.REQUESTED)
                 .forEach(SessionTimeChange::cancel);
+        List<Long> scheduledIds = sessionRepository.findScheduledIds(tutoringId);
+        if (!scheduledIds.isEmpty()) {
+            timeChangeRepository.deleteAllBySessionIdIn(scheduledIds);
+            makeupRequestRepository.deleteAllByMakeupSessionIdIn(scheduledIds);
+            sessionRepository.deleteAllByIdIn(scheduledIds);
+        }
 
         return new TutoringEndResponse(tutoringId, tutoring.getStatus(), now, linkExpiresAt, settlement);
     }

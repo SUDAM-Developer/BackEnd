@@ -1,5 +1,7 @@
 package com.sudam.domain.tutoring.service;
 
+import org.mockito.InOrder;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
@@ -54,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
@@ -77,6 +80,7 @@ class TutoringEndServiceTest {
     @Mock private ParticipantRepository participantRepository;
     @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private SessionTimeChangeRepository timeChangeRepository;
+    @Mock private SessionRepository sessionRepository;
 
     private TutoringEndService service;
     private Tutoring tutoring;
@@ -88,7 +92,7 @@ class TutoringEndServiceTest {
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
         service = new TutoringEndService(tutoringRepository, tutoringPolicyRepository, cycleRepository,
                 cycleSessionReader, settlementReportCreator, invoiceRepository, participantRepository,
-                makeupRequestRepository, timeChangeRepository, clock);
+                makeupRequestRepository, timeChangeRepository, sessionRepository, clock);
         tutoring = Tutoring.builder().teacher(PaymentFixtures.teacher(TEACHER_ID, "한서윤"))
                 .subjects(List.of(Subject.ENGLISH)).studentName("윤서아").gradeLevel(10).gradeSchoolYear(2026).build();
         ReflectionTestUtils.setField(tutoring, "id", TUTORING_ID);
@@ -144,6 +148,7 @@ class TutoringEndServiceTest {
         SessionTimeChange requested = mock(SessionTimeChange.class);
         given(timeChangeRepository.findAllByTutoringIdAndStatus(TUTORING_ID, TimeChangeStatus.REQUESTED))
                 .willReturn(List.of(requested));
+        given(sessionRepository.findScheduledIds(TUTORING_ID)).willReturn(List.of(700L, 701L));
 
         // when
         TutoringEndResponse response = service.end(TEACHER_ID, TUTORING_ID, true);
@@ -164,6 +169,11 @@ class TutoringEndServiceTest {
         assertThat(parent.getLinkExpiresAt()).isEqualTo(NOW.plusDays(30));
         then(makeupRequestRepository).should().deleteAll(List.of(open));
         then(requested).should().cancel();
+        // 저장된 예정 회차는 시간 바꾸기 이력 → 보강 요청 → 회차 순서로 지운다 (FK).
+        InOrder order = inOrder(timeChangeRepository, makeupRequestRepository, sessionRepository);
+        order.verify(timeChangeRepository).deleteAllBySessionIdIn(List.of(700L, 701L));
+        order.verify(makeupRequestRepository).deleteAllByMakeupSessionIdIn(List.of(700L, 701L));
+        order.verify(sessionRepository).deleteAllByIdIn(List.of(700L, 701L));
 
         assertThat(response.status()).isEqualTo(TutoringStatus.ENDED);
         assertThat(response.linkExpiresAt()).isEqualTo(NOW.plusDays(30));
@@ -201,6 +211,8 @@ class TutoringEndServiceTest {
         then(settlementReportCreator).should(never()).create(anyLong(), anyLong());
         assertThat(cycle.getStatus()).isEqualTo(CycleStatus.IN_PROGRESS);
         assertThat(tutoring.getStatus()).isEqualTo(TutoringStatus.ENDED);
+        // 지울 예정 회차가 없으면 삭제 쿼리를 보내지 않는다.
+        then(sessionRepository).should(never()).deleteAllByIdIn(any());
     }
 
     @Test

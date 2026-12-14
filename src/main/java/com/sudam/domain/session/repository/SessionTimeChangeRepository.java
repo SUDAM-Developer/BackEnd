@@ -1,5 +1,6 @@
 package com.sudam.domain.session.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.sudam.domain.session.entity.SessionTimeChange;
 import com.sudam.domain.session.enums.TimeChangeStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,4 +33,9 @@ public interface SessionTimeChangeRepository extends JpaRepository<SessionTimeCh
 
     // 과외의 이 상태 요청 전부 (수업 종료 때 보내기 전 요청을 취소한다).
     List<SessionTimeChange> findAllByTutoringIdAndStatus(Long tutoringId, TimeChangeStatus status);
+
+    // 지울 회차를 가리키는 시간 바꾸기 이력 (수업 종료 때 회차보다 먼저 지운다).
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from SessionTimeChange c where c.session.id in :sessionIds")
+    int deleteAllBySessionIdIn(@Param("sessionIds") Collection<Long> sessionIds);
 }

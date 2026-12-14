@@ -104,11 +104,13 @@ public class LessonCalendar {
 
         // 회차의 sessionId가 존재한다면 해당 session을 반환한다.
         // 다른 과외의 회차면 빈 값. 정규 행은 시각이 비어 있을 수 있어 반복 일정 시각으로 채운다.
-        // 수업 종료(7.1.2) 뒤의 저장 회차(보강 예정 · 시간을 바꾼 회차)는 찾지 않는다 → 기록 · 휴강 · 보강 · 시간 바꾸기가 모두 막힌다.
+        // 종료한 과외(7.1.2)는 새 기록이 불가하므로 어떤 회차도 찾지 않는다 → 기록 · 휴강 · 보강 · 시간 바꾸기가 모두 막힌다.
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            return Optional.empty();
+        }
         if (ref.isStored()) {
             return sessionRepository.findById(ref.sessionId())
                     .filter(session -> session.getTutoring().getId().equals(tutoring.getId()))
-                    .filter(session -> !isAfterEnd(tutoring, session.getSessionDate()))
                     .map(this::storedWithScheduleTimes);
         }
 
@@ -201,9 +203,5 @@ public class LessonCalendar {
 
     private static Set<Long> idsOf(Collection<Tutoring> tutorings) {
         return tutorings.stream().map(Tutoring::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-    }
-
-    private static boolean isAfterEnd(Tutoring tutoring, LocalDate date) {
-        return tutoring.getEndedAt() != null && date.isAfter(tutoring.getEndedAt().toLocalDate());
     }
 }
