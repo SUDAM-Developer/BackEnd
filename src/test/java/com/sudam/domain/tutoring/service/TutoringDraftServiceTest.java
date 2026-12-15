@@ -111,7 +111,7 @@ class TutoringDraftServiceTest {
 
     private static PaymentRequestResult pendingResult() {
         return new PaymentRequestResult(new PaymentRequestResponse(60L, PaymentProduct.SUBSCRIPTION, "구독", 4900,
-                "한서윤", PaymentRequestStatus.PENDING, NOW, null), true);
+                "한서윤", PaymentRequestStatus.PENDING, NOW, null, null), true);
     }
 
     @Test

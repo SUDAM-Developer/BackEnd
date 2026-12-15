@@ -1,5 +1,9 @@
 package com.sudam.domain.payment.service;
 
+import static org.mockito.Mockito.mock;
+import com.sudam.domain.consult.exception.ConsultException;
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.payment.config.PaymentProperties;
 import com.sudam.domain.payment.dto.response.CheckoutResponse;
@@ -50,6 +54,8 @@ class PaymentRequestServiceTest {
     private PaymentRequestRepository paymentRequestRepository;
     @Mock
     private TeacherProfileRepository teacherProfileRepository;
+    @Mock
+    private ConsultStudentRepository consultStudentRepository;
 
     private PaymentRequestService service;
     private TeacherProfile teacher;
@@ -57,7 +63,8 @@ class PaymentRequestServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-        service = new PaymentRequestService(paymentRequestRepository, teacherProfileRepository, PROPERTIES, clock);
+        service = new PaymentRequestService(paymentRequestRepository, teacherProfileRepository, PROPERTIES, clock,
+                consultStudentRepository);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
 
@@ -189,5 +196,28 @@ class PaymentRequestServiceTest {
                 .isInstanceOf(PaymentException.class)
                 .extracting(e -> ((PaymentException) e).getErrorCode().getCode())
                 .isEqualTo("PAYMENT404_1");
+    }
+
+    @Test
+    @DisplayName("[커리큘럼 초안 받기]에서 온 결제는 내 상담 학생을 연결하고, 남의 학생이면 CONSULT404_1, 구독이면 무시한다")
+    void 상담_학생_연결() {
+        // given
+        ConsultStudent mine = mock(ConsultStudent.class);
+        given(mine.isOwnedBy(TEACHER_ID)).willReturn(true);
+        given(consultStudentRepository.findById(12L)).willReturn(Optional.of(mine));
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenNoPending(PaymentProduct.CURRICULUM_PASS);
+        given(paymentRequestRepository.save(any(PaymentRequest.class))).willAnswer(inv -> inv.getArgument(0));
+
+        // when
+        PaymentRequestResult result = service.request(TEACHER_ID, PaymentProduct.CURRICULUM_PASS, null, 12L);
+
+        // then
+        assertThat(result.response().consultStudentId()).isEqualTo(12L);
+
+        given(consultStudentRepository.findById(13L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> service.request(TEACHER_ID, PaymentProduct.CURRICULUM_PASS, null, 13L))
+                .isInstanceOf(ConsultException.class)
+                .extracting("errorCode.code").isEqualTo("CONSULT404_1");
     }
 }

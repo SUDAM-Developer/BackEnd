@@ -11,6 +11,7 @@ import com.sudam.domain.consult.enums.PeriodChoice;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.tutoring.entity.Tutoring;
@@ -50,6 +51,7 @@ class ConsultStudentServiceTest {
 
     @Mock private ConsultStudentRepository consultStudentRepository;
     @Mock private TeacherProfileRepository teacherProfileRepository;
+    @Mock private CurriculumRepository curriculumRepository;
 
     private ConsultStudentService service;
     private TeacherProfile teacher;
@@ -57,7 +59,7 @@ class ConsultStudentServiceTest {
     @BeforeEach
     void setUp() {
         service = new ConsultStudentService(consultStudentRepository, teacherProfileRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
 

@@ -71,7 +71,7 @@ class TutoringDraftControllerTest {
         // given
         given(tutoringDraftService.save(eq(TEACHER_ID), any())).willReturn(new TutoringDraftSaveResponse(7L, "박도윤",
                 new PaymentRequestResponse(60L, PaymentProduct.SUBSCRIPTION, "구독", 4900, "한서윤",
-                        PaymentRequestStatus.PENDING, LocalDateTime.of(2026, 12, 14, 14, 10), null)));
+                        PaymentRequestStatus.PENDING, LocalDateTime.of(2026, 12, 14, 14, 10), null, null)));
 
         // when & then
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY).with(teacher()))

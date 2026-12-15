@@ -52,14 +52,14 @@ class PaymentRequestControllerTest {
 
     private static PaymentRequestResponse pending() {
         return new PaymentRequestResponse(50L, PaymentProduct.BUNDLE, "소개서 전문 + 커리큘럼", 12900, "한서윤",
-                PaymentRequestStatus.PENDING, LocalDateTime.of(2026, 12, 14, 14, 10), null);
+                PaymentRequestStatus.PENDING, LocalDateTime.of(2026, 12, 14, 14, 10), null, null);
     }
 
     @Test
     @DisplayName("새 결제 요청은 201 · PAYMENT201_1이다")
     void 새_요청() throws Exception {
         // given
-        given(paymentRequestService.request(TEACHER_ID, PaymentProduct.BUNDLE))
+        given(paymentRequestService.request(TEACHER_ID, PaymentProduct.BUNDLE, null, null))
                 .willReturn(new PaymentRequestResult(pending(), true));
 
         // when & then
@@ -77,7 +77,7 @@ class PaymentRequestControllerTest {
     @DisplayName("같은 상품이 이미 승인 대기면 200 · PAYMENT200_2로 기존 요청을 준다")
     void 이미_요청함() throws Exception {
         // given
-        given(paymentRequestService.request(TEACHER_ID, PaymentProduct.BUNDLE))
+        given(paymentRequestService.request(TEACHER_ID, PaymentProduct.BUNDLE, null, null))
                 .willReturn(new PaymentRequestResult(pending(), false));
 
         // when & then
@@ -97,7 +97,7 @@ class PaymentRequestControllerTest {
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("COMMON400"))
                 .andExpect(jsonPath("$.result.product").value("상품을 선택해 주세요."));
-        then(paymentRequestService).should(never()).request(anyLong(), any());
+        then(paymentRequestService).should(never()).request(anyLong(), any(), any(), any());
     }
 
     @Test
