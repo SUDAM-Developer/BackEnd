@@ -1,5 +1,6 @@
 package com.sudam.global.config;
 
+import com.sudam.global.idempotency.IdempotencyInterceptor;
 import com.sudam.global.security.exception.CustomAccessDeniedHandler;
 import com.sudam.global.security.exception.CustomAuthenticationEntryPoint;
 import com.sudam.global.security.filter.JwtAuthenticationFilter;
@@ -95,7 +96,13 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        // 멱등 키는 표준 헤더가 아니라 브라우저가 사전 요청으로 먼저 묻는다. 여기 없으면 웹(PWA 포함)에서 실제 요청이 나가지 않는다.
+        configuration.setAllowedHeaders(List.of(
+                HttpHeaders.AUTHORIZATION,
+                HttpHeaders.CONTENT_TYPE,
+                IdempotencyInterceptor.HEADER));
+        // 같은 키로 다시 보낸 요청의 응답인지 프론트 JS가 읽을 수 있게 연다.
+        configuration.setExposedHeaders(List.of(IdempotencyInterceptor.REPLAYED_HEADER));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

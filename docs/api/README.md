@@ -240,6 +240,7 @@
 - 선택인 API는 헤더가 없으면 멱등 처리 없이 그대로 실행한다. 헤더가 있는데 UUID가 아니면 선택이어도 `IDEMPOTENCY400_1`.
 - 4xx 응답은 저장하지 않아 고친 요청을 같은 키로 다시 보낼 수 있다.
 - 5xx 응답이면 처리 중 표시를 **2분** 유지해, 그동안 같은 키는 `IDEMPOTENCY409_1`이다. 저장은 끝났는데 응답만 실패한 경우의 즉시 재실행을 막기 위해서다. 2분이 지나 같은 키로 보내면 다시 실행된다.
+- 웹(PWA 포함)에서 부를 수 있게 CORS가 요청 헤더 `Idempotency-Key`를 허용하고, 응답 헤더 `Idempotent-Replayed`를 노출한다(`Access-Control-Expose-Headers`). 허용 출처는 프로파일별 `app.cors.allowed-origins`다.
 
 적용 API
 
