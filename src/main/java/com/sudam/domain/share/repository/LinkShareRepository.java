@@ -40,6 +40,12 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
     // 로그인한 선생님의 공유 기록만 찾는다 (teacher_profiles.id = users.id).
     Optional<LinkShare> findByIdAndTeacherId(Long id, Long teacherId);
 
+    // 선생님의 REQUESTED 공유
+    long countByTeacherIdAndStatus(Long teacherId, ShareStatus status);
+
+    // 홈 할 일 '안 보낸 카톡'을 누르면 열 가장 오래된 카드.
+    Optional<LinkShare> findFirstByTeacherIdAndStatusOrderByRequestedAtAsc(Long teacherId, ShareStatus status);
+
     // 발송 기록 '보냄': SENT 중 확인함이 아닌 것. 보낸 시각 최신순.
     @Query(value = "select s" + HISTORY_FROM
             + "where s.teacher.id = :teacherId and s.status = com.sudam.domain.share.enums.ShareStatus.SENT"

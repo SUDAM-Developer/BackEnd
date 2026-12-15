@@ -33,6 +33,15 @@ public interface SettlementReportRepository extends JpaRepository<SettlementRepo
             """)
     List<SettlementReport> findAllOfTeacher(@Param("teacherId") Long teacherId);
 
+    // 선생님의 과외에서 발송 전(GENERATED) 상태의 리포트.
+    @Query("""
+            select count(r) from SettlementReport r
+            where r.tutoring.teacher.id = :teacherId
+              and r.tutoring.deletedAt is null
+              and r.status = :status
+            """)
+    long countOfTeacherByStatus(@Param("teacherId") Long teacherId, @Param("status") ReportStatus status);
+
     // 코멘트 저장과 발송 확인이 동시에 들어와도 서로 덮어쓰지 않도록 리포트 행을 잠근다 (SELECT … FOR UPDATE).
     // 과외는 join fetch하지 않는다. 함께 잠그면 과외 행을 잠그는 정산 · 사이클 처리와 엉킬 수 있다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
