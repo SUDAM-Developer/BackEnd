@@ -15,6 +15,7 @@ public enum ScheduleSuccessCode implements BaseSuccessCode {
     EVENT_DELETED(HttpStatus.OK, "SCHEDULE200_4", "일정을 삭제했습니다."),
     CALENDAR_SUBSCRIPTION_FOUND(HttpStatus.OK, "SCHEDULE200_5", "캘린더 구독 주소를 조회했습니다."),
     CALENDAR_SUBSCRIPTION_REISSUED(HttpStatus.OK, "SCHEDULE200_6", "캘린더 구독 주소를 다시 발급했습니다."),
+    PARENT_CALENDAR_SUBSCRIPTION_FOUND(HttpStatus.OK, "SCHEDULE200_7", "학부모 캘린더 구독 주소를 조회했습니다."),
     EVENT_CREATED(HttpStatus.CREATED, "SCHEDULE201_1", "일정을 추가했습니다."),
     ;
 

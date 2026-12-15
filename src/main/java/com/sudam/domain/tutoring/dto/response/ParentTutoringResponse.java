@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.dto.response;
 
+import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.enums.UpcomingType;
@@ -16,7 +17,7 @@ import java.util.List;
  * @param header          선생님 이름 · 과목 · 학생 이름
  * @param plan            커리큘럼 · 선생님 소개. 4단계 전까지 항상 null
  * @param info            수업 · 정산 안내
- * @param upcoming        다가오는 수업. 없으면 빈 배열
+ * @param upcoming        다가오는 수업 0~1건 + 공유 일정. 날짜 순, 없으면 빈 배열
  * @param homeworkConsent 숙제 알림 동의 칸 표시 여부 · 현재 상태
  */
 public record ParentTutoringResponse(
@@ -42,7 +43,16 @@ public record ParentTutoringResponse(
     public record TextbookItem(String name) {
     }
 
-    public record Upcoming(UpcomingType type, LocalDate date, LocalTime startTime) {
+    // 수업은 startTime이 있고 category가 null, 공유 일정(SHARED_EVENT)은 startTime이 null이고 category가 있다.
+    public record Upcoming(UpcomingType type, LocalDate date, LocalTime startTime, EventCategory category) {
+
+        public Upcoming(UpcomingType type, LocalDate date, LocalTime startTime) {
+            this(type, date, startTime, null);
+        }
+
+        public static Upcoming sharedEvent(LocalDate date, EventCategory category) {
+            return new Upcoming(UpcomingType.SHARED_EVENT, date, null, category);
+        }
     }
 
     public record HomeworkConsent(boolean visible, boolean agreed) {

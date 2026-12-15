@@ -2,6 +2,7 @@ package com.sudam.domain.tutoring.controller;
 
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
+import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
@@ -61,6 +62,11 @@ class ParentTutoringControllerTest {
                 .andExpect(jsonPath("$.result.info.paymentTiming").value("PREPAID"))
                 .andExpect(jsonPath("$.result.upcoming[0].type").value("FIRST_LESSON"))
                 .andExpect(jsonPath("$.result.upcoming[0].date").value("2026-12-15"))
+                .andExpect(jsonPath("$.result.upcoming[0].category").value(nullValue()))
+                .andExpect(jsonPath("$.result.upcoming[1].type").value("SHARED_EVENT"))
+                .andExpect(jsonPath("$.result.upcoming[1].date").value("2026-12-21"))
+                .andExpect(jsonPath("$.result.upcoming[1].startTime").value(nullValue()))
+                .andExpect(jsonPath("$.result.upcoming[1].category").value("EXAM"))
                 .andExpect(jsonPath("$.result.homeworkConsent.visible").value(true));
     }
 
@@ -75,7 +81,8 @@ class ParentTutoringControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.info.tuitionFee").doesNotExist())
                 .andExpect(jsonPath("$..accountNumber").isEmpty())
-                .andExpect(jsonPath("$..phone").isEmpty());
+                .andExpect(jsonPath("$..phone").isEmpty())
+                .andExpect(jsonPath("$..memo").isEmpty());
     }
 
     @Test
@@ -100,7 +107,8 @@ class ParentTutoringControllerTest {
                         List.of(new ParentTutoringResponse.Schedule(1, LocalTime.of(18, 0), LocalTime.of(20, 0))),
                         List.of(new ParentTutoringResponse.TextbookItem("수능특강")), 8, PaymentTiming.PREPAID),
                 List.of(new ParentTutoringResponse.Upcoming(UpcomingType.FIRST_LESSON, LocalDate.of(2026, 12, 15),
-                        LocalTime.of(18, 0))),
+                        LocalTime.of(18, 0)),
+                        ParentTutoringResponse.Upcoming.sharedEvent(LocalDate.of(2026, 12, 21), EventCategory.EXAM)),
                 new ParentTutoringResponse.HomeworkConsent(true, false));
     }
 

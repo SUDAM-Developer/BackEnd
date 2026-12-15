@@ -69,6 +69,15 @@ public class CalendarSubscription extends BaseTimeEntity {
         return subscription;
     }
 
+    public static CalendarSubscription forParticipant(Participant participant, String token, LocalDateTime issuedAt) {
+        CalendarSubscription subscription = new CalendarSubscription();
+        subscription.ownerType = CalendarOwnerType.PARTICIPANT;
+        subscription.participant = participant;
+        subscription.token = token;
+        subscription.issuedAt = issuedAt;
+        return subscription;
+    }
+
     public void revoke(LocalDateTime at) {
         this.revokedAt = at;
     }

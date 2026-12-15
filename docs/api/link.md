@@ -25,7 +25,10 @@
     "settlementSessionCount": 8,
     "paymentTiming": "PREPAID"
   },
-  "upcoming": [ { "type": "FIRST_LESSON", "date": "2026-12-15", "startTime": "18:00:00" } ],
+  "upcoming": [
+    { "type": "FIRST_LESSON", "date": "2026-12-15", "startTime": "18:00:00", "category": null },
+    { "type": "SHARED_EVENT", "date": "2026-12-22", "startTime": null, "category": "EXAM" }
+  ],
   "homeworkConsent": { "visible": true, "agreed": false }
 }
 ```
@@ -38,13 +41,44 @@
 | `info.schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일(1=월~7=일) → 시작 시각 순 |
 | `info.textbooks[]` | Array | 사용 중인 교재 (사용 종료 제외), 등록 순 |
 | `info.settlementSessionCount` · `paymentTiming` | Integer · String | 진행 중 사이클에 적용되는 정책의 정산 회차 · 선불/후불 |
-| `upcoming[]` | Array | 다가오는 수업 0~1건 (아래 규칙). 선생님 공유 일정은 PR-9 이후 같은 배열에 더한다 |
+| `upcoming[]` | Array | L-07 '다가오는 일정'. 다가오는 수업 0~1건 + 선생님이 공유한 일정 (아래 규칙) |
+| `upcoming[].type` | String | `FIRST_LESSON` · `NEXT_LESSON` · `SHARED_EVENT`(공유 일정) |
+| `upcoming[].startTime` | String \| null | 수업 시작 시각. 공유 일정은 하루 일정이라 `null` |
+| `upcoming[].category` | String \| null | 공유 일정 종류 `EXAM`(학교 시험) · `TEXTBOOK_FEE`(교재비) · `BIRTHDAY`(생일) · `CONSULT`(상담) · `ETC`(기타). 수업은 `null` |
 | `homeworkConsent.visible` | Boolean | 숙제 알림 동의 칸을 보일지 |
 | `homeworkConsent.agreed` | Boolean | 학생 참여자의 `guardian_consent_at`이 있으면 true |
 
 - **금액 · 계좌 · 연락처 · 상담 메모를 담지 않는다** (Hi-fi L-07 설명). 교육비는 학부모 교육비 화면에서 본다.
-- `upcoming`: 오늘부터 8주 안에서 **지금 시각 이후** 첫 예정 회차(휴강 제외, 오늘 이미 시작한 수업 제외). 그 회차가 과외의 맨 첫 회차(생성일부터 휴강을 뺀 첫 회차)면 `FIRST_LESSON`, 아니면 `NEXT_LESSON`. 없으면(종료 과외 등) `[]`.
+- `upcoming` 수업: 오늘부터 8주 안에서 **지금 시각 이후** 첫 예정 회차(휴강 제외, 오늘 이미 시작한 수업 제외). 그 회차가 과외의 맨 첫 회차(생성일부터 휴강을 뺀 첫 회차)면 `FIRST_LESSON`, 아니면 `NEXT_LESSON`.
+- `upcoming` 공유 일정(#137, 9.2.5): 이 과외의 선생님 일정 중 '학부모님 링크에도 보이기'(`share_with_parent`)를 켠 · 지우지 않은 것, 오늘부터 8주 안. **종류 · 날짜만** 담고 메모는 넣지 않는다.
+- 정렬은 날짜 순, 같은 날이면 수업이 먼저다. 종료한 과외는 수업 · 공유 일정 모두 없이 `[]`.
 - `homeworkConsent.visible`: 현재 학년(학년도 기준 계산)이 초1~중2(1~8)이고 번호가 있는 학생 참여자가 있을 때만 true. 학년 '기타'는 나이를 알 수 없어 false. 동의 저장 API는 다음 PR.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+
+### 학부모 캘린더 구독 주소 — `POST /api/v1/links/{token}/calendar-subscription` (`200`, `SCHEDULE200_7`)
+
+L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱을 설치하지 않은 학부모도 구글 · 애플 캘린더로 수업 일정을 구독한다. 그 학부모의 살아 있는 주소가 있으면 그대로, 없으면 새로 발급한다 (학부모마다 1개, `calendar_subscriptions.owner_type = PARTICIPANT`). 요청 본문은 없다.
+
+```json
+{
+  "feedUrl": "https://api.sudam.app/cal/{token}.ics",
+  "webcalUrl": "webcal://api.sudam.app/cal/{token}.ics",
+  "googleUrl": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fapi.sudam.app%2Fcal%2F{token}.ics",
+  "issuedAt": "2026-12-14T15:00:00"
+}
+```
+
+- 응답 모양은 선생님 구독 주소([schedule.md](./schedule.md#캘린더-구독-512))와 같다. [구글 캘린더]는 `googleUrl`, [애플 캘린더]는 `webcalUrl`을 연다.
+- 구독했는지는 서버에 남기지 않는다. 버튼 자리의 '내 캘린더에 수업 일정을 구독했어요 ✓'는 프론트가 같은 기기에 기억한다 (L-07 설명).
+- 행동 API라 초대 수락은 하지 않는다 (`resolveParent`만). 학부모가 스스로 재발급하는 API는 없다. 선생님이 링크를 재발급하거나 받는 사람을 삭제하면 그 학부모의 구독도 폐기된다 (`CalendarSubscriptionService.revokeForParticipant`, #124에서 호출).
+- 피드(`GET /cal/{token}.ics`) 내용
+  - 범위는 오늘 기준 과거 4주 ~ 미래 8주다. 그 과외 하나의 수업 · 휴강(`[휴강] …`) · 보강(`[보강] …`) · 시간 변경과 공유 일정(종일, 제목은 종류만 '학교 시험')을 담는다.
+  - 수업 제목은 과목만 넣는다: `영어 수업 (수담)`. **학생 이름 · 금액 · 메모는 넣지 않는다.**
+  - 종료한 과외는 지금 이후 수업 · 일정을 뺀다.
+  - 링크가 닫히면(참여자 삭제 · 과외 삭제 · 종료 + 30일 만료) 피드도 404 `SCHEDULE404_4`다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |

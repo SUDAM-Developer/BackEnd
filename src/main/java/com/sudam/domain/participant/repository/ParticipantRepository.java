@@ -3,7 +3,9 @@ package com.sudam.domain.participant.repository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantRole;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -53,6 +55,11 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
 
     // 과외의 삭제되지 않은 참여자 중 그 역할 1명. 학생은 과외당 최대 1명이라 초대 페이지의 숙제 알림 동의 칸에 쓴다.
     Optional<Participant> findByTutoringIdAndRoleAndRemovedAtIsNull(Long tutoringId, ParticipantRole role);
+
+    // 참여자 한 명의 값을 읽고 바꾸는 흐름을 한 번에 하나만 통과시킨다 (학부모 캘린더 구독 주소 발급).
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Participant p where p.id = :id")
+    Optional<Participant> findByIdForUpdate(@Param("id") Long id);
 
     // 초대 수락: PENDING일 때만 AGREED로 바꾼다. 벌크 UPDATE
     @Modifying

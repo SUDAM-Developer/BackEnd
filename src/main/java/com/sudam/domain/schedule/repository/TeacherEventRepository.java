@@ -21,4 +21,14 @@ public interface TeacherEventRepository extends JpaRepository<TeacherEvent, Long
             """)
     List<TeacherEvent> findActiveIn(@Param("teacherId") Long teacherId, @Param("from") LocalDate from,
                                     @Param("to") LocalDate to, @Param("tutoringId") Long tutoringId);
+
+    // 학부모에게 공유한 과외 일정 (삭제 제외), 날짜 → 등록순. 학부모 링크 '다가오는 일정'과 학부모 캘린더 피드가 쓴다.
+    @Query("""
+            select e from TeacherEvent e
+            where e.tutoring.id = :tutoringId and e.shareWithParent = true and e.deletedAt is null
+              and e.eventDate between :from and :to
+            order by e.eventDate, e.id
+            """)
+    List<TeacherEvent> findSharedIn(@Param("tutoringId") Long tutoringId, @Param("from") LocalDate from,
+                                    @Param("to") LocalDate to);
 }

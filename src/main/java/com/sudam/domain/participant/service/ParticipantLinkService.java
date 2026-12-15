@@ -31,13 +31,23 @@ public class ParticipantLinkService {
     public Participant resolveParent(String linkToken) {
         LocalDateTime now = LocalDateTime.now(clock);
         return participantRepository.findWithTutoringByLinkToken(linkToken)
-                .filter(participant -> participant.getRemovedAt() == null)
-                .filter(participant -> !participant.getTutoring().isDeleted())
-                // 진행 중인 과외는 만료가 없고(NULL), 수업을 마치면 종료일 + 30일까지만 열린다.
-                .filter(participant -> participant.getLinkExpiresAt() == null
-                        || participant.getLinkExpiresAt().isAfter(now))
-                .filter(participant -> participant.getRole() == ParticipantRole.PARENT)
+                .filter(participant -> isOpenParentLink(participant, now))
                 .orElseThrow(() -> new ParticipantException(ParticipantErrorCode.LINK_NOT_FOUND));
+    }
+
+    /***
+     * 함수 기능: 학부모 링크가 지금 열리는 상태인지 확인한다. 링크 토큰이 아닌 다른 열쇠(캘린더 구독 토큰)로
+     *          학부모 화면 데이터를 내보낼 때도 같은 기준을 쓴다.
+     * @param participant 확인할 참여자 (과외를 읽는다)
+     * @param now 지금 시각
+     * @return 삭제 안 됨 · 과외 삭제 안 됨 · 만료 전 · 학부모면 true
+     */
+    public boolean isOpenParentLink(Participant participant, LocalDateTime now) {
+        return participant.getRemovedAt() == null
+                && !participant.getTutoring().isDeleted()
+                // 진행 중인 과외는 만료가 없고(NULL), 수업을 마치면 종료일 + 30일까지만 열린다.
+                && (participant.getLinkExpiresAt() == null || participant.getLinkExpiresAt().isAfter(now))
+                && participant.getRole() == ParticipantRole.PARENT;
     }
 
     /***

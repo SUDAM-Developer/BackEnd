@@ -7,6 +7,9 @@ import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.schedule.entity.TeacherEvent;
+import com.sudam.domain.schedule.enums.EventCategory;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
@@ -77,6 +80,7 @@ class ParentTutoringServiceTest {
     @Mock private TextbookRepository textbookRepository;
     @Mock private TutoringPolicyRepository tutoringPolicyRepository;
     @Mock private LessonCalendar lessonCalendar;
+    @Mock private TeacherEventRepository teacherEventRepository;
 
     private ParentTutoringService parentTutoringService;
     private Tutoring tutoring;
@@ -86,7 +90,7 @@ class ParentTutoringServiceTest {
     void setUp() {
         parentTutoringService = new ParentTutoringService(participantLinkService, participantRepository,
                 tutoringScheduleRepository, textbookRepository, tutoringPolicyRepository, lessonCalendar,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                teacherEventRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(10, TODAY);
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
     }
@@ -199,6 +203,61 @@ class ParentTutoringServiceTest {
         assertThat(response.upcoming()).isEmpty();
     }
 
+    @Test
+    @DisplayName("공유 일정은 오늘부터 8주 범위로 찾아 다가오는 수업과 날짜 순으로 섞고, 같은 날이면 수업이 먼저다")
+    void 공유_일정을_다가오는_수업과_날짜_순으로_섞는다() {
+        // given
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of(slot(LocalDate.of(2026, 12, 17), 18, SessionStatus.SCHEDULED)));
+        given(teacherEventRepository.findSharedIn(TUTORING_ID, TODAY, TODAY.plusDays(SEARCH_DAYS))).willReturn(List.of(
+                event(EventCategory.CONSULT, LocalDate.of(2026, 12, 16)),
+                event(EventCategory.EXAM, LocalDate.of(2026, 12, 17))));
+
+        // when
+        ParentTutoringResponse response = parentTutoringService.get(TOKEN);
+
+        // then — 메모는 응답에 담기지 않는다 (종류 · 날짜만)
+        assertThat(response.upcoming()).containsExactly(
+                ParentTutoringResponse.Upcoming.sharedEvent(LocalDate.of(2026, 12, 16), EventCategory.CONSULT),
+                new ParentTutoringResponse.Upcoming(UpcomingType.FIRST_LESSON, LocalDate.of(2026, 12, 17),
+                        LocalTime.of(18, 0)),
+                ParentTutoringResponse.Upcoming.sharedEvent(LocalDate.of(2026, 12, 17), EventCategory.EXAM));
+        assertThat(response.upcoming().get(0).startTime()).isNull();
+        assertThat(response.upcoming().get(1).category()).isNull();
+    }
+
+    @Test
+    @DisplayName("다가오는 수업이 없어도 공유 일정은 보인다")
+    void 수업이_없어도_공유_일정은_보인다() {
+        // given
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of());
+        given(teacherEventRepository.findSharedIn(TUTORING_ID, TODAY, TODAY.plusDays(SEARCH_DAYS)))
+                .willReturn(List.of(event(EventCategory.EXAM, LocalDate.of(2027, 1, 5))));
+
+        // when
+        ParentTutoringResponse response = parentTutoringService.get(TOKEN);
+
+        // then
+        assertThat(response.upcoming()).containsExactly(
+                ParentTutoringResponse.Upcoming.sharedEvent(LocalDate.of(2027, 1, 5), EventCategory.EXAM));
+    }
+
+    @Test
+    @DisplayName("종료한 과외는 공유 일정도 찾지 않는다")
+    void 종료_과외는_공유_일정도_없다() {
+        // given
+        tutoring.end(NOW.minusDays(3));
+        givenTutoringData(null);
+
+        // when
+        ParentTutoringResponse response = parentTutoringService.get(TOKEN);
+
+        // then
+        assertThat(response.upcoming()).isEmpty();
+        then(teacherEventRepository).should(never()).findSharedIn(any(), any(), any());
+    }
+
     @ParameterizedTest(name = "학년 {0} · 학생 {1} · 번호 {2} → 표시 {3}")
     @CsvSource(nullValues = "null", value = {
             "8, true, 01000000003, true",
@@ -303,6 +362,10 @@ class ParentTutoringServiceTest {
         return withId(TutoringPolicy.builder().tutoring(tutoring).effectiveCycleNo(1).settlementSessionCnt(8)
                 .paymentTiming(PaymentTiming.PREPAID).tuitionFee(360_000).bankCode("004").bankName("국민은행")
                 .accountNumber("123-456-781492").accountHolder("한서윤").build(), 5L);
+    }
+
+    private TeacherEvent event(EventCategory category, LocalDate date) {
+        return TeacherEvent.create(tutoring.getTeacher(), tutoring, category, date, "비공개 메모", true);
     }
 
     private LessonSlot slot(LocalDate date, int startHour, SessionStatus status) {
