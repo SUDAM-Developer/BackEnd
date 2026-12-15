@@ -2,6 +2,8 @@ package com.sudam.domain.onboarding.service;
 
 import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.entity.TeacherIntro;
 import com.sudam.domain.intro.enums.IntroFillStatus;
 import com.sudam.domain.intro.enums.IntroSectionKey;
@@ -40,7 +42,7 @@ import java.util.List;
  * 가입 단계 선택(1.1.5)과 첫 과외 준비 상태(11.1.1 준비 카드 · 11.1.2 준비 중 홈 · 탭 잠금).
  * 단계 완료 · 잠금은 저장하지 않고 조회 때 계산한다 (ERD prep.md · account.md).
  *
- * <p>커리큘럼(curricula)이 아직 없어서 ② 학생 정보 · ③ 커리큘럼 · ④ 과외 만들기는 항상 미완료다. 커리큘럼 작업에서 채운다.
+ * <p>② 학생 정보는 커리큘럼을 받으면 완료다(#149). ③ 커리큘럼 · ④ 과외 만들기 완료는 과외로 넘기기 작업(B2-b)에서 채운다.
  */
 @Service
 @RequiredArgsConstructor
@@ -50,6 +52,7 @@ public class OnboardingService {
     static final int STEP_COUNT = 4;
     // ② 학생 정보 넣기 (0부터 센 순서)
     private static final int STUDENT_INFO_STEP = 1;
+    private static final int CURRICULUM_STEP = 2;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
@@ -58,6 +61,7 @@ public class OnboardingService {
     private final PaymentSummaryReader paymentSummaryReader;
     private final PaymentProperties paymentProperties;
     private final Clock clock;
+    private final CurriculumRepository curriculumRepository;
 
     /***
      * 함수 기능: 가입 마지막 단계를 저장하고 첫 과외 준비 상태를 돌려준다. 다시 고르면 덮어쓴다.
@@ -121,8 +125,14 @@ public class OnboardingService {
         boolean hasTutoring = tutoringRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(profile.getId())
                 .isPresent();
 
-        // 완료 여부: ① 소개서 전문 열림. ②~④는 커리큘럼 작업 전까지 미완료.
-        boolean[] done = {introState == IntroState.UNLOCKED, false, false, false};
+        // ② 커리큘럼을 받음 = 한 번이라도 생성에 성공한 커리큘럼 (ERD prep.md). 실패만 한 행은 세지 않는다.
+        Long lastCurriculumId = curriculumRepository
+                .findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(profile.getId())
+                .map(Curriculum::getId)
+                .orElse(null);
+
+        // 완료 여부: ① 소개서 전문 열림, ② 커리큘럼을 받음. ③ 과외로 넘기기 · ④ 커리큘럼으로 만든 과외는 다음 작업(B2-b).
+        boolean[] done = {introState == IntroState.UNLOCKED, lastCurriculumId != null, false, false};
         String[] subtitles = {
                 introSubtitle(introState),
                 pass == null ? "학생을 찾으면 상담에서 들은 내용으로"
@@ -133,7 +143,7 @@ public class OnboardingService {
         OnboardingScreen[] screens = {
                 introScreen(introState),
                 OnboardingScreen.STUDENT_INFO,
-                OnboardingScreen.STUDENT_INFO,
+                lastCurriculumId != null ? OnboardingScreen.CURRICULUM : OnboardingScreen.STUDENT_INFO,
                 hasTutoring ? OnboardingScreen.STUDENT_TAB : OnboardingScreen.STUDENT_INFO};
 
         // 강조는 아직 안 한 첫 단계 하나 (순서대로 하지 않아도 된다).
@@ -151,8 +161,17 @@ public class OnboardingService {
                 .map(ConsultStudent::getId)
                 .orElse(null);
         for (int i = 0; i < STEP_COUNT; i++) {
-            Target target = i == STUDENT_INFO_STEP ? new Target(screens[i], lastConsultStudentId)
-                    : Target.of(screens[i]);
+            Target target;
+            if (i == STUDENT_INFO_STEP) {
+                target = Target.consultStudent(screens[i], lastConsultStudentId);
+            } else if (i == CURRICULUM_STEP && lastCurriculumId != null) {
+                // ③ 커리큘럼 받기: 커리큘럼이 있으면 그 커리큘럼(T-27), 없으면 학생 정보(T-26).
+                target = Target.curriculum(lastCurriculumId);
+            } else if (i == CURRICULUM_STEP) {
+                target = Target.consultStudent(screens[i], lastConsultStudentId);
+            } else {
+                target = Target.of(screens[i]);
+            }
             steps.add(new Step(i + 1, done[i], i == highlight, subtitles[i], target));
         }
         return List.copyOf(steps);

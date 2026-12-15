@@ -1,7 +1,9 @@
 package com.sudam.domain.consult.repository;
 
 import com.sudam.domain.consult.entity.ConsultStudent;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,4 +19,9 @@ public interface ConsultStudentRepository extends JpaRepository<ConsultStudent, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from ConsultStudent c where c.teacher.id = :teacherId")
     int deleteByTeacherId(@Param("teacherId") Long teacherId);
+
+    // [커리큘럼 초안 받기]를 한 줄로 세운다 (SELECT … FOR UPDATE). 같은 학생을 두 번 눌러도 생성은 하나만 진행된다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ConsultStudent c where c.id = :id")
+    Optional<ConsultStudent> findByIdForUpdate(@Param("id") Long id);
 }

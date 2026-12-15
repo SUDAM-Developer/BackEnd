@@ -9,6 +9,8 @@ import com.sudam.domain.consult.enums.PeriodChoice;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.tutoring.service.GradeLabel;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -24,7 +26,7 @@ import java.time.LocalDate;
 
 /**
  * 첫 과외 준비 ② '학생 정보 넣기' (11.3.1 T-26). [커리큘럼 초안 받기]는 이 저장(이미 있으면 수정) 뒤에 커리큘럼 초안을 부른다.
- * 커리큘럼 · 이용권은 커리큘럼 작업이 맡는다. 그 전까지 응답의 curriculumId는 항상 null이다.
+ * 커리큘럼 생성 · 이용권은 curriculum 도메인이 맡는다. 응답의 curriculumId는 한 번이라도 생성에 성공한 커리큘럼이다.
  */
 @Service
 @RequiredArgsConstructor
@@ -36,6 +38,7 @@ public class ConsultStudentService {
     private final ConsultStudentRepository consultStudentRepository;
     private final TeacherProfileRepository teacherProfileRepository;
     private final Clock clock;
+    private final CurriculumRepository curriculumRepository;
 
     /***
      * 함수 기능: 상담 학생 정보를 새로 저장한다.
@@ -84,7 +87,7 @@ public class ConsultStudentService {
                 consultStudent.getPeriodWeeks(),
                 consultStudent.getLessonsPerWeek(),
                 consultStudent.getConsultMemo(),
-                null,
+                curriculumIdOf(consultStudent.getId()),
                 consultStudent.getTutoring() == null ? null : consultStudent.getTutoring().getId(),
                 consultStudent.isReadOnly(),
                 consultStudent.getCreatedAt(),
@@ -142,8 +145,17 @@ public class ConsultStudentService {
                 .build();
     }
 
-    private static ConsultStudentSaveResponse toSaveResponse(ConsultStudent consultStudent) {
-        return new ConsultStudentSaveResponse(consultStudent.getId(), null, consultStudent.isReadOnly(),
+    // 받은 커리큘럼 (한 번이라도 생성에 성공한 것). 없으면 null → 하단 버튼 [커리큘럼 초안 받기].
+    private Long curriculumIdOf(Long consultStudentId) {
+        return curriculumRepository.findByConsultStudentId(consultStudentId)
+                .filter(curriculum -> curriculum.isGenerated() && curriculum.getDeletedAt() == null)
+                .map(Curriculum::getId)
+                .orElse(null);
+    }
+
+    private ConsultStudentSaveResponse toSaveResponse(ConsultStudent consultStudent) {
+        return new ConsultStudentSaveResponse(consultStudent.getId(), curriculumIdOf(consultStudent.getId()),
+                consultStudent.isReadOnly(),
                 consultStudent.getUpdatedAt());
     }
 
