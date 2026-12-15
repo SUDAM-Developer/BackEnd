@@ -99,6 +99,8 @@ com.sudam
     ├── crypto/AccountNumberConverter   # 계좌번호 AES-256-GCM JPA 변환기
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
     ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록)
+    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
+    │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── idempotency                     # @Idempotent POST의 Idempotency-Key 처리: IdempotencyFilter(요청 · 응답 래핑) → IdempotencyInterceptor → RedisIdempotencyStore(idem:{userId}:{key})
     │   └── exception                   # IdempotencyException, code/IdempotencyErrorCode (IDEMPOTENCY400_1 · 409_1 · 422_1)
     └── security                        # 인증 인프라 (코드 enum은 domain/auth에 둔다)
@@ -125,6 +127,7 @@ com.sudam
 | SHARE | 201_1 | 400_1 ~ 400_2, 404_1, 409_1 |
 | SETTLEMENT | — | 500_1 |
 | IDEMPOTENCY | — | 400_1, 409_1, 422_1 |
+| AI | — | 503_1 |
 
 ## 요청 처리 흐름
 
@@ -201,7 +204,7 @@ GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 ·
 
 ## 설정 / 실행 전제
 
-- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
+- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절) · `OPENAI_API_KEY`(OpenAI API 키. 비우면 기동은 되고 AI 호출만 실패한다. 모델 `gpt-5.4-mini` · 응답 타임아웃 20초는 `application.yaml`의 `sudam.ai.openai`). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.
