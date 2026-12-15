@@ -6,10 +6,13 @@ import com.sudam.domain.intro.enums.IntroLengthMode;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.intro.exception.IntroException;
 import com.sudam.domain.intro.exception.code.IntroErrorCode;
+import com.sudam.domain.intro.service.IntroGenerationService;
 import com.sudam.domain.intro.service.IntroService;
 import com.sudam.domain.payment.enums.IntroState;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.domain.user.enums.Subject;
+import com.sudam.global.ai.exception.AiException;
+import com.sudam.global.ai.exception.code.AiErrorCode;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,6 +71,7 @@ class IntroControllerTest {
     private MockMvc mockMvc;
 
     @MockitoBean private IntroService introService;
+    @MockitoBean private IntroGenerationService introGenerationService;
 
     private static IntroResponse response() {
         return new IntroResponse(IntroState.DIAGNOSED, null, new IntroResponse.TypicalLength(900, 2300),
@@ -213,6 +217,38 @@ class IntroControllerTest {
         mockMvc.perform(post(URL + "/copies").with(teacher()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("INTRO200_5"));
+    }
+
+    @Test
+    @DisplayName("AI 생성은 200 · INTRO200_6이고 GET과 같은 모양을 내려준다")
+    void AI_생성() throws Exception {
+        // given
+        given(introGenerationService.generate(TEACHER_ID)).willReturn(response());
+
+        // when & then
+        mockMvc.perform(post(URL + "/generation").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("INTRO200_6"))
+                .andExpect(jsonPath("$.result.sections[1].sectionKey").value("CARE"))
+                .andExpect(jsonPath("$.result.sections[1].fillStatus").value("SUDAM_FILLS"));
+    }
+
+    @Test
+    @DisplayName("AI 생성 실패는 503 · AI503_1, 생성 중은 409 · INTRO409_1")
+    void AI_생성_실패() throws Exception {
+        // given
+        given(introGenerationService.generate(TEACHER_ID))
+                .willThrow(new AiException(AiErrorCode.AI_CALL_FAILED))
+                .willThrow(new IntroException(IntroErrorCode.INTRO_GENERATING));
+
+        // when & then
+        mockMvc.perform(post(URL + "/generation").with(teacher()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("AI503_1"));
+        mockMvc.perform(post(URL + "/generation").with(teacher()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INTRO409_1"));
     }
 
     private static RequestPostProcessor teacher() {
