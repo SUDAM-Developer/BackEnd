@@ -1,5 +1,6 @@
 package com.sudam.domain.user.service;
 
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
@@ -70,6 +71,8 @@ class UserServiceTest {
     private TeacherIntroRepository teacherIntroRepository;
     @Mock
     private CalendarSubscriptionRepository calendarSubscriptionRepository;
+    @Mock
+    private ConsultStudentRepository consultStudentRepository;
 
     @InjectMocks
     private UserService userService;
@@ -326,5 +329,6 @@ class UserServiceTest {
         inOrder.verify(teacherIntroRepository).deleteSectionsByTeacherId(USER_ID);
         inOrder.verify(teacherIntroRepository).deleteByTeacherId(USER_ID);
         verify(calendarSubscriptionRepository).revokeAllByTeacherId(USER_ID);
+        verify(consultStudentRepository).deleteByTeacherId(USER_ID);
     }
 }

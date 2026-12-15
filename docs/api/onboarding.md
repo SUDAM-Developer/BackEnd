@@ -60,7 +60,9 @@
 | ③ 커리큘럼 받기 | (커리큘럼 작업 전까지 미완료) | '교재, 수업 횟수, 기간별 진도' → `STUDENT_INFO` |
 | ④ 과외 만들기 | (커리큘럼 작업 전까지 미완료) | '운영 방식 유형 확인, 학부모님 초대' → 과외가 있으면 `STUDENT_TAB`, 없으면 `STUDENT_INFO` |
 
-`target.screen` 값은 `INTRO_INPUT` · `INTRO_PREVIEW` · `INTRO_FULL` · `STUDENT_INFO` · `CURRICULUM` · `TUTORING_FROM_CURRICULUM` · `STUDENT_TAB`이다. `CURRICULUM` · `TUTORING_FROM_CURRICULUM`과 ②의 `target.consultStudentId`는 커리큘럼 작업에서 쓴다.
+`target.screen` 값은 `INTRO_INPUT` · `INTRO_PREVIEW` · `INTRO_FULL` · `STUDENT_INFO` · `CURRICULUM` · `TUTORING_FROM_CURRICULUM` · `STUDENT_TAB`이다. `CURRICULUM` · `TUTORING_FROM_CURRICULUM`은 커리큘럼 작업에서 쓴다.
+
+②의 `target.consultStudentId`(#139)는 마지막으로 넣은 상담 학생(지운 것 제외)이다. 값이 있으면 T-26을 그 학생으로 다시 연다(`GET /api/v1/consult-students/{id}`, [consult.md](./consult.md)). 없으면 필드가 빠지고 빈 화면으로 연다. ②의 완료(✓)는 커리큘럼을 받아야 켜지므로, 상담 학생만 넣은 지금은 아직 미완료다.
 
 ## 준비 카드 숨기기
 

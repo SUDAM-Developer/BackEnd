@@ -86,6 +86,7 @@
 | `deleted_at` | DATETIME | NULL | 논리 삭제 |
 - 앱 검증: 필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수). 칩 그룹 6개의 [기타]는 입력칸이 채워져야 선택으로 봐요. subject = OTHER일 때만 subject_other 필수.
 - 카톡 캡처(11.3.1)는 글자만 읽어 consult_memo에 넣고 이미지는 저장하지 않아요.
+- 구현 메모 (#139, V11): 엔티티 `com.sudam.domain.consult.entity.ConsultStudent`. 저장 · 조회 · 수정 API는 [docs/api/consult.md](../api/consult.md)예요. 칩 코드는 저장하지 않고 period_label · frequency_label에서 되돌려요(칩 이름이 아니면 기타). 기타 기간 · 횟수 계산은 `ConsultPlanCalculator`(1~96주 · 주 1~7회 밖이면 기본값). 정수 열은 다른 테이블처럼 부호 있는 tinyint · smallint예요. 준비 카드 ②의 `target.consultStudentId`는 마지막 상담 학생이에요. 탈퇴하면 행을 지워요(아직 curricula가 없어 참조가 없어요). 삭제(deleted_at) API는 아직 없어요.
 
 ### curricula (커리큘럼)
 

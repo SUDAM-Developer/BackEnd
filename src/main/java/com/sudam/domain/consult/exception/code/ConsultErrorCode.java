@@ -1,0 +1,20 @@
+package com.sudam.domain.consult.exception.code;
+
+import com.sudam.global.exception.code.BaseErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum ConsultErrorCode implements BaseErrorCode {
+
+    CONSULT_STUDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONSULT404_1", "상담 학생 정보를 찾을 수 없습니다."),
+    TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "CONSULT404_2", "선생님 프로필을 찾을 수 없습니다."),
+    CONSULT_STUDENT_READ_ONLY(HttpStatus.CONFLICT, "CONSULT409_1", "과외로 만든 학생 정보는 고칠 수 없어요."),
+    ;
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+}
