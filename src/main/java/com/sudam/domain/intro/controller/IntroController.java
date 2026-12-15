@@ -6,6 +6,7 @@ import com.sudam.domain.intro.dto.request.IntroSectionEditRequest;
 import com.sudam.domain.intro.dto.response.IntroResponse;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.intro.exception.code.IntroSuccessCode;
+import com.sudam.domain.intro.service.IntroGenerationService;
 import com.sudam.domain.intro.service.IntroService;
 import com.sudam.global.ApiResponse;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
@@ -23,13 +24,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "소개서", description = "첫 과외 소개서 입력 · 조회 · 고치기 · 복사 API")
+@Tag(name = "소개서", description = "첫 과외 소개서 입력 · AI 생성 · 조회 · 고치기 · 복사 API")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/intros/me")
 public class IntroController {
 
     private final IntroService introService;
+    private final IntroGenerationService introGenerationService;
 
     @Operation(summary = "소개서 입력 저장",
             description = "T-24 입력값을 저장한다(덮어쓰기). [무료 진단 받기]는 이 저장 뒤에 생성을 부른다. "
@@ -39,6 +41,16 @@ public class IntroController {
                                                  @Valid @RequestBody IntroInputRequest request) {
         return ApiResponse.onSuccess(IntroSuccessCode.INPUTS_SAVED,
                 introService.saveInputs(principal.getUserId(), request));
+    }
+
+    @Operation(summary = "소개서 AI 생성 (진단 · 다시 만들기)",
+            description = "[무료 진단 받기] · [다시 만들기] · [다시 시도]. PUT으로 저장한 입력으로 8칸을 새로 만든다(고친 내용은 사라짐). "
+                    + "최대 약 25초 걸리는 동기 호출이다. 응답은 GET과 같은 모양이고 aiStatus=DONE. "
+                    + "입력이 없으면 INTRO404_1, 이미 생성 중이면 INTRO409_1, "
+                    + "AI 실패 · 20초 초과면 AI503_1(aiStatus=FAILED, 입력과 이전 칸은 그대로).")
+    @PostMapping("/generation")
+    public ApiResponse<IntroResponse> generate(@AuthenticationPrincipal CustomOAuth2User principal) {
+        return ApiResponse.onSuccess(IntroSuccessCode.GENERATED, introGenerationService.generate(principal.getUserId()));
     }
 
     @Operation(summary = "소개서 조회",
