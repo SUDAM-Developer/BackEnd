@@ -51,7 +51,8 @@ public class PaymentRequestController {
     public ResponseEntity<ApiResponse<PaymentRequestResponse>> request(
             @AuthenticationPrincipal CustomOAuth2User principal,
             @Valid @RequestBody CreatePaymentRequest request) {
-        PaymentRequestResult result = paymentRequestService.request(principal.getUserId(), request.product());
+        PaymentRequestResult result = paymentRequestService.request(principal.getUserId(), request.product(), null,
+                request.consultStudentId());
         PaymentSuccessCode code = result.created()
                 ? PaymentSuccessCode.PAYMENT_REQUESTED
                 : PaymentSuccessCode.PAYMENT_ALREADY_REQUESTED;

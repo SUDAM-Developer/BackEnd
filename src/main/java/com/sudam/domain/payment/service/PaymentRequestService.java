@@ -1,5 +1,8 @@
 package com.sudam.domain.payment.service;
 
+import com.sudam.domain.consult.exception.ConsultException;
+import com.sudam.domain.consult.exception.code.ConsultErrorCode;
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.payment.config.PaymentProperties;
 import com.sudam.domain.payment.dto.response.CheckoutResponse;
 import com.sudam.domain.payment.dto.response.PaymentRequestResponse;
@@ -35,6 +38,7 @@ public class PaymentRequestService {
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentProperties paymentProperties;
     private final Clock clock;
+    private final ConsultStudentRepository consultStudentRepository;
 
     /***
      * 함수 기능: 결제 화면에 보여 줄 금액 · 입금 계좌 · 입금자명을 돌려준다.
@@ -82,6 +86,25 @@ public class PaymentRequestService {
      */
     @Transactional
     public PaymentRequestResult request(Long teacherId, PaymentProduct product, Long tutoringDraftId) {
+        return request(teacherId, product, tutoringDraftId, null);
+    }
+
+    /***
+     * 함수 기능: [입금했어요]에 상담 학생을 연결한다 ([커리큘럼 초안 받기]에서 온 결제, 11.3.1 · 11.5.2).
+     *          이용권이 생기는 상품(묶음 · 커리큘럼 이용권)일 때만 연결하고 구독이면 무시한다. 새로 만든 요청에만 연결한다.
+     * @param consultStudentId 내 상담 학생 (없으면 null)
+     * @throws ConsultException 없거나 내 상담 학생이 아님 (CONSULT404_1)
+     */
+    @Transactional
+    public PaymentRequestResult request(Long teacherId, PaymentProduct product, Long tutoringDraftId,
+                                        Long consultStudentId) {
+        Long linkedConsultStudentId = product == PaymentProduct.SUBSCRIPTION ? null : consultStudentId;
+        if (linkedConsultStudentId != null) {
+            consultStudentRepository.findById(linkedConsultStudentId)
+                    .filter(found -> !found.isDeleted() && found.isOwnedBy(teacherId))
+                    .orElseThrow(() -> new ConsultException(ConsultErrorCode.CONSULT_STUDENT_NOT_FOUND));
+        }
+
         // 1. 프로필 잠금: 없으면 USER404_2.
         TeacherProfile profile = teacherProfileRepository.findByIdForUpdate(teacherId)
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
@@ -101,6 +124,7 @@ public class PaymentRequestService {
         PaymentRequest created = PaymentRequest.request(
                 profile, product, paymentProperties.priceOf(product), profile.getName(), LocalDateTime.now(clock));
         created.linkTutoringDraft(tutoringDraftId);
+        created.linkConsultStudent(linkedConsultStudentId);
         PaymentRequest saved = paymentRequestRepository.save(created);
         return new PaymentRequestResult(PaymentRequestResponse.from(saved), true);
     }

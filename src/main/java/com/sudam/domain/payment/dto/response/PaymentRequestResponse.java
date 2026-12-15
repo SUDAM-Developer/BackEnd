@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
  *
  * @param status      PENDING 승인 대기 / APPROVED 승인 / REJECTED 확인 못 함
  * @param processedAt 승인 · 반려 시각. 승인 대기면 null
+ * @param consultStudentId [커리큘럼 초안 받기]에서 온 결제의 상담 학생. 승인 후 [커리큘럼 받기]가 이 학생으로 만든다
  */
 public record PaymentRequestResponse(
         Long paymentRequestId,
@@ -20,7 +21,8 @@ public record PaymentRequestResponse(
         String depositorName,
         PaymentRequestStatus status,
         LocalDateTime requestedAt,
-        LocalDateTime processedAt
+        LocalDateTime processedAt,
+        Long consultStudentId
 ) {
 
     public static PaymentRequestResponse from(PaymentRequest request) {
@@ -32,6 +34,7 @@ public record PaymentRequestResponse(
                 request.getDepositorName(),
                 request.getStatus(),
                 request.getRequestedAt(),
-                request.getProcessedAt());
+                request.getProcessedAt(),
+                request.getConsultStudentId());
     }
 }
