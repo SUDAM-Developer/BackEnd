@@ -38,10 +38,13 @@
 
 **[입금했어요]** — 요청 `{ "product": "BUNDLE" }`. 응답은 결제 요청 한 건.
 
+- [커리큘럼 초안 받기]에서 결제 화면으로 왔으면 `{ "product": "CURRICULUM_PASS", "consultStudentId": 12 }`처럼 상담 학생을 함께 보낸다(선택). 승인 후 [커리큘럼 받기]가 응답의 `consultStudentId`로 `POST /consult-students/{id}/curriculum`을 부른다 (11.5.2). 내 상담 학생이 아니면 `CONSULT404_1`. 구독(`SUBSCRIPTION`)이면 무시한다. 이미 승인 대기 중인 같은 상품을 돌려줄 때는 새로 연결하지 않는다.
+
 ```json
 {
   "paymentRequestId": 50, "product": "BUNDLE", "productName": "소개서 전문 + 커리큘럼", "amount": 12900,
-  "depositorName": "한서윤", "status": "PENDING", "requestedAt": "2026-12-14T14:10:00", "processedAt": null
+  "depositorName": "한서윤", "status": "PENDING", "requestedAt": "2026-12-14T14:10:00", "processedAt": null,
+  "consultStudentId": null
 }
 ```
 

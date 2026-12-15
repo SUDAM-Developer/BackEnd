@@ -15,7 +15,7 @@
 
 명세 문구상 ②의 완료가 ’커리큘럼을 받음’이라 ②와 ③이 거의 같이 끝나요. 표시는 명세 그대로 따라요.
 
-구현 메모 (#127): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. curricula 테이블이 생기기 전이라 ②~④는 항상 미완료로 내려주고, 커리큘럼 작업에서 위 조건으로 채워요.
+구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ②는 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ③ · ④는 과외로 넘기기 작업(B2-b)에서 채워요.
 
 ### teacher_intros (소개서)
 
@@ -86,7 +86,7 @@
 | `deleted_at` | DATETIME | NULL | 논리 삭제 |
 - 앱 검증: 필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수). 칩 그룹 6개의 [기타]는 입력칸이 채워져야 선택으로 봐요. subject = OTHER일 때만 subject_other 필수.
 - 카톡 캡처(11.3.1)는 글자만 읽어 consult_memo에 넣고 이미지는 저장하지 않아요.
-- 구현 메모 (#139, V11): 엔티티 `com.sudam.domain.consult.entity.ConsultStudent`. 저장 · 조회 · 수정 API는 [docs/api/consult.md](../api/consult.md)예요. 칩 코드는 저장하지 않고 period_label · frequency_label에서 되돌려요(칩 이름이 아니면 기타). 기타 기간 · 횟수 계산은 `ConsultPlanCalculator`(1~96주 · 주 1~7회 밖이면 기본값). 정수 열은 다른 테이블처럼 부호 있는 tinyint · smallint예요. 준비 카드 ②의 `target.consultStudentId`는 마지막 상담 학생이에요. 탈퇴하면 행을 지워요(아직 curricula가 없어 참조가 없어요). 삭제(deleted_at) API는 아직 없어요.
+- 구현 메모 (#139, V11): 엔티티 `com.sudam.domain.consult.entity.ConsultStudent`. 저장 · 조회 · 수정 API는 [docs/api/consult.md](../api/consult.md)예요. 칩 코드는 저장하지 않고 period_label · frequency_label에서 되돌려요(칩 이름이 아니면 기타). 기타 기간 · 횟수 계산은 `ConsultPlanCalculator`(1~96주 · 주 1~7회 밖이면 기본값). 정수 열은 다른 테이블처럼 부호 있는 tinyint · smallint예요. 준비 카드 ②의 `target.consultStudentId`는 마지막 상담 학생이에요. 탈퇴하면 행을 지워요(커리큘럼을 먼저 지움, #149). 삭제(deleted_at) API는 아직 없어요.
 
 ### curricula (커리큘럼)
 
@@ -113,6 +113,13 @@
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 | `deleted_at` | DATETIME | NULL | 논리 삭제. plan_token도 NULL |
 - 앱 검증: consult_student_id와 tutoring_id 중 하나 이상. 과외를 만든 뒤(tutoring_id 있음)에는 읽기 전용 (11.4.2, 수정은 P1).
+- 구현 메모 (#149, V12): 엔티티 `com.sudam.domain.curriculum.entity.Curriculum`. API는 [docs/api/curriculum.md](../api/curriculum.md).
+  - 이번에는 상담 학생에서만 만들어 `consult_student_id`는 NOT NULL이에요. 이미 과외 중인 학생용(tutoring_id만)은 입력값 출처가 없어 미뤘어요.
+  - 표에 없는 열 2개를 더했어요: `generated_at`(처음 생성 성공 시각, 준비 카드 ② 기준이고 없으면 화면에 보이지 않음), `content_updated_at`(선생님이 고친 시각, 계획서 '수정했어요'용 — `updated_at`은 연결 · 넘기기에도 바뀌어 오탐해요).
+  - **과외를 만든 뒤에도 고칠 수 있어요**(데모 기준, 사용자 결정 12-16). 다시 만들기만 막아요(CURRICULUM409_2).
+  - 생성은 소개서와 같은 구조예요: 상담 학생 잠금 → PENDING → 트랜잭션 밖 AI 호출 → 커리큘럼 잠금 후 저장. 처음이면 같은 트랜잭션에서 프로필을 잠그고 이용권을 써요. 2분 지난 PENDING은 멈춘 생성으로 봐요.
+  - 다시 만들면 단계 · 교재를 sort_order 기준으로 제자리에서 덮어써요. 그래서 curriculum_stages · curriculum_textbooks에 UNIQUE(curriculum_id, sort_order)를 뒀어요.
+  - 진도 단위는 tutoring의 `ProgressUnit`을 같이 써요. boolean은 다른 테이블처럼 bit(1)이에요.
 - 수업 계획서 토큰을 참여자 링크와 따로 둔 이유는 상담 단계에서는 학부모가 아직 참여자가 아니기 때문이에요(9.2.5, 11.4.4). 계획서 화면에는 교육비 · 연락처 · 상담 메모를 넣지 않아요.
 
 ### curriculum_stages (커리큘럼 단계)

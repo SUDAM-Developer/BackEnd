@@ -16,7 +16,7 @@
 
 승인 도구 (11.5.4): 운영자(users.is_admin)는 관리자 API(목록 · 승인 · 반려)와 단순한 관리자 페이지로 처리하고, 새 요청과 24시간 넘은 요청은 슬랙으로 알림을 받아요. 승인 · 반려는 서비스 한 곳에서 한 트랜잭션으로 처리해요(상태 변경 · 소개서 열기 · 이용권 지급 · 구독 생성 · 연장 · 처리자 기록 · 선생님 푸시). DB를 직접 고치지 않아요.
 
-구현 메모 (#111, V5): `com.sudam.domain.payment`. payment_requests · curriculum_passes · subscriptions와 teacher_profiles.intro_unlocked_at을 만들었어요. payment_requests의 consult_student_id · tutoring_draft_id는 그 테이블이 생기는 PR에서 ALTER로 더해요. pending_key는 DB 생성 열이라 엔티티에 매핑하지 않아요. 승인 · 반려는 조건부 UPDATE 대신 행 잠금(findByIdForUpdate) 후 엔티티 메서드가 PENDING을 확인해요(같은 효과). 슬랙 알림 · admin_alerted_at 채우기 · 다음 달 안내 작업은 아직 없어요. API는 [docs/api/payment.md](../api/payment.md).
+구현 메모 (#111, V5): `com.sudam.domain.payment`. payment_requests · curriculum_passes · subscriptions와 teacher_profiles.intro_unlocked_at을 만들었어요. payment_requests의 tutoring_draft_id는 V6(#113), consult_student_id는 V12(#149)에서 ALTER로 더했어요(둘 다 ON DELETE SET NULL, 엔티티에는 ID만). pending_key는 DB 생성 열이라 엔티티에 매핑하지 않아요. 승인 · 반려는 조건부 UPDATE 대신 행 잠금(findByIdForUpdate) 후 엔티티 메서드가 PENDING을 확인해요(같은 효과). 슬랙 알림 · admin_alerted_at 채우기 · 다음 달 안내 작업은 아직 없어요. API는 [docs/api/payment.md](../api/payment.md).
 
 ### payment_requests (결제 요청)
 
@@ -56,7 +56,7 @@
 | `created_at` | DATETIME | NOT NULL |  |
 - 상태는 계산: 사용함 = used_at 있음, 만료 = used_at NULL이고 expires_at ≤ 지금, 사용 가능 = 나머지. 명세의 ’서버 스케줄러’는 만료 표시를 위한 것이라 조회 시 계산으로 같은 결과를 내요. 사용한 커리큘럼은 curricula.pass_id로 찾아요.
 - 연장 (1.2.5): 사용 가능 · extension_count = 0일 때만. 만료 후에는 불가.
-- 사용 (11.3.1 · 11.5.3): 사용 가능한 것 중 expires_at이 가장 이른 것부터. 커리큘럼 생성이 성공한 트랜잭션에서만 used_at을 채워요(실패하면 차감 없음). 같은 학생 [다시 만들기]는 차감 없음.
+- 사용 (11.3.1 · 11.5.3): 사용 가능한 것 중 expires_at이 가장 이른 것부터. 커리큘럼 생성이 성공한 트랜잭션에서만 used_at을 채워요(실패하면 차감 없음). 같은 학생 [다시 만들기]는 차감 없음. 구현(#149)은 `CurriculumPass.use` · 프로필 행 잠금 뒤 `findFirst…OrderByExpiresAtAscIdAsc`예요.
 
 ### subscriptions (구독)
 
