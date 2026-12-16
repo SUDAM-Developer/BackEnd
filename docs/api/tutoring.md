@@ -217,7 +217,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": false, "presetType": "THOROUGH" },
   "receivers": [
     { "participantId": 140, "role": "PARENT", "label": "MOTHER", "receiveStatus": "LINK" },
-    { "participantId": 141, "role": "STUDENT", "label": null, "receiveStatus": "NOT_INVITED" }
+    { "participantId": 141, "role": "STUDENT", "label": null, "receiveStatus": "INVITE_PENDING" }
   ],
   "schedules": [ { "scheduleId": 7, "dayOfWeek": 1, "startTime": "18:00", "endTime": "19:30" } ],
   "upcoming": {
@@ -238,7 +238,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `textbooks[]` | Array | 등록 순. `lastPosition`: 오늘까지 기록한 마지막 진도, 기록이 없으면 시작 진도. `ended`: 사용 종료 |
 | `curriculum` | object | 커리큘럼 카드(7.2.3, T-17 '목표 · 기간 · 커리큘럼 보기'). 커리큘럼으로 만든 과외가 아니면 `null`. [커리큘럼 보기]는 `GET /api/v1/curricula/{curriculumId}`(`readOnly=true`) |
 | `settings` | Object | 공유 설정 카드 (근황 빈도 · 학생 숙제 알림 · 미입금 알림 · 기록 방식) |
-| `receivers[]` | Array | 삭제되지 않은 학부모 · 학생. 학부모 먼저, 같은 역할은 등록 순. 번호 · 링크는 화면에 없어 담지 않는다 ([초대 링크 다시 보내기]는 `POST /shares`) |
+| `receivers[]` | Array | 삭제되지 않은 학부모 · 학생. 학부모 먼저, 같은 역할은 등록 순. 번호 · 링크는 화면에 없어 담지 않는다 ([초대 링크 다시 보내기]는 `POST /shares`). 학생은 번호를 넣고 만든 과외에만 있다. **STUDENT 행이 없으면 프론트가 '학생 · 초대 안 함'을 그린다** |
 | `schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일 → 시작 시각 순 |
 | `upcoming` | Object | 일정 카드. **수업 중이고 수신 동의(AGREED)한 학부모가 있을 때만**, 아니면 `null` |
 | `upcoming.nextLesson` | Object | 8주 안에서 지금 이후 첫 회차 (휴강 · 오늘 이미 시작한 수업 제외). 없으면 `null`. `timeChanged`는 시간 변경 기능 전까지 항상 false |
@@ -250,7 +250,6 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | --- | --- | --- |
 | `NOT_RECEIVING` | 받지 않음 | `receive_method = NONE` |
 | `APP` | 앱으로 보는 중 | `receive_method = APP` (P1) |
-| `NOT_INVITED` | 초대 안 함 | 학생이고 번호 없음 |
 | `GUARDIAN_CONSENT_PENDING` | 학부모 동의 대기 | 학생이고 `needsGuardianConsent`이고 보호자 동의(`guardian_consent_at`) 없음 |
 | `CONSENT_REJECTED` | 수신 거부 | `notification_consent = REJECTED` |
 | `INVITE_PENDING` | 초대 수락 대기 | `notification_consent = PENDING` |
@@ -266,7 +265,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   - 계좌는 `accountDisplay`(끝 4자리) 대신 분리 필드 · 전체 번호 (T-17이 전체 번호를 보여 줌).
   - `receivers`에 `phone` · `linkUrl` 없음 (T-17에 없음).
   - 과목은 `subjectId` 대신 `subjectName` (과목 복수).
-  - `receiveStatus`는 `NOT_INVITED`가 `GUARDIAN_CONSENT_PENDING`보다 앞선다 (번호 없는 학생은 동의를 받을 대상이 아님).
+  - '초대 안 함'은 `receiveStatus` 값으로 내려 주지 않는다. 번호 없이 만든 과외는 학생 행이 없고 프론트가 그린다.
   - 성공 코드 `TUTORING200_2` → `TUTORING200_5`, 404 `TUTORING404_1` → `TUTORING404_2` (기존 코드와 겹침).
   - `nextCycleStartDate`는 따로 두지 않고 `scheduledPolicy.effectiveFromDate`에 담는다.
 - `scheduledPolicy`: 다음 사이클부터 적용될 수업료('OOO원 적용 예정' 배지). 없으면 `null`이다. `effectiveFromDate`는 다음 사이클 첫 수업 예상일(일정 탭과 같은 예측)이고 모르면 `null`이다.
