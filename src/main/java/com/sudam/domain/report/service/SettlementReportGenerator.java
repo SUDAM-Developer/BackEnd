@@ -36,7 +36,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class SettlementReportFactory implements SettlementReportCreator {
+public class SettlementReportGenerator implements SettlementReportCreator {
 
     private final CycleRepository cycleRepository;
     private final TutoringPolicyRepository tutoringPolicyRepository;

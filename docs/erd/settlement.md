@@ -195,7 +195,7 @@
 | `cycleStartDate` | `CycleSessionReader.period`의 시작일 | 방금 닫은 사이클 `CycleSessionReader.period`의 시작일 |
 | `canceledLessons` | 이번 사이클 `canceledIn` | 방금 닫은 사이클 `canceledIn` |
 
-인터페이스 (`com.sudam.domain.settlement.port`, 구현은 김강민). 둘 다 정산 실행이 과외 행을 잠근 뒤 같은 트랜잭션에서 불러요 (새 트랜잭션을 열지 않음). 구현은 `CycleSessionReader` → `session.service.SessionCycleReader`, `SettlementReportCreator` → `report.service.SettlementReportFactory`이고 둘 다 `MANDATORY` 트랜잭션이에요. 임시 구현(`port.placeholder`)은 #27에서 지웠어요.
+인터페이스 (`com.sudam.domain.settlement.port`, 구현은 김강민). 둘 다 정산 실행이 과외 행을 잠근 뒤 같은 트랜잭션에서 불러요 (새 트랜잭션을 열지 않음). 구현은 `CycleSessionReader` → `session.service.SessionCycleReader`, `SettlementReportCreator` → `report.service.SettlementReportGenerator`이고 둘 다 `MANDATORY` 트랜잭션이에요. 임시 구현(`port.placeholder`)은 #27에서 지웠어요.
 
 | 이름 | 메서드 | 계약 |
 | --- | --- | --- |

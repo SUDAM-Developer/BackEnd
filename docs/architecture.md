@@ -57,7 +57,7 @@ com.sudam
 │   │   └── exception                   # RecordException, code/RecordErrorCode · RecordSuccessCode
 │   ├── report                          # 정산 리포트 (요약 · 진도)
 │   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService)
-│   │   ├── service                     # SettlementReportFactory = 정산 포트 SettlementReportCreator 구현 (MANDATORY), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
+│   │   ├── service                     # SettlementReportGenerator = 정산 포트 SettlementReportCreator 구현 (MANDATORY), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
 │   │   ├── entity                      # SettlementReport(통계 스냅샷), SettlementReportProgress(교재별 진도 표)
 │   │   ├── enums                       # ReportStatus, ReportTextbookStatus
 │   │   ├── repository

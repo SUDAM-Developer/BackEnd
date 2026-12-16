@@ -46,8 +46,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("SettlementReportFactory 정산 리포트 생성")
-class SettlementReportFactoryTest {
+@DisplayName("SettlementReportGenerator 정산 리포트 생성")
+class SettlementReportGeneratorTest {
 
     private static final Long TUTORING_ID = 10L;
     private static final Long CYCLE_ID = 88L;
@@ -63,7 +63,7 @@ class SettlementReportFactoryTest {
     @Mock private CycleSessionReader cycleSessionReader;
 
     @InjectMocks
-    private SettlementReportFactory factory;
+    private SettlementReportGenerator generator;
 
     private Tutoring tutoring;
     private Cycle cycle;
@@ -105,7 +105,7 @@ class SettlementReportFactoryTest {
                 SessionProgress.create(second, reading, 6, 9)));
 
         // when
-        Long reportId = factory.create(TUTORING_ID, CYCLE_ID);
+        Long reportId = generator.create(TUTORING_ID, CYCLE_ID);
 
         // then
         assertThat(reportId).isEqualTo(REPORT_ID);
@@ -149,7 +149,7 @@ class SettlementReportFactoryTest {
         given(sessionProgressRepository.findAllRecognizedInCycle(CYCLE_ID)).willReturn(List.of());
 
         // when
-        factory.create(TUTORING_ID, CYCLE_ID);
+        generator.create(TUTORING_ID, CYCLE_ID);
 
         // then
         ArgumentCaptor<SettlementReport> reportCaptor = ArgumentCaptor.forClass(SettlementReport.class);
