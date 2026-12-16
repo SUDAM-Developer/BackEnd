@@ -1,6 +1,11 @@
 package com.sudam.domain.tutoring.service;
 
 import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.curriculum.CurriculumFixtures;
+import com.sudam.domain.payment.PaymentFixtures;
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.makeup.entity.MakeupCandidate;
@@ -102,6 +107,7 @@ class TutoringDetailServiceTest {
     @Mock private CycleRepository cycleRepository;
     @Mock private NextCycleStartFinder nextCycleStartFinder;
     @Mock private InvoiceRepository invoiceRepository;
+    @Mock private CurriculumRepository curriculumRepository;
 
     private TutoringDetailService tutoringDetailService;
     private Tutoring tutoring;
@@ -113,7 +119,7 @@ class TutoringDetailServiceTest {
                 tutoringScheduleRepository, tutoringSettingRepository, textbookRepository, sessionProgressRepository,
                 participantRepository, makeupRequestRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
                 invoiceRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository);
         tutoring = tutoring(TEACHER_ID, 10);
         participants = new ArrayList<>(List.of(parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED)));
         givenTutoringData();
@@ -141,6 +147,24 @@ class TutoringDetailServiceTest {
         assertThat(response.schedules()).containsExactly(
                 new TutoringDetailResponse.Schedule(7L, 1, LocalTime.of(18, 0), LocalTime.of(19, 30)),
                 new TutoringDetailResponse.Schedule(8L, 3, LocalTime.of(18, 0), LocalTime.of(19, 30)));
+    }
+
+    @Test
+    @DisplayName("커리큘럼으로 만든 과외면 커리큘럼 카드(목표 · 기간 · 커리큘럼 ID)를 준다")
+    void 커리큘럼_카드() {
+        // given
+        TeacherProfile owner = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        ConsultStudent student = CurriculumFixtures.consultStudent(12L, owner, null);
+        Curriculum curriculum = CurriculumFixtures.generated(30L, owner, student,
+                NOW.minusDays(3));
+        given(curriculumRepository.findByTutoringId(TUTORING_ID)).willReturn(Optional.of(curriculum));
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.curriculum()).isEqualTo(new TutoringDetailResponse.CurriculumCard(30L,
+                "중위권 → 12월 기말고사 내신 대비", "3개월", "주 2회"));
     }
 
     @Test

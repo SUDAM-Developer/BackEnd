@@ -17,6 +17,7 @@ public enum CurriculumErrorCode implements BaseErrorCode {
     CURRICULUM_NOT_FOUND(HttpStatus.NOT_FOUND, "CURRICULUM404_1", "커리큘럼을 찾을 수 없습니다."),
     GENERATING(HttpStatus.CONFLICT, "CURRICULUM409_1", "커리큘럼을 만드는 중이에요. 잠시 후 다시 시도해 주세요."),
     TUTORING_LINKED(HttpStatus.CONFLICT, "CURRICULUM409_2", "과외를 만든 커리큘럼은 다시 만들 수 없어요."),
+    ALREADY_HANDED_OFF(HttpStatus.CONFLICT, "CURRICULUM409_3", "이미 과외로 만든 커리큘럼이에요."),
     ;
 
     private final HttpStatus status;

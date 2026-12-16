@@ -30,7 +30,7 @@ import java.util.List;
  * @param scheduledPolicy 다음 사이클부터 적용될 수업료 ('OOO원 적용 예정' 배지). 없으면 null
  * @param policyHistory 정산 조건 변경 이력, 최신순 (예정 줄 포함). 1줄뿐이면 화면은 이력 칸을 숨긴다
  * @param textbooks     교재 (등록 순)
- * @param curriculum    커리큘럼 카드. 4단계 전까지 항상 null
+ * @param curriculum    커리큘럼 카드 (7.2.3). 커리큘럼으로 만든 과외가 아니면 null
  * @param settings      공유 설정
  * @param receivers     받는 사람. 학부모 먼저, 같은 역할은 등록 순
  * @param schedules     오늘 적용 중인 반복 일정. 요일 → 시작 시각 순
@@ -47,7 +47,7 @@ public record TutoringDetailResponse(
         ScheduledPolicy scheduledPolicy,
         List<PolicyHistoryItem> policyHistory,
         List<TextbookItem> textbooks,
-        Object curriculum,
+        CurriculumCard curriculum,
         Settings settings,
         List<Receiver> receivers,
         List<Schedule> schedules,
@@ -138,5 +138,15 @@ public record TutoringDetailResponse(
     public record EndPreview(int recognizedCount, int settlementSessionCount, int unitPrice,
                              PaymentTiming paymentTiming, int finalAmount, int refundableAmount,
                              boolean prepaidPaid) {
+    }
+
+    /**
+     * 커리큘럼 카드 (7.2.3, HI-FI T-17): 목표 · 기간 + [커리큘럼 보기] → GET /api/v1/curricula/{curriculumId}.
+     *
+     * @param goalLine       '중위권 → 12월 기말고사 내신 대비'
+     * @param periodLabel    '3개월'
+     * @param frequencyLabel '주 2회'
+     */
+    public record CurriculumCard(Long curriculumId, String goalLine, String periodLabel, String frequencyLabel) {
     }
 }

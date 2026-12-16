@@ -23,6 +23,19 @@ public interface CurriculumRepository extends JpaRepository<Curriculum, Long> {
     // 준비 카드 ② '커리큘럼을 받음'과 ③ 이동: 생성에 성공한 가장 최근 커리큘럼.
     Optional<Curriculum> findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(Long teacherId);
 
+    // 학생 상세 커리큘럼 카드 (7.2.3): 이 과외를 만든 커리큘럼.
+    Optional<Curriculum> findByTutoringId(Long tutoringId);
+
+    // 준비 카드 ③ [이 커리큘럼으로 과외 만들기]를 눌렀는지 (과외로 만들었으면 넘긴 시각도 있다).
+    boolean existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(Long teacherId);
+
+    // 준비 카드 ④ 커리큘럼으로 만든 과외가 있는지.
+    boolean existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(Long teacherId);
+
+    // 준비 카드 ④ 이동: 넘기기를 눌렀지만 아직 과외를 저장하지 않은 가장 최근 커리큘럼 (과외 만들기 다시 시작).
+    Optional<Curriculum> findTopByTeacherIdAndHandedOffAtIsNotNullAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(
+            Long teacherId);
+
     // 탈퇴하면 커리큘럼을 지운다. 단계 · 교재를 먼저 지워야 FK에 걸리지 않는다.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from CurriculumStage s where s.curriculum.id in "

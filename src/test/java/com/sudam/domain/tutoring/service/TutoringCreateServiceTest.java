@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.service;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +13,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.exception.CurriculumException;
+import com.sudam.domain.curriculum.exception.code.CurriculumErrorCode;
+import com.sudam.domain.curriculum.service.CurriculumLinker;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.service.CycleOpener;
 import com.sudam.domain.invoice.entity.Invoice;
@@ -104,6 +109,7 @@ class TutoringCreateServiceTest {
     @Mock TutoringDraftRepository draftRepository;
     @Mock SubscriptionAccessReader subscriptionAccessReader;
     @Mock TeacherProfile teacher;
+    @Mock CurriculumLinker curriculumLinker;
     @Mock Cycle cycle;
     @Mock Invoice invoice;
 
@@ -113,7 +119,8 @@ class TutoringCreateServiceTest {
     void setUp() {
         service = new TutoringCreateService(teacherProfileRepository, tutoringRepository, scheduleRepository,
                 textbookRepository, policyRepository, settingRepository, cycleOpener, participantInviter,
-                firstInvoiceIssuer, lessonCalendar, shareLinkFactory, draftRepository, subscriptionAccessReader, CLOCK);
+                firstInvoiceIssuer, lessonCalendar, shareLinkFactory, draftRepository, subscriptionAccessReader, CLOCK,
+                curriculumLinker);
 
         given(teacherProfileRepository.findByIdForUpdate(1L)).willReturn(Optional.of(teacher));
         given(teacher.markFirstTutoringCreated(any())).willReturn(true);
@@ -160,10 +167,11 @@ class TutoringCreateServiceTest {
         Invite invite = new Invite(List.of(new ParentItem("010-2468-0525", ParticipantLabel.MOTHER)), "010-5555-0192");
         Long draftId = null;
         Long consultStudentId = null;
+        Long curriculumId = null;
 
         TutoringCreateRequest build() {
             return new TutoringCreateRequest(preset, student, textbooks, schedules, policy, account, settings,
-                    invite, draftId, consultStudentId, null);
+                    invite, draftId, consultStudentId, curriculumId);
         }
     }
 
@@ -185,9 +193,39 @@ class TutoringCreateServiceTest {
     // ===== 교차 검증 =====
 
     @Test
-    @DisplayName("미룬 필드가 오면 UNSUPPORTED_FIELD")
+    @DisplayName("상담 학생 ID는 커리큘럼에서 꺼내므로 따로 오면 UNSUPPORTED_FIELD")
     void 미룬_필드_거절() {
         assertRejected(request(f -> { f.consultStudentId = 5L; return f; }), TutoringErrorCode.UNSUPPORTED_FIELD);
+    }
+
+    // ===== 커리큘럼으로 만들기 (11.4.3) =====
+
+    @Test
+    @DisplayName("curriculumId로 만들면 저장 전에 커리큘럼을 잠가 확인하고, 저장 뒤 연결하며 hasPlan이 true다")
+    void 커리큘럼으로_만들기() {
+        Curriculum curriculum = mock(Curriculum.class);
+        given(curriculumLinker.lockForTutoring(1L, 30L, NOW)).willReturn(curriculum);
+
+        TutoringCreateResponse response = service.create(1L, request(f -> { f.curriculumId = 30L; return f; }));
+
+        assertThat(response.hasPlan()).isTrue();
+        InOrder order = inOrder(curriculumLinker, tutoringRepository);
+        order.verify(curriculumLinker).lockForTutoring(1L, 30L, NOW);
+        order.verify(tutoringRepository).save(any(Tutoring.class));
+        order.verify(curriculumLinker).link(eq(curriculum), any(Tutoring.class), eq(NOW));
+    }
+
+    @Test
+    @DisplayName("커리큘럼 검사가 실패하면(이미 과외로 만듦 등) 과외를 저장하지 않는다. 커리큘럼 없이 만들면 hasPlan은 false")
+    void 커리큘럼_검사_실패() {
+        given(curriculumLinker.lockForTutoring(1L, 30L, NOW))
+                .willThrow(new CurriculumException(CurriculumErrorCode.ALREADY_HANDED_OFF));
+
+        assertThatThrownBy(() -> service.create(1L, request(f -> { f.curriculumId = 30L; return f; })))
+                .isInstanceOf(CurriculumException.class);
+        verify(tutoringRepository, never()).save(any());
+        assertThat(service.create(1L, request()).hasPlan()).isFalse();
+        verify(curriculumLinker, never()).link(any(), any(), any());
     }
 
     // ===== 구독 검사 · 저장본 (1.2.2) =====

@@ -57,10 +57,10 @@
 | --- | --- | --- |
 | ① 소개서 만들기 | 소개서 전문 열림 | 진단 전 '무료 진단과 미리보기부터' → `INTRO_INPUT`. 진단 후 · 입금 확인 중 '진단 결과 보기 · 전문은 결제 후' → `INTRO_PREVIEW`. 열림 '소개서 전문 열림 · 다시 보기, 복사' → `INTRO_FULL` |
 | ② 학생 정보 넣기 | 커리큘럼을 한 번이라도 받음 (생성 성공, #149) | '학생을 찾으면 상담에서 들은 내용으로'. 이용권이 있으면 '학생 문의가 오면 · 이용권 M월 D일까지'. → `STUDENT_INFO` |
-| ③ 커리큘럼 받기 | (과외로 넘기기 작업 전까지 미완료) | '교재, 수업 횟수, 기간별 진도' → 커리큘럼이 있으면 `CURRICULUM`(+ `target.curriculumId` = 가장 최근 커리큘럼), 없으면 `STUDENT_INFO`(+ `consultStudentId`) |
-| ④ 과외 만들기 | (과외로 넘기기 작업 전까지 미완료) | '운영 방식 유형 확인, 학부모님 초대' → 과외가 있으면 `STUDENT_TAB`, 없으면 `STUDENT_INFO` |
+| ③ 커리큘럼 받기 | [이 커리큘럼으로 과외 만들기]를 누름(`handed_off_at`) 또는 커리큘럼으로 만든 과외 있음 (#151) | '교재, 수업 횟수, 기간별 진도' → 커리큘럼이 있으면 `CURRICULUM`(+ `target.curriculumId` = 가장 최근 커리큘럼), 없으면 `STUDENT_INFO`(+ `consultStudentId`) |
+| ④ 과외 만들기 | 커리큘럼으로 만든 과외가 저장됨 (#151) | '운영 방식 유형 확인, 학부모님 초대' → 과외가 있으면 `STUDENT_TAB` / 넘기기를 눌렀지만 과외를 저장하지 않은 커리큘럼이 있으면 `TUTORING_FROM_CURRICULUM`(+ `curriculumId`, 그 커리큘럼으로 `POST /curricula/{id}/handoff`를 다시 불러 미리 채움) / 커리큘럼만 있으면 `CURRICULUM` / 없으면 `STUDENT_INFO` |
 
-`target.screen` 값은 `INTRO_INPUT` · `INTRO_PREVIEW` · `INTRO_FULL` · `STUDENT_INFO` · `CURRICULUM` · `TUTORING_FROM_CURRICULUM` · `STUDENT_TAB`이다. `CURRICULUM`은 #149부터, `TUTORING_FROM_CURRICULUM`은 과외로 넘기기 작업에서 쓴다.
+`target.screen` 값은 `INTRO_INPUT` · `INTRO_PREVIEW` · `INTRO_FULL` · `STUDENT_INFO` · `CURRICULUM` · `TUTORING_FROM_CURRICULUM` · `STUDENT_TAB`이다. `CURRICULUM`은 #149, `TUTORING_FROM_CURRICULUM`은 #151부터 쓴다.
 
 ②의 `target.consultStudentId`(#139)는 마지막으로 넣은 상담 학생(지운 것 제외)이다. 값이 있으면 T-26을 그 학생으로 다시 연다(`GET /api/v1/consult-students/{id}`, [consult.md](./consult.md)). 없으면 필드가 빠지고 빈 화면으로 연다. ②의 완료(✓)는 커리큘럼을 받아야 켜진다(상담 학생만 넣으면 미완료). ③도 커리큘럼이 없으면 같은 상담 학생으로 T-26을 연다.
 

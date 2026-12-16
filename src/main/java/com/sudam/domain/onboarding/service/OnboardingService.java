@@ -42,7 +42,7 @@ import java.util.List;
  * 가입 단계 선택(1.1.5)과 첫 과외 준비 상태(11.1.1 준비 카드 · 11.1.2 준비 중 홈 · 탭 잠금).
  * 단계 완료 · 잠금은 저장하지 않고 조회 때 계산한다 (ERD prep.md · account.md).
  *
- * <p>② 학생 정보는 커리큘럼을 받으면 완료다(#149). ③ 커리큘럼 · ④ 과외 만들기 완료는 과외로 넘기기 작업(B2-b)에서 채운다.
+ * <p>② 학생 정보는 커리큘럼을 받으면(#149), ③은 [이 커리큘럼으로 과외 만들기]를 누르면, ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +53,7 @@ public class OnboardingService {
     // ② 학생 정보 넣기 (0부터 센 순서)
     private static final int STUDENT_INFO_STEP = 1;
     private static final int CURRICULUM_STEP = 2;
+    private static final int TUTORING_STEP = 3;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
@@ -131,8 +132,20 @@ public class OnboardingService {
                 .map(Curriculum::getId)
                 .orElse(null);
 
-        // 완료 여부: ① 소개서 전문 열림, ② 커리큘럼을 받음. ③ 과외로 넘기기 · ④ 커리큘럼으로 만든 과외는 다음 작업(B2-b).
-        boolean[] done = {introState == IntroState.UNLOCKED, lastCurriculumId != null, false, false};
+        // ③ [이 커리큘럼으로 과외 만들기]를 누름(과외로 만들었으면 넘긴 시각도 있다), ④ 커리큘럼으로 만든 과외가 저장됨 (11.1.1).
+        boolean handedOff = curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(
+                profile.getId());
+        boolean tutoringFromCurriculum = curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(
+                profile.getId());
+        // ④ 이동: 넘기기를 눌렀지만 과외를 저장하지 않은 커리큘럼이 있으면 과외 만들기를 다시 시작한다 (11.4.3 '중간에 나감').
+        Long pendingHandoffId = hasTutoring ? null : curriculumRepository
+                .findTopByTeacherIdAndHandedOffAtIsNotNullAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(
+                        profile.getId())
+                .map(Curriculum::getId)
+                .orElse(null);
+
+        boolean[] done = {introState == IntroState.UNLOCKED, lastCurriculumId != null, handedOff,
+                tutoringFromCurriculum};
         String[] subtitles = {
                 introSubtitle(introState),
                 pass == null ? "학생을 찾으면 상담에서 들은 내용으로"
@@ -144,7 +157,7 @@ public class OnboardingService {
                 introScreen(introState),
                 OnboardingScreen.STUDENT_INFO,
                 lastCurriculumId != null ? OnboardingScreen.CURRICULUM : OnboardingScreen.STUDENT_INFO,
-                hasTutoring ? OnboardingScreen.STUDENT_TAB : OnboardingScreen.STUDENT_INFO};
+                tutoringStepScreen(hasTutoring, pendingHandoffId, lastCurriculumId)};
 
         // 강조는 아직 안 한 첫 단계 하나 (순서대로 하지 않아도 된다).
         int highlight = -1;
@@ -169,12 +182,29 @@ public class OnboardingService {
                 target = Target.curriculum(lastCurriculumId);
             } else if (i == CURRICULUM_STEP) {
                 target = Target.consultStudent(screens[i], lastConsultStudentId);
+            } else if (i == TUTORING_STEP && pendingHandoffId != null) {
+                target = Target.curriculum(screens[i], pendingHandoffId);
+            } else if (i == TUTORING_STEP && screens[i] == OnboardingScreen.CURRICULUM) {
+                target = Target.curriculum(lastCurriculumId);
+            } else if (i == TUTORING_STEP && screens[i] == OnboardingScreen.STUDENT_INFO) {
+                target = Target.consultStudent(screens[i], lastConsultStudentId);
             } else {
                 target = Target.of(screens[i]);
             }
             steps.add(new Step(i + 1, done[i], i == highlight, subtitles[i], target));
         }
         return List.copyOf(steps);
+    }
+
+    // ④ 과외 만들기: 과외가 있으면 학생 탭, 넘기기만 눌렀으면 과외 만들기 다시 시작, 커리큘럼만 있으면 그 커리큘럼, 없으면 학생 정보.
+    private static OnboardingScreen tutoringStepScreen(boolean hasTutoring, Long pendingHandoffId, Long lastCurriculumId) {
+        if (hasTutoring) {
+            return OnboardingScreen.STUDENT_TAB;
+        }
+        if (pendingHandoffId != null) {
+            return OnboardingScreen.TUTORING_FROM_CURRICULUM;
+        }
+        return lastCurriculumId != null ? OnboardingScreen.CURRICULUM : OnboardingScreen.STUDENT_INFO;
     }
 
     private static int completedCount(List<Step> steps) {

@@ -182,6 +182,26 @@ public class Curriculum extends BaseTimeEntity {
         return tutoring != null;
     }
 
+    /***
+     * 함수 기능: [이 커리큘럼으로 과외 만들기]를 누른 시각을 처음 한 번만 남긴다 (준비 카드 ③, 11.4.3).
+     *          과외 만들기 중간에 나갔다 다시 눌러도 처음 시각을 유지한다.
+     */
+    public void handOff(LocalDateTime now) {
+        if (this.handedOffAt == null) {
+            this.handedOffAt = now;
+        }
+    }
+
+    /***
+     * 함수 기능: 이 커리큘럼으로 만든 과외를 연결한다 (준비 카드 ④, 학생 상세 [커리큘럼 보기]).
+     *          [과외 만들기]를 누르지 않고 바로 만든 경우도 있어 넘긴 시각이 없으면 함께 남긴다.
+     *          연결 뒤에는 다시 만들기가 막힌다 (CURRICULUM409_2).
+     */
+    public void linkTutoring(Tutoring tutoring, LocalDateTime now) {
+        this.tutoring = tutoring;
+        handOff(now);
+    }
+
     // 처음 생성이 성공한 트랜잭션에서만 부른다.
     public void attachPass(CurriculumPass pass) {
         this.pass = pass;

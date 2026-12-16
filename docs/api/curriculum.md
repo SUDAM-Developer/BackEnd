@@ -5,7 +5,6 @@
 첫 과외 준비 ③ 커리큘럼 (11.4). 흐름은 상담 학생 저장(T-26, [consult.md](./consult.md)) → [커리큘럼 초안 받기] → 초안 화면(T-27) → 고치기 → [이 커리큘럼으로 과외 만들기]다. 상담 학생 1명당 커리큘럼 1개이고, [다시 만들기]는 같은 커리큘럼을 덮어쓴다.
 
 **아직 없는 것:**
-- [이 커리큘럼으로 과외 만들기](11.4.3)와 학생 상세 커리큘럼 카드(7.2.3): 과외로 넘기기 작업에서 더한다. 그때 `tutoringId`가 채워진다.
 - 수업 계획서 링크(11.4.4 · 9.2.5): 다음 작업에서 더한다.
 - 이미 과외 중인 학생용 커리큘럼(상담 학생 없이)은 입력값 출처가 명세에 없어 미룬다.
 
@@ -14,8 +13,9 @@
 | `POST` | `/api/v1/consult-students/{consultStudentId}/curriculum` | `CURRICULUM200_1` | 초안 받기 · 다시 만들기 · (승인 후) 커리큘럼 받기 |
 | `GET` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_2` | 커리큘럼 보기 (T-27 · 학생 상세) |
 | `PATCH` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_3` | 주교재 선택 · 기간별 계획 고치기 |
+| `POST` | `/api/v1/curricula/{curriculumId}/handoff` | `CURRICULUM200_4` | [이 커리큘럼으로 과외 만들기]: 준비 카드 ③ + 미리 채움 값 |
 
-세 API 모두 성공하면 아래 **커리큘럼 응답**을 돌려준다.
+초안 받기 · 보기 · 고치기는 성공하면 아래 **커리큘럼 응답**을 돌려준다. 넘기기는 아래 '과외로 넘기기' 응답이다.
 
 ## 초안 받기 · 다시 만들기
 
@@ -116,3 +116,43 @@
 | 한 번 수업 | 숙제 확인 10 · 개념 30 · 문제 풀이 35 · 마지막 15분 (메모에 '실수' → 실수 점검, '독해' → 시간 재고 독해, 아니면 정리 · 오답) |
 | 메모 반영 | '실수' · '숙제'+'많' · 다가오는 시험 · '독해' · 'n등급' 키워드별 문구 |
 | 교재 기본표 | 수학 개념원리 · 쎈 · RPM / 영어 수능특강 영어 · Grammar Zone 기본 · 리딩튜터 기본 / 국어 개념 국어 · 비문학 독해 · 문학 독해 / 과학 오투 · 완자 · 하이탑 / 그 밖 'OO 기본서 · 문제집 · 실전서'. 영어가 아니면 이름 뒤에 학년. AI가 주교재를 덜 주면 이 표로 채운다 |
+
+## 과외로 넘기기 (11.4.3)
+
+[이 커리큘럼으로 과외 만들기]를 누르면 부른다. 요청 본문은 없다.
+
+- 처음 한 번 넘긴 시각(`handed_off_at`)을 남긴다 → 준비 카드 ③ 완료. 여러 번 불러도 같은 값이고 시각은 처음 것을 유지한다(과외 만들기 중간에 나갔다가 준비 카드 ④에서 다시 시작).
+- 응답은 과외 만들기(`POST /api/v1/tutorings`) 요청과 **같은 모양**이다. 1~4단계에 미리 채우고(모두 고칠 수 있음, 안내 '커리큘럼에서 학생 정보, 교재, 요일을 채워 두었어요.'), 저장할 때 `curriculumId`를 함께 보낸다.
+
+```json
+{
+  "curriculumId": 30, "consultStudentId": 12,
+  "student": { "name": "박도윤", "gradeLevel": 8, "gradeOther": null, "subjects": ["MATH"], "subjectOther": null },
+  "textbooks": [
+    { "name": "개념원리 중2", "progressUnit": "SECTION", "customUnitLabel": null, "startPosition": 1 },
+    { "name": "쎈 중2", "progressUnit": "SECTION", "customUnitLabel": null, "startPosition": 1 }
+  ],
+  "schedules": [ { "dayOfWeek": 3, "startTime": "18:00:00", "endTime": "19:30:00" }, { "dayOfWeek": 6, "startTime": "18:00:00", "endTime": "19:30:00" } ],
+  "policy": { "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000 },
+  "account": null
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `student` | 상담 학생 이름 · **지금** 학년(해가 바뀌면 오른 학년, 최대 12) · 과목. 기타 입력은 과외 만들기 제약(10자)에 맞춰 자른다 |
+| `textbooks` | 고른 주교재 + 부교재 (데모와 같이 2권), 진도 단위 Unit/단원, 시작 1 |
+| `schedules` | 제안 요일(1 월 ~ 7 일) × 18:00–19:30 |
+| `policy` | 정산 회차 · 선불 · 수업료 예시(정산 × 회당 단가). 4 · 8회차면 유형 칩, 아니면 '직접 정하기'는 프론트 표시다 |
+| `account` | 지난 과외 입금 계좌(`GET /tutorings/last-account`와 같음). 첫 과외면 `null` |
+
+| 상황 | 코드 |
+| --- | --- |
+| 없음 · 남의 것 · 생성 전 | `CURRICULUM404_1` |
+| 이미 과외로 만듦 | `CURRICULUM409_3` |
+| 생성 중 | `CURRICULUM409_1` |
+
+**저장 (`POST /api/v1/tutorings` + `curriculumId`)** — 같은 트랜잭션에서 커리큘럼 · 상담 학생에 과외를 연결한다([tutoring.md](./tutoring.md)).
+- 연결 뒤: 상담 학생은 고칠 수 없고(`CONSULT409_1`), 커리큘럼은 다시 만들 수 없다(`CURRICULUM409_2`). 커리큘럼 [고치기]는 계속 된다.
+- 커리큘럼 응답의 `tutoringId` · `readOnly=true`, 학생 상세 `curriculum` 카드, 준비 카드 ④ 완료, 과외 만들기 응답 `hasPlan=true`.
+- 잠금 순서는 프로필 → 상담 학생 → 커리큘럼 → 과외다. 커리큘럼 생성 완료도 프로필을 먼저 잠근다.

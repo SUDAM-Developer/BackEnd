@@ -3,6 +3,11 @@ package com.sudam.domain.tutoring.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.curriculum.CurriculumFixtures;
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.service.CurriculumPlan;
+import com.sudam.domain.curriculum.service.CurriculumLinker;
 import com.sudam.domain.cycle.service.CycleOpener;
 import com.sudam.domain.invoice.service.FirstInvoiceIssuer;
 import com.sudam.domain.participant.enums.ParticipantLabel;
@@ -61,7 +66,7 @@ import org.springframework.context.annotation.Import;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaConfig.class, TutoringCreateService.class, CycleOpener.class, ParticipantInviter.class,
         LinkTokenGenerator.class, FirstInvoiceIssuer.class, LessonCalendar.class, ShareLinkFactory.class,
-        SubscriptionAccessReader.class, PaymentConfig.class,
+        SubscriptionAccessReader.class, PaymentConfig.class, CurriculumLinker.class,
         TutoringCreateServiceIntegrationTest.FixedClockConfig.class})
 @DisplayName("TutoringCreateService 과외 만들기 (MySQL)")
 class TutoringCreateServiceIntegrationTest {
@@ -70,6 +75,35 @@ class TutoringCreateServiceIntegrationTest {
     // 2026-12-01 화요일 20:00 (서울): 오늘이 수업 요일이고 17:00 시작은 이미 지났다.
     private static final Instant NOW = Instant.parse("2026-12-01T11:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+
+    @Test
+    @DisplayName("curriculumId로 만들면 커리큘럼 · 상담 학생에 과외가 연결되고 넘긴 시각이 남으며 hasPlan이 true다")
+    void 커리큘럼으로_만들기() {
+        // given
+        ConsultStudent student = em.persist(ConsultStudent.create(teacher, CurriculumFixtures.values(null)));
+        CurriculumPlan plan = CurriculumFixtures.plan();
+        Curriculum curriculum = em.persist(Curriculum.startFor(teacher, student, plan));
+        curriculum.completeGeneration(plan, CurriculumFixtures.draft(plan.stages().size(), "AI"),
+                LocalDateTime.of(2026, 11, 26, 10, 0));
+        em.flush();
+        TutoringCreateRequest base = request(PaymentTiming.PREPAID, null);
+        TutoringCreateRequest withCurriculum = new TutoringCreateRequest(base.preset(), base.student(),
+                base.textbooks(), base.schedules(), base.policy(), base.account(), base.settings(), base.invite(),
+                null, null, curriculum.getId());
+
+        // when
+        TutoringCreateResponse response = service.create(teacherId, withCurriculum);
+        em.flush();
+        em.clear();
+
+        // then
+        assertThat(response.hasPlan()).isTrue();
+        Curriculum linked = em.find(Curriculum.class, curriculum.getId());
+        assertThat(linked.getTutoring().getId()).isEqualTo(response.tutoringId());
+        assertThat(linked.getHandedOffAt()).isNotNull();
+        assertThat(em.find(ConsultStudent.class, student.getId()).getTutoring().getId())
+                .isEqualTo(response.tutoringId());
+    }
 
     @TestConfiguration
     static class FixedClockConfig {
@@ -84,11 +118,13 @@ class TutoringCreateServiceIntegrationTest {
 
     private Long teacherId;
 
+    private TeacherProfile teacher;
+
     @BeforeEach
     void setUp() {
         User user = em.persist(User.createTeacher(Provider.KAKAO, "tutoring-create-it", "tutoring-create@sudam.app"));
         teacherId = user.getId();
-        em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
+        teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
         em.flush();
     }
 

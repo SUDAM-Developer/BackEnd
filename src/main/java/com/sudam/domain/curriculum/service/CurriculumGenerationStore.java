@@ -95,10 +95,11 @@ public class CurriculumGenerationStore {
     public void complete(Long teacherId, Long curriculumId, CurriculumPlan plan, CurriculumDraft draft,
                          String studentName) {
         LocalDateTime now = LocalDateTime.now(clock);
+        // 잠금 순서는 과외 만들기(프로필 → 상담 학생 → 커리큘럼)와 같게 프로필 먼저다. 반대로 잡으면 서로 기다리다 멈출 수 있다.
+        teacherProfileRepository.findByIdForUpdate(teacherId);
         Curriculum curriculum = curriculumRepository.findByIdForUpdate(curriculumId)
                 .orElseThrow(() -> new CurriculumException(CurriculumErrorCode.CURRICULUM_NOT_FOUND));
         if (!curriculum.hasPass()) {
-            teacherProfileRepository.findByIdForUpdate(teacherId);
             CurriculumPass pass = curriculumPassRepository
                     .findFirstByTeacherIdAndUsedAtIsNullAndExpiresAtAfterOrderByExpiresAtAscIdAsc(teacherId, now)
                     .orElseThrow(() -> new CurriculumException(CurriculumErrorCode.PASS_REQUIRED));

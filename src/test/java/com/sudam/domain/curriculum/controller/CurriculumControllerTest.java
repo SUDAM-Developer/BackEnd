@@ -1,5 +1,8 @@
 package com.sudam.domain.curriculum.controller;
 
+import com.sudam.domain.user.enums.Subject;
+import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
+import com.sudam.domain.curriculum.dto.response.CurriculumHandoffResponse;
 import com.sudam.domain.curriculum.dto.CurriculumSuggestion;
 import com.sudam.domain.curriculum.dto.LessonPart;
 import com.sudam.domain.curriculum.dto.request.CurriculumEditRequest;
@@ -9,6 +12,7 @@ import com.sudam.domain.curriculum.enums.CurriculumTextbookRole;
 import com.sudam.domain.curriculum.exception.CurriculumException;
 import com.sudam.domain.curriculum.exception.code.CurriculumErrorCode;
 import com.sudam.domain.curriculum.service.CurriculumGenerationService;
+import com.sudam.domain.curriculum.service.CurriculumHandoffService;
 import com.sudam.domain.curriculum.service.CurriculumService;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
@@ -33,6 +37,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.time.LocalTime;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -60,6 +65,7 @@ class CurriculumControllerTest {
 
     @MockitoBean private CurriculumGenerationService curriculumGenerationService;
     @MockitoBean private CurriculumService curriculumService;
+    @MockitoBean private CurriculumHandoffService curriculumHandoffService;
 
     private static CurriculumResponse response() {
         return new CurriculumResponse(30L, 12L, null, "박도윤", "중2", "수학", "중위권 → 12월 기말고사 내신 대비", "3개월",
@@ -145,6 +151,33 @@ class CurriculumControllerTest {
                         .with(teacher()))
                 .andExpect(status().isBadRequest());
         then(curriculumService).should(never()).edit(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("이 커리큘럼으로 과외 만들기는 200 · CURRICULUM200_4이고 과외 만들기 요청 모양으로 내려준다, 이미 과외로 만들었으면 409_3")
+    void 넘기기() throws Exception {
+        // given
+        given(curriculumHandoffService.handOff(TEACHER_ID, 30L))
+                .willReturn(new CurriculumHandoffResponse(30L, 12L,
+                        new TutoringCreateRequest.Student("박도윤", 8, null, List.of(Subject.MATH), null),
+                        List.of(new TutoringCreateRequest.TextbookItem("개념원리 중2", ProgressUnit.SECTION, null, 1)),
+                        List.of(new TutoringCreateRequest.ScheduleItem(3, LocalTime.of(18, 0), LocalTime.of(19, 30))),
+                        new TutoringCreateRequest.Policy(8, PaymentTiming.PREPAID, 360000), null))
+                .willThrow(new CurriculumException(CurriculumErrorCode.ALREADY_HANDED_OFF));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/curricula/30/handoff").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("CURRICULUM200_4"))
+                .andExpect(jsonPath("$.result.student.subjects[0]").value("MATH"))
+                .andExpect(jsonPath("$.result.textbooks[0].startPosition").value(1))
+                .andExpect(jsonPath("$.result.schedules[0].dayOfWeek").value(3))
+                .andExpect(jsonPath("$.result.schedules[0].startTime").value("18:00:00"))
+                .andExpect(jsonPath("$.result.policy.settlementSessionCount").value(8))
+                .andExpect(jsonPath("$.result.account").isEmpty());
+        mockMvc.perform(post("/api/v1/curricula/30/handoff").with(teacher()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CURRICULUM409_3"));
     }
 
     private static RequestPostProcessor teacher() {

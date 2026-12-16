@@ -1,5 +1,7 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.service.CurriculumLinker;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.service.CycleOpener;
 import com.sudam.domain.invoice.entity.Invoice;
@@ -81,6 +83,7 @@ public class TutoringCreateService {
     private final TutoringDraftRepository draftRepository;
     private final SubscriptionAccessReader subscriptionAccessReader;
     private final Clock clock;
+    private final CurriculumLinker curriculumLinker;
 
     /***
      * 함수 기능: 과외 하나에 필요한 모든 행을 만들고 5/5 이후 화면에 쓸 값을 돌려준다.
@@ -88,6 +91,7 @@ public class TutoringCreateService {
      * @param request   과외 만들기 요청
      * @return 생성 결과
      * @throws TutoringException 교차 검증 실패(400) · 구독 필요(402) · 프로필 · 저장본 없음(404)
+     * @throws com.sudam.domain.curriculum.exception.CurriculumException 커리큘럼 없음(404_1) · 이미 과외로 만듦(409_3) · 생성 중(409_1)
      */
     @Transactional
     public TutoringCreateResponse create(Long teacherId, TutoringCreateRequest request) {
@@ -103,6 +107,10 @@ public class TutoringCreateService {
         // 두 번째 학생부터는 구독 (1.2.2). 프로필 잠금 안에서 세므로 동시에 두 과외를 만들어도 둘 다 통과하지 않는다.
         ensureSubscriptionAllows(teacherId);
         Optional<TutoringDraft> draft = findDraft(teacherId, request.draftId());
+        // 커리큘럼으로 만들기 (11.4.3): 과외를 저장하기 전에 잠그고 확인한다 (잠금 순서: 프로필 → 상담 학생 → 커리큘럼 → 과외).
+        Optional<Curriculum> curriculum = request.curriculumId() == null
+                ? Optional.empty()
+                : Optional.of(curriculumLinker.lockForTutoring(teacherId, request.curriculumId(), now));
 
         Tutoring saved = tutoringRepository.save(buildTutoring(teacher, request, today));
         // CycleOpener 계약: 사이클을 열기 전에 과외 행을 잠근다. 방금 저장한 행이라 없을 수 없다.
@@ -123,6 +131,7 @@ public class TutoringCreateService {
                 : Optional.empty();
 
         draft.ifPresent(found -> found.markUsed(tutoring, now));
+        curriculum.ifPresent(found -> curriculumLinker.link(found, tutoring, now));
         boolean isFirstTutoring = teacher.markFirstTutoringCreated(now);
         TutoringCreateResponse.FirstLesson firstLesson = findFirstLesson(tutoring, today);
 
@@ -133,7 +142,7 @@ public class TutoringCreateService {
                 isFirstTutoring,
                 firstLesson,
                 participants.stream().map(this::toParticipantItem).toList(),
-                false,
+                curriculum.isPresent(),
                 firstInvoice.map(invoice -> toFirstInvoice(invoice, request.policy().settlementSessionCount()))
                         .orElse(null),
                 false);
@@ -174,7 +183,8 @@ public class TutoringCreateService {
      * 함수 기능: 필드를 넘나드는 규칙을 검사한다. 과외 임시 저장(TutoringDraftService)도 같은 규칙을 쓴다.
      */
     void validate(TutoringCreateRequest request) {
-        if (request.consultStudentId() != null || request.curriculumId() != null) {
+        // 상담 학생은 커리큘럼에서 꺼내므로 따로 받지 않는다 (curriculumId만 받는다, 11.4.3).
+        if (request.consultStudentId() != null) {
             throw new TutoringException(TutoringErrorCode.UNSUPPORTED_FIELD);
         }
         validatePreset(request.preset());
