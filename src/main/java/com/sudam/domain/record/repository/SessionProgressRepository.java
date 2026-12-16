@@ -30,4 +30,7 @@ public interface SessionProgressRepository extends JpaRepository<SessionProgress
             order by s.sessionDate, s.startTime asc nulls last, s.id
             """)
     List<SessionProgress> findAllRecognizedInCycle(@Param("cycleId") Long cycleId);
+
+    // 회차의 진도. 기록 화면 수정 모드가 교재 목록과 같은 순서로 보여 주도록 교재 ID 순이다.
+    List<SessionProgress> findAllBySessionIdOrderByTextbookId(Long sessionId);
 }

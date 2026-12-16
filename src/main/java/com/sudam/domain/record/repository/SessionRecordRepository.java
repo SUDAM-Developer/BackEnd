@@ -25,6 +25,9 @@ public interface SessionRecordRepository extends JpaRepository<SessionRecord, Lo
     Optional<String> findPreviousHomework(@Param("tutoringId") Long tutoringId,
                                           @Param("date") LocalDate date);
 
+    // 회차의 기록. 기록 화면 수정 모드가 저장된 값을 채울 때 쓴다.
+    Optional<SessionRecord> findBySessionId(Long sessionId);
+
     // 사이클 인정 회차의 기록. 리포트 통계(숙제 수행률 · 이해도)에 쓴다.
     @Query("""
             select r from SessionRecord r
