@@ -14,6 +14,7 @@ public enum IntroSuccessCode implements BaseSuccessCode {
     SECTION_EDITED(HttpStatus.OK, "INTRO200_3", "소개서 칸을 고쳤습니다."),
     LENGTH_CHANGED(HttpStatus.OK, "INTRO200_4", "소개서 길이를 바꿨습니다."),
     COPIED(HttpStatus.OK, "INTRO200_5", "소개서 복사를 기록했습니다."),
+    GENERATED(HttpStatus.OK, "INTRO200_6", "소개서를 만들었습니다."),
     ;
 
     private final HttpStatus status;

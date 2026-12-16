@@ -2,6 +2,7 @@ package com.sudam.domain.intro.entity;
 
 import com.sudam.domain.intro.dto.IntroInputs;
 import com.sudam.domain.intro.enums.IntroAiStatus;
+import com.sudam.domain.intro.enums.IntroFillStatus;
 import com.sudam.domain.intro.enums.IntroLengthMode;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -26,9 +27,11 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -40,6 +43,9 @@ import java.util.Optional;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "teacher_intros")
 public class TeacherIntro extends BaseTimeEntity {
+
+    // 이 시간이 지난 PENDING은 멈춘 생성으로 본다 (isGenerating).
+    public static final Duration GENERATION_STALE_AFTER = Duration.ofMinutes(2);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -106,8 +112,47 @@ public class TeacherIntro extends BaseTimeEntity {
         this.copiedAt = at;
     }
 
-    public boolean isGenerating() {
-        return aiStatus == IntroAiStatus.PENDING;
+    /***
+     * 함수 기능: 지금 생성 중인지 본다. 생성 도중 서버가 죽으면 PENDING이 남아 계속 409가 나므로,
+     *          마지막 변경(PENDING으로 바꾼 시각)에서 GENERATION_STALE_AFTER가 지난 PENDING은 생성 중으로 보지 않는다.
+     *          AI 호출은 최대 약 25초라 2분이면 살아 있는 생성을 놓치지 않는다.
+     * @param now 지금 시각 (Clock 기준)
+     */
+    public boolean isGenerating(LocalDateTime now) {
+        if (aiStatus != IntroAiStatus.PENDING) {
+            return false;
+        }
+        LocalDateTime startedAt = getUpdatedAt();
+        return startedAt == null || startedAt.isAfter(now.minus(GENERATION_STALE_AFTER));
+    }
+
+    // [무료 진단 받기] · [다시 만들기]: AI를 부르기 전에 생성 중으로 표시한다. 그동안 입력 저장 · 고치기는 409다.
+    public void startGeneration() {
+        this.aiStatus = IntroAiStatus.PENDING;
+    }
+
+    /***
+     * 함수 기능: AI가 만든 8칸을 저장한다. 있던 칸은 제자리에서 덮어쓰고(고친 내용은 사라짐, 11.2.2) 없던 칸은 더한다.
+     *          지우고 다시 넣으면 Hibernate가 INSERT를 DELETE보다 먼저 내보내 UNIQUE(intro_id, section_key)에 걸린다.
+     * @param bodies 칸별 본문 (8칸 모두)
+     * @param fillStatuses 칸별 진단 배지
+     * @param now 생성 시각. 처음 성공이면 진단 시각도 된다
+     */
+    public void completeGeneration(Map<IntroSectionKey, String> bodies, Map<IntroSectionKey, IntroFillStatus> fillStatuses,
+                                   LocalDateTime now) {
+        bodies.forEach((key, body) -> findSection(key).ifPresentOrElse(
+                section -> section.redraft(body, fillStatuses.get(key)),
+                () -> sections.add(TeacherIntroSection.draft(this, key, body, fillStatuses.get(key)))));
+        this.aiStatus = IntroAiStatus.DONE;
+        this.generatedAt = now;
+        if (this.diagnosedAt == null) {
+            this.diagnosedAt = now;
+        }
+    }
+
+    // 생성 실패 · 시간 초과: 입력값과 이전 칸은 그대로 두고 [다시 시도]를 보여 준다 (11.2.2).
+    public void failGeneration() {
+        this.aiStatus = IntroAiStatus.FAILED;
     }
 
     public boolean isDiagnosed() {
