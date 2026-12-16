@@ -47,7 +47,7 @@ public class LinkShare {
     // 선생님이 직접 [보냈어요]로 보냄 처리하는 종류.
     private static final Set<ShareKind> MANUAL_SENDABLE_KINDS = EnumSet.of(
             ShareKind.INVITE, ShareKind.INVITE_RESEND, ShareKind.FIRST_INVOICE,
-            ShareKind.LESSON_UPDATE, ShareKind.HOMEWORK, ShareKind.MAKEUP);
+            ShareKind.LESSON_UPDATE, ShareKind.HOMEWORK, ShareKind.MAKEUP, ShareKind.LESSON_PLAN);
 
     // 카카오 공유 serverCallbackArgs에 실어 보낼 발송 ID.
     @Id
