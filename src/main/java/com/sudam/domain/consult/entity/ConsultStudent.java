@@ -148,6 +148,13 @@ public class ConsultStudent extends BaseTimeEntity {
     }
 
     // 과외로 만든 뒤에는 읽기 전용이다 (커리큘럼과 같음).
+    /***
+     * 함수 기능: 커리큘럼으로 만든 과외를 연결한다 (11.4.3). 연결 뒤에는 학생 정보를 고칠 수 없다 (CONSULT409_1).
+     */
+    public void linkTutoring(Tutoring tutoring) {
+        this.tutoring = tutoring;
+    }
+
     public boolean isReadOnly() {
         return tutoring != null;
     }
