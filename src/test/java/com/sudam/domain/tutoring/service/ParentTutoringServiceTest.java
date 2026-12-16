@@ -1,5 +1,12 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.intro.repository.TeacherIntroRepository;
+import com.sudam.domain.intro.entity.TeacherIntro;
+import com.sudam.domain.intro.IntroFixtures;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.curriculum.entity.Curriculum;
+import com.sudam.domain.curriculum.CurriculumFixtures;
+import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
@@ -81,6 +88,8 @@ class ParentTutoringServiceTest {
     @Mock private TutoringPolicyRepository tutoringPolicyRepository;
     @Mock private LessonCalendar lessonCalendar;
     @Mock private TeacherEventRepository teacherEventRepository;
+    @Mock private CurriculumRepository curriculumRepository;
+    @Mock private TeacherIntroRepository teacherIntroRepository;
 
     private ParentTutoringService parentTutoringService;
     private Tutoring tutoring;
@@ -90,7 +99,8 @@ class ParentTutoringServiceTest {
     void setUp() {
         parentTutoringService = new ParentTutoringService(participantLinkService, participantRepository,
                 tutoringScheduleRepository, textbookRepository, tutoringPolicyRepository, lessonCalendar,
-                teacherEventRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                teacherEventRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository,
+                teacherIntroRepository);
         tutoring = tutoring(10, TODAY);
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
     }
@@ -118,6 +128,78 @@ class ParentTutoringServiceTest {
         assertThat(response.info().textbooks()).containsExactly(new ParentTutoringResponse.TextbookItem("수능특강"));
         assertThat(response.info().settlementSessionCount()).isEqualTo(8);
         assertThat(response.info().paymentTiming()).isEqualTo(PaymentTiming.PREPAID);
+    }
+
+    @Test
+    @DisplayName("커리큘럼으로 만든 과외면 수업 계획서(기간 · 목표 · 메모 반영 · 교재 · 단계)를 메모 원문 · 금액 없이 준다")
+    void 수업_계획서() {
+        // given
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of());
+        Curriculum curriculum = curriculumOf(tutoring);
+        given(curriculumRepository.findByTutoringId(TUTORING_ID)).willReturn(Optional.of(curriculum));
+
+        // when
+        ParentTutoringResponse.Plan plan = parentTutoringService.get(TOKEN).plan();
+
+        // then
+        assertThat(plan.periodLabel()).isEqualTo("3개월");
+        assertThat(plan.frequencyLabel()).isEqualTo("주 2회");
+        assertThat(plan.totalLessons()).isEqualTo(24);
+        assertThat(plan.goalLine()).isEqualTo("중위권 → 12월 기말고사 내신 대비");
+        assertThat(plan.memoReflections()).contains("계산 실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검")
+                .noneMatch(line -> line.contains("어머님 비밀 메모"));
+        assertThat(plan.textbooks()).isEqualTo(new ParentTutoringResponse.PlanTextbooks("AI 주교재1", "AI 부교재"));
+        assertThat(plan.stages()).hasSize(4);
+        assertThat(plan.stages().get(0)).isEqualTo(new ParentTutoringResponse.PlanStage(1, "1~2주", "AI 단계1", "AI 내용1"));
+        assertThat(plan.teacherIntro()).isNull();
+        assertThat(plan.editedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("과외를 만든 뒤 고쳤을 때만 수정 시각을 주고, 소개서 전문이 열린 선생님이면 한 줄 소개를 준다")
+    void 수정_표시_선생님_소개() {
+        // given
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of());
+        Curriculum curriculum = curriculumOf(tutoring);
+        curriculum.markContentEdited(TODAY.atTime(10, 0));
+        given(curriculumRepository.findByTutoringId(TUTORING_ID)).willReturn(Optional.of(curriculum));
+        ReflectionTestUtils.setField(tutoring.getTeacher(), "introUnlockedAt", NOW.minusDays(1));
+        TeacherIntro intro = IntroFixtures.diagnosedAll(tutoring.getTeacher());
+        given(teacherIntroRepository.findByTeacherId(1L)).willReturn(Optional.of(intro));
+
+        // when
+        ParentTutoringResponse.Plan plan = parentTutoringService.get(TOKEN).plan();
+
+        // then
+        assertThat(plan.editedAt()).isEqualTo(TODAY.atTime(10, 0));
+        assertThat(plan.teacherIntro()).isEqualTo("HEADLINE 본문");
+
+        // 과외를 만들기 전(초안 단계)에 고친 것은 학부모가 본 적 없는 변경이라 표시하지 않는다.
+        curriculum.markContentEdited(TODAY.atTime(8, 0));
+        assertThat(parentTutoringService.get(TOKEN).plan().editedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("커리큘럼이 지워졌으면 수업 계획서 없이 과외 안내만 준다")
+    void 지운_커리큘럼() {
+        // given
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of());
+        Curriculum curriculum = curriculumOf(tutoring);
+        ReflectionTestUtils.setField(curriculum, "deletedAt", NOW.minusDays(1));
+        given(curriculumRepository.findByTutoringId(TUTORING_ID)).willReturn(Optional.of(curriculum));
+
+        // when & then
+        assertThat(parentTutoringService.get(TOKEN).plan()).isNull();
+    }
+
+    private static Curriculum curriculumOf(Tutoring tutoring) {
+        ConsultStudent student = CurriculumFixtures.consultStudent(12L, tutoring.getTeacher(), "어머님 비밀 메모 · 계산 실수가 많아요");
+        Curriculum curriculum = CurriculumFixtures.generated(30L, tutoring.getTeacher(), student, NOW.minusDays(5));
+        ReflectionTestUtils.setField(curriculum, "tutoring", tutoring);
+        return curriculum;
     }
 
     @Test
