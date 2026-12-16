@@ -11,7 +11,9 @@ import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.entity.SettlementReportProgress;
+import com.sudam.domain.report.enums.AiStatus;
 import com.sudam.domain.report.enums.ReportStatus;
+import com.sudam.domain.report.event.SettlementReportCreatedEvent;
 import com.sudam.domain.report.enums.ReportTextbookStatus;
 import com.sudam.domain.report.repository.SettlementReportProgressRepository;
 import com.sudam.domain.report.repository.SettlementReportRepository;
@@ -31,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -44,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SettlementReportFactory 정산 리포트 생성")
@@ -61,6 +65,7 @@ class SettlementReportFactoryTest {
     @Mock private SettlementReportRepository settlementReportRepository;
     @Mock private SettlementReportProgressRepository settlementReportProgressRepository;
     @Mock private CycleSessionReader cycleSessionReader;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private SettlementReportFactory factory;
@@ -158,6 +163,52 @@ class SettlementReportFactoryTest {
         assertThat(reportCaptor.getValue().getPrevHomeworkRate()).isNull();
         assertThat(reportCaptor.getValue().getUnderstandingLow()).isEqualTo(1);
         assertThat(captureProgressRows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("관찰 메모가 0건이고 진도 기록도 없으면 AI 초안을 만들지 않고(SKIPPED) 이벤트를 발행하지 않는다")
+    void 기록_부족이면_SKIPPED() {
+        // given
+        givenReportWithoutProgress(List.of(
+                SessionRecord.create(session(LocalDate.of(2026, 9, 14)), Understanding.HIGH, null, null, "  ")));
+
+        // when
+        factory.create(TUTORING_ID, CYCLE_ID);
+
+        // then
+        ArgumentCaptor<SettlementReport> reportCaptor = ArgumentCaptor.forClass(SettlementReport.class);
+        verify(settlementReportRepository).save(reportCaptor.capture());
+        assertThat(reportCaptor.getValue().getAiStatus()).isEqualTo(AiStatus.SKIPPED);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("관찰 메모가 있으면 PENDING으로 두고 커밋 뒤 초안을 만들도록 이벤트를 발행한다")
+    void 메모가_있으면_이벤트_발행() {
+        // given
+        givenReportWithoutProgress(List.of(
+                SessionRecord.create(session(LocalDate.of(2026, 9, 14)), Understanding.HIGH, null, null, "관계사 자주 틀림")));
+
+        // when
+        factory.create(TUTORING_ID, CYCLE_ID);
+
+        // then
+        ArgumentCaptor<SettlementReport> reportCaptor = ArgumentCaptor.forClass(SettlementReport.class);
+        verify(settlementReportRepository).save(reportCaptor.capture());
+        assertThat(reportCaptor.getValue().getAiStatus()).isEqualTo(AiStatus.PENDING);
+        verify(eventPublisher).publishEvent(new SettlementReportCreatedEvent(REPORT_ID));
+    }
+
+    // 직전 리포트 · 진도 기록이 없는 사이클. 기록만 바꿔 가며 쓴다.
+    private void givenReportWithoutProgress(List<SessionRecord> records) {
+        givenCycleAndPolicy();
+        given(sessionRecordRepository.findAllRecognizedInCycle(CYCLE_ID)).willReturn(records);
+        given(cycleSessionReader.countRecognized(TUTORING_ID, CYCLE_ID)).willReturn(records.size());
+        given(cycleSessionReader.canceledIn(TUTORING_ID, CYCLE_ID)).willReturn(List.of());
+        given(cycleRepository.findByTutoringIdAndCycleNo(TUTORING_ID, 1)).willReturn(Optional.empty());
+        given(settlementReportRepository.save(any(SettlementReport.class)))
+                .willAnswer(invocation -> withId(invocation.<SettlementReport>getArgument(0), REPORT_ID));
+        given(sessionProgressRepository.findAllRecognizedInCycle(CYCLE_ID)).willReturn(List.of());
     }
 
     private void givenCycleAndPolicy() {
