@@ -241,7 +241,7 @@ public class TutoringDetailService {
                 .toList();
     }
 
-    // 위에서부터 먼저 맞는 상태. 번호 없는 학생은 동의를 받을 대상이 아니므로 '초대 안 함'이 보호자 동의보다 앞선다.
+    // 위에서부터 먼저 맞는 상태. 학생 행은 번호가 있을 때만 생기므로 '초대 안 함'은 여기서 나오지 않는다.
     private static ReceiveStatus receiveStatus(Participant participant, boolean needsGuardianConsent) {
         if (participant.getReceiveMethod() == ReceiveMethod.NONE) {
             return ReceiveStatus.NOT_RECEIVING;
@@ -249,13 +249,9 @@ public class TutoringDetailService {
         if (participant.getReceiveMethod() == ReceiveMethod.APP) {
             return ReceiveStatus.APP;
         }
-        if (participant.getRole() == ParticipantRole.STUDENT) {
-            if (participant.getPhone() == null) {
-                return ReceiveStatus.NOT_INVITED;
-            }
-            if (needsGuardianConsent && participant.getGuardianConsentAt() == null) {
-                return ReceiveStatus.GUARDIAN_CONSENT_PENDING;
-            }
+        if (participant.getRole() == ParticipantRole.STUDENT
+                && needsGuardianConsent && participant.getGuardianConsentAt() == null) {
+            return ReceiveStatus.GUARDIAN_CONSENT_PENDING;
         }
         return switch (participant.getNotificationConsent()) {
             case REJECTED -> ReceiveStatus.CONSENT_REJECTED;
