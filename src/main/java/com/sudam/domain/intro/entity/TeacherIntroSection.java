@@ -77,6 +77,15 @@ public class TeacherIntroSection extends BaseTimeEntity {
     /***
      * 함수 기능: 선생님이 고친 본문을 저장하고 'AI 초안' 배지를 뗀다 (11.2.4).
      */
+    /***
+     * 함수 기능: [다시 만들기]로 받은 새 본문으로 덮어쓴다. 'AI 초안' 배지가 다시 붙는다.
+     */
+    public void redraft(String body, IntroFillStatus fillStatus) {
+        this.body = body;
+        this.fillStatus = fillStatus;
+        this.isAiDraft = true;
+    }
+
     public void edit(String body) {
         this.body = body;
         this.isAiDraft = false;

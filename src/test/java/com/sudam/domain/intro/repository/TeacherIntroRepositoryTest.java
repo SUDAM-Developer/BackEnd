@@ -2,10 +2,12 @@ package com.sudam.domain.intro.repository;
 
 import com.sudam.domain.intro.IntroFixtures;
 import com.sudam.domain.intro.entity.TeacherIntro;
+import com.sudam.domain.intro.enums.IntroAiStatus;
 import com.sudam.domain.intro.enums.IntroCurrentStatus;
 import com.sudam.domain.intro.enums.IntroExperience;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.intro.enums.IntroStrength;
+import com.sudam.domain.intro.service.IntroFillRule;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -21,7 +23,11 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -112,5 +118,29 @@ class TeacherIntroRepositoryTest {
         assertThat(sections).isEqualTo(8);
         assertThat(intros).isEqualTo(1);
         assertThat(repository.findByTeacherId(teacher.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("잠그고 읽은 소개서를 다시 만들면 있던 칸을 덮어써서 UNIQUE(intro_id, section_key)에 걸리지 않는다")
+    void 다시_만들기_덮어쓰기() {
+        // given
+        repository.save(IntroFixtures.diagnosedAll(teacher));
+        em.flush();
+        em.clear();
+        TeacherIntro locked = repository.findByTeacherIdForUpdate(teacher.getId()).orElseThrow();
+        locked.startGeneration();
+
+        // when
+        locked.completeGeneration(Arrays.stream(IntroSectionKey.values())
+                        .collect(Collectors.toMap(Function.identity(), key -> key.name() + " 새 본문")),
+                IntroFillRule.of(null), LocalDateTime.of(2026, 12, 16, 15, 0));
+        em.flush();
+        em.clear();
+
+        // then
+        TeacherIntro found = repository.findByTeacherId(teacher.getId()).orElseThrow();
+        assertThat(found.getAiStatus()).isEqualTo(IntroAiStatus.DONE);
+        assertThat(found.getSections()).hasSize(8)
+                .allMatch(section -> section.getBody().equals(section.getSectionKey().name() + " 새 본문"));
     }
 }

@@ -54,7 +54,7 @@ public class IntroService {
         Optional<TeacherIntro> found = introRepository.findByTeacherId(teacherId);
         if (found.isPresent()) {
             TeacherIntro intro = found.get();
-            if (intro.isGenerating()) {
+            if (intro.isGenerating(LocalDateTime.now(clock))) {
                 throw new IntroException(IntroErrorCode.INTRO_GENERATING);
             }
             intro.updateInputs(request.normalizedSchoolMajor(), request.toInputs(),
@@ -83,7 +83,7 @@ public class IntroService {
     public IntroResponse editSection(Long teacherId, IntroSectionKey sectionKey, String body) {
         TeacherProfile teacher = findTeacher(teacherId);
         TeacherIntro intro = findUnlockedIntro(teacher);
-        if (intro.isGenerating()) {
+        if (intro.isGenerating(LocalDateTime.now(clock))) {
             throw new IntroException(IntroErrorCode.INTRO_GENERATING);
         }
         TeacherIntroSection section = intro.findSection(sectionKey)
