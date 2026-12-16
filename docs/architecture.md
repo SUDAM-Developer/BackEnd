@@ -81,6 +81,9 @@ com.sudam
 │   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
 │   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
+│   ├── curriculum                      # 커리큘럼 AI 초안 · 보기 · 고치기 (POST /consult-students/{id}/curriculum, /curricula/{id})
+│   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser, CurriculumService(보기 · 고치기)
+│   │   └── entity                      # Curriculum(상담 학생당 1개, JSON 수업 구성 · 일정 제안 · 메모 반영), CurriculumStage, CurriculumTextbook
 │   ├── intro                           # 첫 과외 소개서 (입력 · AI 생성 · 조회 · 고치기 · 복사, /api/v1/intros/me)
 │   │   ├── service                     # IntroService(AI 아닌 부분), IntroGenerationService(트랜잭션 없음: 시작 → AI 호출 → 끝/실패) → IntroGenerationStore(짧은 트랜잭션 3개), IntroPrompt · IntroFillRule(순수 함수), IntroDraftParser(응답 JSON → 8칸)
 │   │   ├── entity                      # TeacherIntro(선생님당 1개, 입력 JSON · ai_status · 진단 시각), TeacherIntroSection(8칸)
@@ -105,6 +108,7 @@ com.sudam
     ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록)
     ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
+    ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
     ├── idempotency                     # @Idempotent POST의 Idempotency-Key 처리: IdempotencyFilter(요청 · 응답 래핑) → IdempotencyInterceptor → RedisIdempotencyStore(idem:{userId}:{key})
     │   └── exception                   # IdempotencyException, code/IdempotencyErrorCode (IDEMPOTENCY400_1 · 409_1 · 422_1)
     └── security                        # 인증 인프라 (코드 enum은 domain/auth에 둔다)
@@ -132,6 +136,7 @@ com.sudam
 | SETTLEMENT | — | 500_1 |
 | IDEMPOTENCY | — | 400_1, 409_1, 422_1 |
 | AI | — | 503_1 |
+| CURRICULUM | 200_1 ~ 200_3 | 400_1, 402_1 ~ 402_2, 404_1, 409_1 ~ 409_2 |
 
 ## 요청 처리 흐름
 

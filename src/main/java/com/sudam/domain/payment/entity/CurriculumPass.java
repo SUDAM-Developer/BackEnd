@@ -108,4 +108,18 @@ public class CurriculumPass {
         this.extensionCount = extensionCount + 1;
         this.extendedAt = now;
     }
+
+    /***
+     * 함수 기능: 커리큘럼 생성이 성공한 트랜잭션에서 '사용함'으로 바꾼다 (11.5.3). 실패하면 부르지 않으므로 차감되지 않는다.
+     * @param now 사용 시각
+     * @param studentName '사용함 · 학생 이름' 표시용 스냅샷 (10자)
+     * @throws PaymentException 이미 사용했거나 만료된 이용권 (PAYMENT409_4)
+     */
+    public void use(LocalDateTime now, String studentName) {
+        if (stateAt(now) != CurriculumPassState.AVAILABLE) {
+            throw new PaymentException(PaymentErrorCode.PASS_NOT_USABLE);
+        }
+        this.usedAt = now;
+        this.usedStudentName = studentName;
+    }
 }

@@ -15,6 +15,7 @@ public enum PaymentErrorCode implements BaseErrorCode {
     ALREADY_PROCESSED(HttpStatus.CONFLICT, "PAYMENT409_1", "이미 승인 또는 반려한 결제 요청입니다."),
     INTRO_ALREADY_UNLOCKED(HttpStatus.CONFLICT, "PAYMENT409_2", "소개서 전문이 이미 열려 있습니다. 커리큘럼 이용권으로 결제해 주세요."),
     PASS_NOT_EXTENDABLE(HttpStatus.CONFLICT, "PAYMENT409_3", "연장할 수 없는 이용권입니다. 사용 전 · 만료 전에 한 번만 연장할 수 있어요."),
+    PASS_NOT_USABLE(HttpStatus.CONFLICT, "PAYMENT409_4", "이미 쓰거나 만료된 이용권입니다."),
     ;
 
     private final HttpStatus status;

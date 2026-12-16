@@ -45,10 +45,19 @@ public record OnboardingResponse(
      * @param consultStudentId ② 단계에서 다시 열 상담 학생. 커리큘럼 작업 전까지 항상 null(응답에서 빠짐)
      */
     public record Target(OnboardingScreen screen,
-                         @JsonInclude(JsonInclude.Include.NON_NULL) Long consultStudentId) {
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long consultStudentId,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Long curriculumId) {
 
         public static Target of(OnboardingScreen screen) {
-            return new Target(screen, null);
+            return new Target(screen, null, null);
+        }
+
+        public static Target consultStudent(OnboardingScreen screen, Long consultStudentId) {
+            return new Target(screen, consultStudentId, null);
+        }
+
+        public static Target curriculum(Long curriculumId) {
+            return new Target(OnboardingScreen.CURRICULUM, null, curriculumId);
         }
     }
 

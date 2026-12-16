@@ -81,4 +81,24 @@ class CurriculumPassTest {
                 .extracting(e -> ((PaymentException) e).getErrorCode().getCode())
                 .isEqualTo("PAYMENT409_3");
     }
+
+    @Test
+    @DisplayName("사용하면 '사용함 · 학생 이름'이 되고, 이미 쓰거나 만료된 이용권은 PAYMENT409_4")
+    void 사용() {
+        // given
+        CurriculumPass pass = granted();
+        LocalDateTime usedAt = GRANTED.plusDays(3);
+
+        // when
+        pass.use(usedAt, "박도윤");
+
+        // then
+        assertThat(pass.stateAt(usedAt)).isEqualTo(CurriculumPassState.USED);
+        assertThat(pass.getUsedAt()).isEqualTo(usedAt);
+        assertThat(pass.getUsedStudentName()).isEqualTo("박도윤");
+        assertThatThrownBy(() -> pass.use(usedAt, "김하늘")).isInstanceOf(PaymentException.class)
+                .extracting("errorCode.code").isEqualTo("PAYMENT409_4");
+        assertThatThrownBy(() -> granted().use(GRANTED.plusMonths(1), "김하늘"))
+                .isInstanceOf(PaymentException.class);
+    }
 }

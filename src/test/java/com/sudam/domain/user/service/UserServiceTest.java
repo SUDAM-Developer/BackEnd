@@ -1,6 +1,7 @@
 package com.sudam.domain.user.service;
 
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
@@ -73,6 +74,9 @@ class UserServiceTest {
     private CalendarSubscriptionRepository calendarSubscriptionRepository;
     @Mock
     private ConsultStudentRepository consultStudentRepository;
+
+    @Mock
+    private CurriculumRepository curriculumRepository;
 
     @InjectMocks
     private UserService userService;
@@ -315,7 +319,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("탈퇴하면 과외 임시 저장과 소개서(칸 먼저)를 지우고 캘린더 구독 주소를 폐기한다")
+    @DisplayName("탈퇴하면 과외 임시 저장 · 소개서(칸 먼저) · 커리큘럼(단계 · 교재 먼저, 상담 학생보다 먼저)을 지우고 캘린더 구독 주소를 폐기한다")
     void 탈퇴_삭제() {
         // given
         given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
@@ -328,6 +332,11 @@ class UserServiceTest {
         inOrder.verify(tutoringDraftRepository).deleteByTeacherId(USER_ID);
         inOrder.verify(teacherIntroRepository).deleteSectionsByTeacherId(USER_ID);
         inOrder.verify(teacherIntroRepository).deleteByTeacherId(USER_ID);
+        InOrder curriculumFirst = inOrder(curriculumRepository, consultStudentRepository);
+        curriculumFirst.verify(curriculumRepository).deleteStagesByTeacherId(USER_ID);
+        curriculumFirst.verify(curriculumRepository).deleteTextbooksByTeacherId(USER_ID);
+        curriculumFirst.verify(curriculumRepository).deleteByTeacherId(USER_ID);
+        curriculumFirst.verify(consultStudentRepository).deleteByTeacherId(USER_ID);
         verify(calendarSubscriptionRepository).revokeAllByTeacherId(USER_ID);
         verify(consultStudentRepository).deleteByTeacherId(USER_ID);
     }

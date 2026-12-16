@@ -64,6 +64,9 @@ public class PaymentRequest extends BaseTimeEntity {
     // 구독 요청 때 저장한 과외 (1.2.2). 과외 도메인 엔티티에 묶이지 않게 ID만 둔다. 탈퇴로 저장본이 지워지면 DB가 NULL로 바꾼다.
     private Long tutoringDraftId;
 
+    // 커리큘럼 진입(11.3.1)에서 온 결제의 상담 학생. 승인 후 [커리큘럼 받기]가 이 학생으로 바로 만든다. 탈퇴로 지워지면 DB가 NULL로 바꾼다.
+    private Long consultStudentId;
+
     @Column(nullable = false)
     private LocalDateTime requestedAt;
 
@@ -105,6 +108,13 @@ public class PaymentRequest extends BaseTimeEntity {
      */
     public void linkTutoringDraft(Long tutoringDraftId) {
         this.tutoringDraftId = tutoringDraftId;
+    }
+
+    /***
+     * 함수 기능: [커리큘럼 초안 받기]에서 온 결제면 상담 학생을 연결한다 (승인 후 [커리큘럼 받기]용).
+     */
+    public void linkConsultStudent(Long consultStudentId) {
+        this.consultStudentId = consultStudentId;
     }
 
     /***
