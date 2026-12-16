@@ -34,7 +34,7 @@ import java.util.Optional;
 
 /**
  * 정산 리포트 (사이클당 1개). 정산 회차를 채운 기록 저장 순간 그 사이클의 기록으로 통계를 계산해 저장한다.
- * 기록을 나중에 고쳐도 다시 계산하지 않는 스냅샷이다. AI 초안(ai_*) · 예약 발송 컬럼은 해당 기능과 함께 추가한다.
+ * 발송 전에는 기록을 고치면 통계를 다시 계산하고, 발송 후에는 바꾸지 않는 스냅샷이다. AI 초안(ai_*) · 예약 발송 컬럼은 해당 기능과 함께 추가한다.
  */
 @Entity
 @Getter
@@ -135,6 +135,15 @@ public class SettlementReport extends BaseTimeEntity {
         this.understandingMedium = understandingMedium;
         this.understandingLow = understandingLow;
         this.status = ReportStatus.GENERATED;
+    }
+
+    // 발송 전(ReportStatus=GENERATED) 리포트의 기록이 바뀌었을 때 통계를 다시 계산한 값으로 바꾼다.
+    public void recalculate(Integer homeworkRate, int understandingHigh, int understandingMedium,
+                            int understandingLow) {
+        this.homeworkRate = homeworkRate;
+        this.understandingHigh = understandingHigh;
+        this.understandingMedium = understandingMedium;
+        this.understandingLow = understandingLow;
     }
 
     /***

@@ -31,6 +31,7 @@ import java.util.Map;
 /**
  * 정산 실행(SettlementReportCreator 포트)이 부르는 리포트 생성 구현.
  * 방금 닫은 사이클의 기록으로 통계 · 진도 표를 계산해 리포트 행과 진도 행을 저장한다.
+ * 발송 전 리포트의 기록을 고치면 같은 계산으로 다시 계산한다 (recalculate).
  * 정산과 함께 롤백되도록 기록 저장 트랜잭션에 참여만 한다 (MANDATORY).
  */
 @Service
@@ -65,8 +66,7 @@ public class SettlementReportGenerator implements SettlementReportCreator {
 
         // 2. 통계 계산: 인정 회차의 기록으로 숙제 수행률과 이해도 횟수를 센다.
         List<SessionRecord> records = sessionRecordRepository.findAllRecognizedInCycle(cycleId);
-        Integer homeworkRate = ReportCalculator.homeworkRate(
-                records.stream().map(SessionRecord::getPreviousHomeworkResult).toList());
+        Integer homeworkRate = homeworkRate(records);
 
         // 3. 직전 수행률: 직전 사이클 리포트의 값을 복사한다. 첫 사이클이거나 리포트가 없으면 null.
         Integer prevHomeworkRate = cycleRepository.findByTutoringIdAndCycleNo(tutoringId, cycle.getCycleNo() - 1)
@@ -91,6 +91,25 @@ public class SettlementReportGenerator implements SettlementReportCreator {
         // 5. 진도 표 저장: 교재별로 사이클 첫 회차의 시작 진도 ~ 마지막 회차의 끝 진도를 라벨로 굳혀 저장한다.
         settlementReportProgressRepository.saveAll(progressRows(report, cycleId));
         return report.getId();
+    }
+
+    /***
+     * 함수 기능: 발송 전 리포트의 숙제 수행률 · 이해도 · 진도 표를 지금 기록으로 다시 계산한다.
+     * @param report 다시 계산할 발송 전 리포트
+     */
+    public void recalculate(SettlementReport report) {
+        Long cycleId = report.getCycle().getId();
+        List<SessionRecord> records = sessionRecordRepository.findAllRecognizedInCycle(cycleId);
+        report.recalculate(homeworkRate(records), count(records, Understanding.HIGH),
+                count(records, Understanding.MEDIUM), count(records, Understanding.LOW));
+
+        // 진도 표는 지우고 다시 만든다. 같은 교재 행이 유니크 제약에 걸리지 않도록 벌크 DELETE로 먼저 지운다.
+        settlementReportProgressRepository.deleteAllByReportId(report.getId());
+        settlementReportProgressRepository.saveAll(progressRows(report, cycleId));
+    }
+
+    private Integer homeworkRate(List<SessionRecord> records) {
+        return ReportCalculator.homeworkRate(records.stream().map(SessionRecord::getPreviousHomeworkResult).toList());
     }
 
     private int count(List<SessionRecord> records, Understanding understanding) {
