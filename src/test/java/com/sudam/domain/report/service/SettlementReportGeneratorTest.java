@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -42,11 +43,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("SettlementReportGenerator 정산 리포트 생성")
+@DisplayName("SettlementReportGenerator 정산 리포트 생성 · 재계산")
 class SettlementReportGeneratorTest {
 
     private static final Long TUTORING_ID = 10L;
@@ -158,6 +160,42 @@ class SettlementReportGeneratorTest {
         assertThat(reportCaptor.getValue().getPrevHomeworkRate()).isNull();
         assertThat(reportCaptor.getValue().getUnderstandingLow()).isEqualTo(1);
         assertThat(captureProgressRows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("재계산은 지금 기록으로 수행률 · 이해도 · 진도 표를 다시 만들고 회차 수 · 직전 수행률은 그대로 둔다")
+    void 리포트_재계산() {
+        // given: 정산 때 수행률 100 · 이해도 상 2 · 진도 표 1줄이던 리포트
+        SettlementReport report = withId(SettlementReport.builder().tutoring(tutoring).cycle(cycle)
+                .completedCount(2).targetCount(8).canceledCount(1).homeworkRate(100).prevHomeworkRate(75)
+                .understandingHigh(2).build(), REPORT_ID);
+        Session first = session(LocalDate.of(2026, 9, 14));
+        Session second = session(LocalDate.of(2026, 9, 21));
+        given(sessionRecordRepository.findAllRecognizedInCycle(CYCLE_ID)).willReturn(List.of(
+                SessionRecord.create(first, Understanding.HIGH, HomeworkResult.DONE, null, null),
+                SessionRecord.create(second, Understanding.LOW, HomeworkResult.NOT_DONE, null, null)));
+        given(sessionProgressRepository.findAllRecognizedInCycle(CYCLE_ID)).willReturn(List.of(
+                SessionProgress.create(first, grammar, 12, 14),
+                SessionProgress.create(second, grammar, 15, 18)));
+
+        // when
+        generator.recalculate(report);
+
+        // then
+        assertThat(report.getHomeworkRate()).isEqualTo(50);
+        assertThat(report.getUnderstandingHigh()).isEqualTo(1);
+        assertThat(report.getUnderstandingMedium()).isZero();
+        assertThat(report.getUnderstandingLow()).isEqualTo(1);
+        assertThat(report.getCompletedCount()).isEqualTo(2);
+        assertThat(report.getCanceledCount()).isEqualTo(1);
+        assertThat(report.getPrevHomeworkRate()).isEqualTo(75);
+        // 같은 교재 행이 유니크 제약에 걸리지 않도록 지운 뒤에 저장한다.
+        InOrder inOrder = inOrder(settlementReportProgressRepository);
+        inOrder.verify(settlementReportProgressRepository).deleteAllByReportId(REPORT_ID);
+        inOrder.verify(settlementReportProgressRepository).saveAll(any());
+        assertThat(captureProgressRows())
+                .extracting(SettlementReportProgress::getStartLabel, SettlementReportProgress::getEndLabel)
+                .containsExactly(tuple("Unit 12", "Unit 18"));
     }
 
     private void givenCycleAndPolicy() {

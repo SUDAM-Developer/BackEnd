@@ -5,6 +5,10 @@ import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.response.RecordFormResponse;
 import com.sudam.domain.record.dto.response.RecordFormResponse.TextbookItem;
+import com.sudam.domain.record.entity.SessionProgress;
+import com.sudam.domain.record.entity.SessionRecord;
+import com.sudam.domain.record.enums.HomeworkResult;
+import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
@@ -206,11 +210,38 @@ class RecordFormServiceTest {
     }
 
     @Test
+    @DisplayName("기록한 회차를 sessionId로 열면 record에 저장된 기록 · 진도를 담는다")
+    void 기록한_회차_수정_모드() {
+        // given
+        LessonRef ref = LessonRef.ofSession(SESSION_ID);
+        LessonSlot recorded = new LessonSlot(TUTORING_ID, SESSION_ID, SCHEDULE_ID, WEDNESDAY, WEDNESDAY,
+                LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, SessionStatus.COMPLETED,
+                null, null, false);
+        givenOpenableLesson(ref, recorded);
+        given(sessionProgressRepository.findPositionsBefore(TUTORING_ID, WEDNESDAY)).willReturn(List.of());
+        given(textbookRepository.findAllByTutoringIdOrderById(TUTORING_ID)).willReturn(List.of());
+        given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, WEDNESDAY)).willReturn(Optional.empty());
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(SessionRecord.create(
+                null, Understanding.MEDIUM, HomeworkResult.PARTIAL, "8강 풀기", "집중이 좋았음")));
+        Textbook english = withId(textbookOf("수능특강 영어", ProgressUnit.CUSTOM, "강", 0), 11L);
+        given(sessionProgressRepository.findAllBySessionIdOrderByTextbookId(SESSION_ID))
+                .willReturn(List.of(SessionProgress.create(null, english, 6, 7)));
+
+        // when
+        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, ref);
+
+        // then
+        assertThat(response.record()).isEqualTo(new RecordFormResponse.RecordDetail(Understanding.MEDIUM,
+                HomeworkResult.PARTIAL, "8강 풀기", "집중이 좋았음",
+                List.of(new RecordFormResponse.ProgressItem(11L, 6, 7))));
+    }
+
+    @Test
     @DisplayName("회차 검사(RecordLessonFinder)에서 막히면 그 코드를 그대로 돌려주고 사이클 순번을 계산하지 않는다")
     void 회차_검사_실패() {
         // given
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        given(recordLessonFinder.find(tutoring, regularRef(WEDNESDAY)))
+        given(recordLessonFinder.findForForm(tutoring, regularRef(WEDNESDAY)))
                 .willThrow(new RecordException(RecordErrorCode.ALREADY_CANCELED));
 
         // when & then
@@ -224,7 +255,7 @@ class RecordFormServiceTest {
     void 진행_중_사이클_없음() {
         // given
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        given(recordLessonFinder.find(tutoring, regularRef(WEDNESDAY))).willReturn(planned(WEDNESDAY));
+        given(recordLessonFinder.findForForm(tutoring, regularRef(WEDNESDAY))).willReturn(planned(WEDNESDAY));
         given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
                 .willReturn(Optional.empty());
 
@@ -239,7 +270,7 @@ class RecordFormServiceTest {
 
     private void givenOpenableLesson(LessonRef ref, LessonSlot lesson) {
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
-        given(recordLessonFinder.find(tutoring, ref)).willReturn(lesson);
+        given(recordLessonFinder.findForForm(tutoring, ref)).willReturn(lesson);
         given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
                 .willReturn(Optional.of(Cycle.open(tutoring, 2, LocalDateTime.of(2026, 9, 1, 0, 0))));
         CycleTimeline timeline = mock(CycleTimeline.class);
