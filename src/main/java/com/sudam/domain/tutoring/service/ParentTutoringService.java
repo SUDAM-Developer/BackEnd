@@ -1,5 +1,13 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.user.entity.TeacherProfile;
+import com.sudam.domain.intro.repository.TeacherIntroRepository;
+import com.sudam.domain.intro.enums.IntroSectionKey;
+import com.sudam.domain.intro.entity.TeacherIntroSection;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.curriculum.enums.CurriculumTextbookRole;
+import com.sudam.domain.curriculum.entity.CurriculumTextbook;
+import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
@@ -38,7 +46,7 @@ import java.util.stream.Stream;
 
 /**
  * 학부모가 초대 카카오톡 링크(/l/{token})로 수업 계획서 · 과외 안내(L-07)를 연다.
- * 학부모가 처음 여는 링크라 여기서 초대 수락도 처리한다. 커리큘럼(4단계) 전까지는 '과외 안내'만 채운다.
+ * 학부모가 처음 여는 링크라 여기서 초대 수락도 처리한다. 커리큘럼으로 만든 과외면 수업 계획서(plan)도 채운다 (#153).
  */
 @Service
 @RequiredArgsConstructor
@@ -58,6 +66,8 @@ public class ParentTutoringService {
     private final LessonCalendar lessonCalendar;
     private final TeacherEventRepository teacherEventRepository;
     private final Clock clock;
+    private final CurriculumRepository curriculumRepository;
+    private final TeacherIntroRepository teacherIntroRepository;
 
     /***
      * 함수 기능: 링크 토큰의 학부모에게 과외 안내를 돌려준다. 링크를 처음 연 것이면 초대 수락으로 처리한다.
@@ -76,7 +86,7 @@ public class ParentTutoringService {
 
         ParentTutoringResponse.Header header = new ParentTutoringResponse.Header(
                 tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName());
-        return new ParentTutoringResponse(tutoring.getStatus(), header, null, info(tutoring, today),
+        return new ParentTutoringResponse(tutoring.getStatus(), header, plan(tutoring), info(tutoring, today),
                 upcoming(tutoring, today), homeworkConsent(tutoring, today));
     }
 
@@ -159,5 +169,54 @@ public class ParentTutoringService {
                 && grade >= 1 && grade <= HOMEWORK_CONSENT_MAX_GRADE;
         boolean agreed = student.map(Participant::getGuardianConsentAt).isPresent();
         return new ParentTutoringResponse.HomeworkConsent(visible, agreed);
+    }
+
+    /***
+     * 함수 기능: 커리큘럼으로 만든 과외면 수업 계획서를 만든다 (L-07 '초대 페이지 겸용', 9.2.5). 아니면 null.
+     *          수정 표시는 과외를 만든 뒤(학부모가 처음 본 뒤)에 고친 경우만이다. 연결 · 넘기기는 내용 수정이 아니다.
+     */
+    private ParentTutoringResponse.Plan plan(Tutoring tutoring) {
+        Optional<Curriculum> found = curriculumRepository.findByTutoringId(tutoring.getId())
+                .filter(curriculum -> curriculum.getDeletedAt() == null && curriculum.isGenerated());
+        if (found.isEmpty()) {
+            return null;
+        }
+        Curriculum curriculum = found.get();
+        String main = curriculum.getTextbooks().stream()
+                .filter(textbook -> textbook.getRole() == CurriculumTextbookRole.MAIN_CANDIDATE && textbook.isSelected())
+                .map(CurriculumTextbook::getName)
+                .findFirst().orElse(null);
+        String sub = curriculum.getTextbooks().stream()
+                .filter(textbook -> textbook.getRole() == CurriculumTextbookRole.SUB)
+                .map(CurriculumTextbook::getName)
+                .findFirst().orElse(null);
+        LocalDateTime editedAt = curriculum.getContentUpdatedAt();
+        if (editedAt != null && !editedAt.isAfter(tutoring.getCreatedAt())) {
+            editedAt = null;
+        }
+        return new ParentTutoringResponse.Plan(
+                curriculum.getConsultStudent().getPeriodLabel(),
+                curriculum.getConsultStudent().getFrequencyLabel(),
+                curriculum.getTotalWeeks() * curriculum.getLessonsPerWeek(),
+                curriculum.getGoal(),
+                curriculum.getMemoReflections() == null ? List.of() : List.copyOf(curriculum.getMemoReflections()),
+                new ParentTutoringResponse.PlanTextbooks(main, sub),
+                curriculum.getStages().stream()
+                        .map(stage -> new ParentTutoringResponse.PlanStage(stage.getSortOrder(), stage.getPeriodLabel(),
+                                stage.getName(), stage.getContent()))
+                        .toList(),
+                teacherIntro(tutoring.getTeacher()),
+                editedAt);
+    }
+
+    // 소개서 '한 줄 소개'(HEADLINE). 소개서 전문은 유료라 결제 승인 전에는 학부모에게도 보내지 않는다.
+    private String teacherIntro(TeacherProfile teacher) {
+        if (!teacher.isIntroUnlocked()) {
+            return null;
+        }
+        return teacherIntroRepository.findByTeacherId(teacher.getId())
+                .flatMap(intro -> intro.findSection(IntroSectionKey.HEADLINE))
+                .map(TeacherIntroSection::getBody)
+                .orElse(null);
     }
 }
