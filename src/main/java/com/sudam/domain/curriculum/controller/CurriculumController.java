@@ -1,9 +1,11 @@
 package com.sudam.domain.curriculum.controller;
 
 import com.sudam.domain.curriculum.dto.request.CurriculumEditRequest;
+import com.sudam.domain.curriculum.dto.response.CurriculumHandoffResponse;
 import com.sudam.domain.curriculum.dto.response.CurriculumResponse;
 import com.sudam.domain.curriculum.exception.code.CurriculumSuccessCode;
 import com.sudam.domain.curriculum.service.CurriculumGenerationService;
+import com.sudam.domain.curriculum.service.CurriculumHandoffService;
 import com.sudam.domain.curriculum.service.CurriculumService;
 import com.sudam.global.ApiResponse;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
@@ -26,6 +28,7 @@ public class CurriculumController {
 
     private final CurriculumGenerationService curriculumGenerationService;
     private final CurriculumService curriculumService;
+    private final CurriculumHandoffService curriculumHandoffService;
 
     @Operation(summary = "커리큘럼 초안 받기 · 다시 만들기",
             description = "상담 학생 정보로 커리큘럼을 만든다(최대 약 25초 동기 호출). 처음 성공할 때만 이용권을 쓰고(만료가 가까운 것부터), "
@@ -58,5 +61,16 @@ public class CurriculumController {
                                                 @Valid @RequestBody CurriculumEditRequest request) {
         return ApiResponse.onSuccess(CurriculumSuccessCode.EDITED,
                 curriculumService.edit(principal.getUserId(), curriculumId, request));
+    }
+
+    @Operation(summary = "이 커리큘럼으로 과외 만들기",
+            description = "준비 카드 ③을 완료로 남기고(처음 한 번), 과외 만들기 1~4단계에 미리 채울 값을 POST /tutorings 요청 모양으로 준다. "
+                    + "여러 번 불러도 같은 값이다(중간에 나갔다가 준비 카드 ④에서 다시 시작). 저장할 때 curriculumId를 함께 보내면 연결된다. "
+                    + "이미 과외로 만듦 CURRICULUM409_3 · 생성 중 409_1 · 없음 404_1.")
+    @PostMapping("/api/v1/curricula/{curriculumId}/handoff")
+    public ApiResponse<CurriculumHandoffResponse> handOff(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                          @PathVariable Long curriculumId) {
+        return ApiResponse.onSuccess(CurriculumSuccessCode.HANDED_OFF,
+                curriculumHandoffService.handOff(principal.getUserId(), curriculumId));
     }
 }
