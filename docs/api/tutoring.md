@@ -39,7 +39,8 @@
 | `invite.parents[].label` | X | `MOTHER` / `FATHER` / `GUARDIAN`. 없으면 `GUARDIAN` |
 | `invite.studentPhone` | X | 학부모 번호와 같은 형식 |
 | `draftId` | X | [이어서 만들기]일 때 저장해 둔 과외 ID. 내 저장본(SAVED)이 아니면 `TUTORING404_3`. 과외가 만들어지면 저장본은 사용됨 |
-| `consultStudentId` / `curriculumId` | X | 아직 연결하지 않았다. 값이 오면 `TUTORING400_4` |
+| `curriculumId` | X | [이 커리큘럼으로 과외 만들기](11.4.3)에서 왔으면 그 커리큘럼. 저장하면 커리큘럼 · 상담 학생에 과외가 연결된다 ([curriculum.md](./curriculum.md)) |
+| `consultStudentId` | X | 받지 않는다(커리큘럼에서 꺼냄). 값이 오면 `TUTORING400_4` |
 
 ```json
 {
@@ -87,7 +88,9 @@
 - `firstLesson`: 오늘을 포함해 가장 빠른 회차. 오늘 수업이 이미 지난 시간이어도 오늘로 돌려준다. `dayOfWeek`는 1(월)~7(일).
 - `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크.
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
-- `hasPlan` · `studentInviteQueued`: 아직 연결하지 않아 항상 `false`.
+- `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
+- `studentInviteQueued`: 아직 연결하지 않아 항상 `false`.
+- `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -96,7 +99,7 @@
 | 같은 요일 일정 두 번 | 400 | `TUTORING400_1` |
 | 시작 ≥ 종료 · 10분 단위 아님 | 400 | `TUTORING400_2` |
 | 같은 번호 두 번 (학부모끼리 · 학부모와 학생, 하이픈을 지운 뒤 비교) | 400 | `TUTORING400_3` |
-| `consultStudentId` · `curriculumId`가 `null`이 아님 | 400 | `TUTORING400_4` |
+| `consultStudentId`가 `null`이 아님 | 400 | `TUTORING400_4` |
 | 기타 칸 누락 (`gradeOther` · `subjectOther` · `customUnitLabel`) / `subjects` 중복 / `skipped=false`인데 `parentUpdateAnswer` 없음 | 400 | `TUTORING400_5` |
 | `account.bankCode`가 은행 목록에 없음 (형식 오류는 `COMMON400`) | 400 | `TUTORING400_6` |
 | 수업 중 과외가 있고 구독이 이용 중 · 유예가 아님 / 구독 결제 승인 대기 | 402 | `TUTORING402_1` / `TUTORING402_2` |
@@ -210,7 +213,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
     { "policyId": 77, "effectiveCycleNo": 1, "effectiveFromDate": "2026-09-01", "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000, "scheduled": false }
   ],
   "textbooks": [ { "textbookId": 210, "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "lastPosition": 6, "ended": false } ],
-  "curriculum": null,
+  "curriculum": { "curriculumId": 30, "goalLine": "중위권 → 12월 기말고사 내신 대비", "periodLabel": "3개월", "frequencyLabel": "주 2회" },
   "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": false, "presetType": "THOROUGH" },
   "receivers": [
     { "participantId": 140, "role": "PARENT", "label": "MOTHER", "receiveStatus": "LINK" },
@@ -233,7 +236,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `currentPolicy` | Object | **진행 중 사이클에 적용되는** 정책 ('8회차 · 선불', '360,000원 · 회당 45,000원', 학생 당일 취소 인정 여부). `unitPrice` = 수업료 ÷ 정산 회차(원 미만 버림) |
 | `currentPolicy.account` | Object | 선생님 본인 계좌라 **전체 번호**(숫자만). `bankName`은 은행 목록에 있으면 목록 표시 이름, '기타' 은행이면 입력값(`bankCode` null) |
 | `textbooks[]` | Array | 등록 순. `lastPosition`: 오늘까지 기록한 마지막 진도, 기록이 없으면 시작 진도. `ended`: 사용 종료 |
-| `curriculum` | null | 커리큘럼 카드. 4단계 전까지 항상 `null` |
+| `curriculum` | object | 커리큘럼 카드(7.2.3, T-17 '목표 · 기간 · 커리큘럼 보기'). 커리큘럼으로 만든 과외가 아니면 `null`. [커리큘럼 보기]는 `GET /api/v1/curricula/{curriculumId}`(`readOnly=true`) |
 | `settings` | Object | 공유 설정 카드 (근황 빈도 · 학생 숙제 알림 · 미입금 알림 · 기록 방식) |
 | `receivers[]` | Array | 삭제되지 않은 학부모 · 학생. 학부모 먼저, 같은 역할은 등록 순. 번호 · 링크는 화면에 없어 담지 않는다 ([초대 링크 다시 보내기]는 `POST /shares`) |
 | `schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일 → 시작 시각 순 |

@@ -15,7 +15,7 @@
 
 명세 문구상 ②의 완료가 ’커리큘럼을 받음’이라 ②와 ③이 거의 같이 끝나요. 표시는 명세 그대로 따라요.
 
-구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ②는 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ③ · ④는 과외로 넘기기 작업(B2-b)에서 채워요.
+구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ②는 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ③ · ④는 #151에서 위 조건대로 채웠어요.
 
 ### teacher_intros (소개서)
 
@@ -120,6 +120,7 @@
   - 생성은 소개서와 같은 구조예요: 상담 학생 잠금 → PENDING → 트랜잭션 밖 AI 호출 → 커리큘럼 잠금 후 저장. 처음이면 같은 트랜잭션에서 프로필을 잠그고 이용권을 써요. 2분 지난 PENDING은 멈춘 생성으로 봐요.
   - 다시 만들면 단계 · 교재를 sort_order 기준으로 제자리에서 덮어써요. 그래서 curriculum_stages · curriculum_textbooks에 UNIQUE(curriculum_id, sort_order)를 뒀어요.
   - 진도 단위는 tutoring의 `ProgressUnit`을 같이 써요. boolean은 다른 테이블처럼 bit(1)이에요.
+- 구현 메모 (#151): [이 커리큘럼으로 과외 만들기]가 `handed_off_at`(처음 한 번), 과외 저장(`POST /tutorings`의 curriculumId)이 `curricula.tutoring_id` · `consult_students.tutoring_id`를 채워요. 준비 카드 ③ = handed_off_at 있음, ④ = tutoring_id 있음. 학생 상세 카드는 `findByTutoringId`.
 - 수업 계획서 토큰을 참여자 링크와 따로 둔 이유는 상담 단계에서는 학부모가 아직 참여자가 아니기 때문이에요(9.2.5, 11.4.4). 계획서 화면에는 교육비 · 연락처 · 상담 메모를 넣지 않아요.
 
 ### curriculum_stages (커리큘럼 단계)
