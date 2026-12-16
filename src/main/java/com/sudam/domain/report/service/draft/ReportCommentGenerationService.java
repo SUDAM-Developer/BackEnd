@@ -1,7 +1,8 @@
-package com.sudam.domain.report.service;
+package com.sudam.domain.report.service.draft;
 
 import com.sudam.domain.report.dto.response.ReportCommentResponse;
 import com.sudam.domain.report.exception.ReportException;
+import com.sudam.domain.report.service.ReportCommentService;
 import com.sudam.global.ai.AiClient;
 import com.sudam.global.ai.exception.AiException;
 import lombok.RequiredArgsConstructor;

@@ -6,7 +6,7 @@ import com.sudam.domain.report.dto.response.ReportDeliveryListResponse;
 import com.sudam.domain.report.dto.response.ReportResponse;
 import com.sudam.domain.report.dto.response.ReportSendResponse;
 import com.sudam.domain.report.exception.code.ReportSuccessCode;
-import com.sudam.domain.report.service.ReportCommentGenerationService;
+import com.sudam.domain.report.service.draft.ReportCommentGenerationService;
 import com.sudam.domain.report.service.ReportCommentService;
 import com.sudam.domain.report.service.ReportSendService;
 import com.sudam.domain.report.service.ReportService;

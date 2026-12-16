@@ -1,4 +1,4 @@
-package com.sudam.domain.report.service;
+package com.sudam.domain.report.service.draft;
 
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.HomeworkResult;

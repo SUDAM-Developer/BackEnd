@@ -10,6 +10,7 @@ import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.entity.SettlementReportProgress;
 import com.sudam.domain.report.event.SettlementReportCreatedEvent;
+import com.sudam.domain.report.service.draft.ReportCommentInput;
 import com.sudam.domain.report.repository.SettlementReportProgressRepository;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.settlement.port.CycleSessionReader;

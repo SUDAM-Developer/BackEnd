@@ -1,4 +1,4 @@
-package com.sudam.domain.report.service;
+package com.sudam.domain.report.service.draft;
 
 import com.sudam.domain.record.enums.HomeworkResult;
 import com.sudam.domain.record.enums.Understanding;
@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
  * 관찰 메모 · 이전 코멘트 속 학생 이름은 '학생'으로, 연락처는 *** 로 가린다.
  * 선생님이 쓴 글은 [자료] 블록 안에 넣어 지시문과 구분한다.
  */
-public final class ReportCommentPrompt {
+final class ReportCommentPrompt {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("M월 d일");
 
@@ -22,7 +22,7 @@ public final class ReportCommentPrompt {
     /***
      * 함수 기능: 역할 · 작성 규칙 · 예시 · 출력 JSON 모양을 담은 system 프롬프트를 만든다.
      */
-    public static String system() {
+    static String system() {
         return """
                 당신은 과외 선생님이 학부모에게 보낼 정산 리포트 코멘트 초안을 써 주는 작가입니다.
                 [자료]에 있는 이번 정산 기간의 수업 기록만 근거로 씁니다.
@@ -59,7 +59,7 @@ public final class ReportCommentPrompt {
      *          과목 · 교재 이름은 짧은 입력값이라 연락처가 들어갈 일이 드물어 가리지 않는다.
      * @param input 생성 시작 때 복사한 재료
      */
-    public static String user(ReportCommentInput input) {
+    static String user(ReportCommentInput input) {
         String lessons = input.lessons().stream()
                 .map(lesson -> "- %s · 이해도 %s · 지난 숙제 %s · 메모: %s".formatted(
                         lesson.date().format(DATE), understandingLabel(lesson.understanding()),

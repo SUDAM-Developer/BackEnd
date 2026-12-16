@@ -1,6 +1,6 @@
 package com.sudam.domain.report.event;
 
-import com.sudam.domain.report.service.ReportCommentGenerationService;
+import com.sudam.domain.report.service.draft.ReportCommentGenerationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;

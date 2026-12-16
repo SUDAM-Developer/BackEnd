@@ -58,7 +58,7 @@ com.sudam
 │   ├── report                          # 정산 리포트 (요약 · 진도 · 코멘트 · AI 코멘트 초안)
 │   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService), 코멘트 조회 · 저장(ReportCommentService), POST .../comment/draft
 │   │   ├── service                     # SettlementReportFactory = 정산 포트 SettlementReportCreator 구현 (MANDATORY, 기록 부족이면 SKIPPED · 아니면 이벤트 발행), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
-│   │   │                               # AI 초안: ReportCommentGenerationService(트랜잭션 없음, 자동 생성 · 다시 만들기) → ReportCommentGenerationStore(짧은 트랜잭션) · ReportCommentPrompt(이름 · 연락처 가림) · ReportCommentDraftParser
+│   │   │   └── draft                   # AI 코멘트 초안: ReportCommentGenerationService(트랜잭션 없음, 자동 생성 · 다시 만들기) → ReportCommentGenerationStore(짧은 트랜잭션) · ReportCommentPrompt(이름 · 연락처 가림) · ReportCommentDraftParser · ReportCommentInput
 │   │   ├── event                       # SettlementReportCreatedEvent → ReportCommentDraftListener(AFTER_COMMIT + @Async)
 │   │   ├── entity                      # SettlementReport(통계 스냅샷 · 코멘트 · AI 초안 상태), SettlementReportProgress(교재별 진도 표), SoftenedSentence(JSON 값 객체)
 │   │   ├── enums                       # ReportStatus, ReportTextbookStatus, AiStatus(PENDING · DONE · FAILED · SKIPPED), CommentSource

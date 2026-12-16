@@ -9,7 +9,7 @@ import com.sudam.domain.report.enums.CommentSource;
 import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.exception.ReportException;
 import com.sudam.domain.report.exception.code.ReportErrorCode;
-import com.sudam.domain.report.service.ReportCommentGenerationService;
+import com.sudam.domain.report.service.draft.ReportCommentGenerationService;
 import com.sudam.domain.report.service.ReportCommentService;
 import com.sudam.domain.report.service.ReportSendService;
 import com.sudam.domain.report.service.ReportService;

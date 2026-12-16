@@ -1,9 +1,10 @@
-package com.sudam.domain.report.service;
+package com.sudam.domain.report.service.draft;
 
 import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.report.dto.response.ReportCommentResponse;
 import com.sudam.domain.report.enums.AiStatus;
 import com.sudam.domain.report.enums.CommentSource;
+import com.sudam.domain.report.service.ReportCommentService;
 import com.sudam.global.ai.FakeAiClient;
 import com.sudam.global.exception.ProjectException;
 import org.junit.jupiter.api.DisplayName;

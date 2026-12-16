@@ -1,4 +1,4 @@
-package com.sudam.domain.report.service;
+package com.sudam.domain.report.service.draft;
 
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.repository.CycleRepository;
