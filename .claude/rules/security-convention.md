@@ -52,7 +52,7 @@ paths:
 - **인증 코드 enum은 `domain/auth/exception/code/`에 있다** (`AuthErrorCode`, `AuthSuccessCode`). 코드는 도메인 자산이므로 `global/security`에 두지 않는다 — 여기에는 필터·토큰 저장소·유틸·OAuth2 배선만 남긴다. 상세는 `error-code-convention.md`.
 - 필터에서 던진 예외는 `@RestControllerAdvice`가 잡지 못한다. `JwtAuthenticationFilter`는 `AuthException`을 catch해 에러 코드를 request attribute에 담고 체인을 통과시키고, `CustomAuthenticationEntryPoint`가 그 값을 꺼내 `handlerExceptionResolver`에 위임한다.
 - 실패 응답 포맷을 바꿀 때는 `OAuth2LoginFailureHandler`에서 `ApiResponse.onFailure(errorCode)`를 직접 직렬화해야 한다. 예외 핸들러를 거치지 않는다.
-- 민감 값(`KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_ADMIN_KEY`, DB 비밀번호)은 전부 `.env`에서 읽는다. yaml이나 코드에 하드코딩하지 않고, 로그로도 출력하지 않는다.
+- 민감 값(`KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_ADMIN_KEY`, `OPENAI_API_KEY`, DB 비밀번호)은 전부 `.env`에서 읽는다. yaml이나 코드에 하드코딩하지 않고, 로그로도 출력하지 않는다.
 - 소셜 응답을 로그로 남길 때 providerId/email처럼 식별 가능한 값은 디버깅에 필요한 최소한으로 줄인다. `log.info`로 남기는 개인정보는 운영 전환 시 재검토 대상이다.
 
 ## 소셜 공급자를 추가할 때

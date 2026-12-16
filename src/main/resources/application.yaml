@@ -86,3 +86,8 @@ sudam:
       GUIDE: 84
   share:
     kakao-admin-key: ${KAKAO_ADMIN_KEY:} # 카카오톡 공유 웹훅
+  ai: # AI 초안 생성 (정산 리포트 코멘트 · 소개서 · 커리큘럼 공용, global/ai)
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: gpt-5.4-mini
+      timeout: 20s
