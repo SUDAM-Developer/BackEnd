@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -26,6 +27,7 @@ public class OpenAiClient implements AiClient {
 
     private final RestClient restClient;
     private final String model;
+    private final boolean hasApiKey;
 
     // 생성자가 둘이라 스프링이 쓸 생성자를 @Autowired로 지정
     @Autowired
@@ -43,6 +45,7 @@ public class OpenAiClient implements AiClient {
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .build();
         this.model = model;
+        this.hasApiKey = StringUtils.hasText(apiKey);
     }
 
     private static SimpleClientHttpRequestFactory createRequestFactory(Duration timeout) {
@@ -56,6 +59,11 @@ public class OpenAiClient implements AiClient {
 
     @Override
     public String generate(String systemPrompt, String userPrompt) {
+        if (!hasApiKey) {
+            log.error("[AI 키 없음] OPENAI_API_KEY가 비어 있어 OpenAI를 호출하지 않음");
+            throw new AiException(AiErrorCode.AI_CALL_FAILED);
+        }
+
         ChatRequest request = new ChatRequest(model,
                 List.of(new Message("system", systemPrompt), new Message("user", userPrompt)),
                 JSON_OBJECT);

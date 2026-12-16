@@ -7,6 +7,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -113,6 +115,25 @@ class OpenAiClientTest {
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("AI503_1");
         server.verify();
+    }
+
+    @ParameterizedTest(name = "키 = ''{0}''")
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    @DisplayName("API 키가 비어 있으면 OpenAI를 호출하지 않고 AI503_1 예외가 발생한다")
+    void API_키_없음(String apiKey) {
+        // given
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer noKeyServer = MockRestServiceServer.bindTo(builder).build();
+        OpenAiClient noKeyClient = new OpenAiClient(builder, apiKey, MODEL);
+
+        // when & then
+        assertThatThrownBy(() -> noKeyClient.generate("시스템 프롬프트", "사용자 프롬프트"))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("AI503_1");
+        // 기대한 요청이 없으므로, 요청이 한 번이라도 나갔다면 여기서 실패한다
+        noKeyServer.verify();
     }
 
     @Test
