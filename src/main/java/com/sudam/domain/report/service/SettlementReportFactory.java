@@ -9,6 +9,7 @@ import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.entity.SettlementReportProgress;
+import com.sudam.domain.report.event.SettlementReportCreatedEvent;
 import com.sudam.domain.report.repository.SettlementReportProgressRepository;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.settlement.port.CycleSessionReader;
@@ -18,6 +19,7 @@ import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +47,7 @@ public class SettlementReportFactory implements SettlementReportCreator {
     private final SettlementReportRepository settlementReportRepository;
     private final SettlementReportProgressRepository settlementReportProgressRepository;
     private final CycleSessionReader cycleSessionReader;
+    private final ApplicationEventPublisher eventPublisher;
 
     /***
      * 함수 기능: 방금 닫은 사이클의 정산 리포트(통계 + 교재별 진도 표)를 만든다.
@@ -89,7 +92,17 @@ public class SettlementReportFactory implements SettlementReportCreator {
                 .build());
 
         // 5. 진도 표 저장: 교재별로 사이클 첫 회차의 시작 진도 ~ 마지막 회차의 끝 진도를 라벨로 굳혀 저장한다.
-        settlementReportProgressRepository.saveAll(progressRows(report, cycleId));
+        List<SettlementReportProgress> progressRows = progressRows(report, cycleId);
+        settlementReportProgressRepository.saveAll(progressRows);
+
+        // 6. AI 코멘트 초안 (#146): 기록이 부족하면 만들지 않는다(SKIPPED).
+        //    그 외에는 이벤트만 남기고, 이 트랜잭션이 커밋된 뒤 리스너가 따로 만든다 (AI 호출은 트랜잭션 밖).
+        List<String> memos = records.stream().map(SessionRecord::getObservationMemo).toList();
+        if (ReportCommentInput.tooFewRecords(progressRows.size(), memos)) {
+            report.skipDraft();
+        } else {
+            eventPublisher.publishEvent(new SettlementReportCreatedEvent(report.getId()));
+        }
         return report.getId();
     }
 
