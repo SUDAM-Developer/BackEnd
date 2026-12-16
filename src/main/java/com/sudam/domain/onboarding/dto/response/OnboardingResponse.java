@@ -57,7 +57,12 @@ public record OnboardingResponse(
         }
 
         public static Target curriculum(Long curriculumId) {
-            return new Target(OnboardingScreen.CURRICULUM, null, curriculumId);
+            return curriculum(OnboardingScreen.CURRICULUM, curriculumId);
+        }
+
+        // CURRICULUM(T-27) · TUTORING_FROM_CURRICULUM(과외 만들기 다시 시작, 11.4.3)
+        public static Target curriculum(OnboardingScreen screen, Long curriculumId) {
+            return new Target(screen, null, curriculumId);
         }
     }
 
