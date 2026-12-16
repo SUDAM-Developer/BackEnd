@@ -270,13 +270,11 @@ class TutoringDetailServiceTest {
             "PARENT, LINK, REJECTED, 01000000002, 10, false, CONSENT_REJECTED",
             "PARENT, LINK, PENDING, 01000000002, 10, false, INVITE_PENDING",
             "PARENT, LINK, AGREED, 01000000002, 10, false, LINK",
-            "STUDENT, LINK, PENDING, null, 10, false, NOT_INVITED",
-            "STUDENT, LINK, PENDING, null, 7, false, NOT_INVITED",
             "STUDENT, LINK, PENDING, 01000000003, 7, false, GUARDIAN_CONSENT_PENDING",
             "STUDENT, LINK, PENDING, 01000000003, 7, true, INVITE_PENDING",
             "STUDENT, LINK, AGREED, 01000000003, 10, false, LINK",
     })
-    @DisplayName("받는 사람 상태는 수신 방법 → 학생 번호 → 보호자 동의 → 수신 동의 순으로 정한다")
+    @DisplayName("받는 사람 상태는 수신 방법 → 보호자 동의 → 수신 동의 순으로 정한다")
     void 받는_사람_상태(ParticipantRole role, ReceiveMethod method, NotificationConsent consent, String phone,
                      int gradeLevel, boolean guardianConsented, ReceiveStatus expected) {
         // given
