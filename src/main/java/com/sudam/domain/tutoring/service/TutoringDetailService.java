@@ -3,6 +3,7 @@ package com.sudam.domain.tutoring.service;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
+import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import java.util.stream.Collectors;
 import java.util.function.Function;
@@ -85,6 +86,7 @@ public class TutoringDetailService {
     private final NextCycleStartFinder nextCycleStartFinder;
     private final InvoiceRepository invoiceRepository;
     private final Clock clock;
+    private final CurriculumRepository curriculumRepository;
 
     /***
      * 함수 기능: 선생님 본인 과외의 학생 상세를 돌려준다.
@@ -123,7 +125,7 @@ public class TutoringDetailService {
                 scheduledPolicy(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
                 policyHistory(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
                 textbooks(tutoring, today),
-                null,
+                curriculumCard(tutoring),
                 settings(tutoring),
                 receivers(participants, needsGuardianConsent),
                 schedules(tutoring, today),
@@ -331,5 +333,15 @@ public class TutoringDetailService {
         return new TutoringDetailResponse.Makeup(request.getId(), request.getStatus(),
                 makeupSession == null ? null : makeupSession.getSessionDate(),
                 makeupSession == null ? null : makeupSession.getStartTime());
+    }
+
+    // 커리큘럼으로 만든 과외면 카드를 준다 (쿼리 1개, 상담 학생은 같은 영속성 컨텍스트에서 지연 로딩).
+    private TutoringDetailResponse.CurriculumCard curriculumCard(Tutoring tutoring) {
+        return curriculumRepository.findByTutoringId(tutoring.getId())
+                .filter(curriculum -> curriculum.getDeletedAt() == null)
+                .map(curriculum -> new TutoringDetailResponse.CurriculumCard(curriculum.getId(), curriculum.getGoal(),
+                        curriculum.getConsultStudent().getPeriodLabel(),
+                        curriculum.getConsultStudent().getFrequencyLabel()))
+                .orElse(null);
     }
 }

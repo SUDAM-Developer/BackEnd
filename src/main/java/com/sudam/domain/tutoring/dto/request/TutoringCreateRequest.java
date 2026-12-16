@@ -55,8 +55,10 @@ public record TutoringCreateRequest(
         // [이어서 만들기]로 보낼 때 저장해 둔 과외 ID. 과외가 만들어지면 저장본은 사용됨이 된다.
         Long draftId,
 
-        // 아래 두 값은 아직 연결하지 않는다. 값이 오면 서비스가 TUTORING400_4로 거절한다.
+        // 상담 학생은 커리큘럼에서 꺼낸다. 값이 오면 서비스가 TUTORING400_4로 거절한다.
         Long consultStudentId,
+
+        // [이 커리큘럼으로 과외 만들기](11.4.3)에서 왔으면 그 커리큘럼. 저장하면 커리큘럼 · 상담 학생에 과외가 연결된다.
         Long curriculumId
 ) {
 
