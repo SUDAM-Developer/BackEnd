@@ -34,19 +34,18 @@ public record ParentTutoringResponse(
     }
 
     /**
-     * 수업 계획서 (L-07, 9.2.5). 상담 메모 원문 · 교육비는 넣지 않는다.
+     * 수업 계획서 (L-07, 9.2.5). 상담 메모(원문 · 반영 문구) · 교육비는 넣지 않는다 (피그마 L-07 설명).
      *
      * @param periodLabel     '3개월'
      * @param frequencyLabel  '주 2회'
      * @param totalLessons    모두 N회
      * @param goalLine        '중위권 → 12월 기말고사 내신 대비'
-     * @param memoReflections '상담에서 말씀하신 내용을 이렇게 반영했어요' 목록 (규칙으로 만든 문구, 메모 원문 아님)
      * @param stages          단계별 계획
      * @param teacherIntro    소개서 '한 줄 소개'. 소개서 전문이 열린(결제 승인) 선생님만, 아니면 null
      * @param editedAt        과외를 만든 뒤 선생님이 계획을 고친 시각 → '선생님이 계획을 수정했어요'. 고친 적 없으면 null
      */
     public record Plan(String periodLabel, String frequencyLabel, int totalLessons, String goalLine,
-                       List<String> memoReflections, PlanTextbooks textbooks, List<PlanStage> stages,
+                       PlanTextbooks textbooks, List<PlanStage> stages,
                        String teacherIntro, LocalDateTime editedAt) {
     }
 

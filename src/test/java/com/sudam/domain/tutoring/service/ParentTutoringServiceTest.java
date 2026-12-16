@@ -131,7 +131,7 @@ class ParentTutoringServiceTest {
     }
 
     @Test
-    @DisplayName("커리큘럼으로 만든 과외면 수업 계획서(기간 · 목표 · 메모 반영 · 교재 · 단계)를 메모 원문 · 금액 없이 준다")
+    @DisplayName("커리큘럼으로 만든 과외면 수업 계획서(기간 · 목표 · 교재 · 단계)를 상담 메모 · 반영 문구 · 금액 없이 준다")
     void 수업_계획서() {
         // given
         givenTutoringData(null);
@@ -147,8 +147,7 @@ class ParentTutoringServiceTest {
         assertThat(plan.frequencyLabel()).isEqualTo("주 2회");
         assertThat(plan.totalLessons()).isEqualTo(24);
         assertThat(plan.goalLine()).isEqualTo("중위권 → 12월 기말고사 내신 대비");
-        assertThat(plan.memoReflections()).contains("계산 실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검")
-                .noneMatch(line -> line.contains("어머님 비밀 메모"));
+        assertThat(plan.toString()).doesNotContain("하셨어요").doesNotContain("어머님 비밀 메모");
         assertThat(plan.textbooks()).isEqualTo(new ParentTutoringResponse.PlanTextbooks("AI 주교재1", "AI 부교재"));
         assertThat(plan.stages()).hasSize(4);
         assertThat(plan.stages().get(0)).isEqualTo(new ParentTutoringResponse.PlanStage(1, "1~2주", "AI 단계1", "AI 내용1"));

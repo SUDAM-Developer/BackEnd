@@ -21,7 +21,6 @@
   "plan": {
     "periodLabel": "3개월", "frequencyLabel": "주 2회", "totalLessons": 24,
     "goalLine": "중위권 → 12월 기말고사 내신 대비",
-    "memoReflections": ["12월 기말고사까지 남은 기간에 맞춰 진도를 거꾸로 짰어요"],
     "textbooks": { "main": "개념원리 중2", "sub": "쎈 중2" },
     "stages": [ { "sortOrder": 1, "periodLabel": "1~2주", "name": "진단과 개념", "content": "진단 테스트로 약한 단원 찾기, 시험 범위 개념 정리" } ],
     "teacherIntro": "수학이 막막한 중학생에게 개념부터 차근차근 잡아 주는 선생님이에요.",
@@ -47,7 +46,7 @@
 | `header.subjects` | String | 과목 표시 이름 ('영어 · 수학', 기타는 직접 입력값) |
 | `plan` | Object | 수업 계획서 (9.2.5). 커리큘럼으로 만든 과외가 아니면 `null` |
 | `plan.periodLabel` · `frequencyLabel` · `totalLessons` | - | '3개월 · 주 2회 · 모두 24회' |
-| `plan.goalLine` · `memoReflections[]` | - | 목표 · '상담에서 말씀하신 내용을 이렇게 반영했어요' 목록. 반영 문구는 규칙으로 만든 문장이고 **상담 메모 원문은 넣지 않는다** |
+| `plan.goalLine` | String | 목표 한 줄. 상담 메모는 원문도, 규칙으로 만든 반영 문구(선생님 화면 T-27의 `memoReflections`)도 넣지 않는다 (HI-FI L-07) |
 | `plan.textbooks` | Object | 고른 주교재 `main` · 부교재 `sub` 이름 |
 | `plan.stages[]` | Array | 단계별 계획 (순서 · 기간 · 이름 · 내용) |
 | `plan.teacherIntro` | String | 선생님 소개 = 소개서 '한 줄 소개'. 소개서 전문이 열린(결제 승인) 선생님만, 아니면 `null`(유료 내용) |

@@ -199,7 +199,6 @@ public class ParentTutoringService {
                 curriculum.getConsultStudent().getFrequencyLabel(),
                 curriculum.getTotalWeeks() * curriculum.getLessonsPerWeek(),
                 curriculum.getGoal(),
-                curriculum.getMemoReflections() == null ? List.of() : List.copyOf(curriculum.getMemoReflections()),
                 new ParentTutoringResponse.PlanTextbooks(main, sub),
                 curriculum.getStages().stream()
                         .map(stage -> new ParentTutoringResponse.PlanStage(stage.getSortOrder(), stage.getPeriodLabel(),

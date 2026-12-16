@@ -159,7 +159,7 @@
 
 ## 수업 계획서 (9.2.5 · 11.4.4)
 
-- 학부모는 초대 카톡의 [수업 계획서 보기]로 L-07(`GET /api/v1/links/{token}`)을 연다. 커리큘럼으로 만든 과외면 응답의 `plan`에 기간 · 목표 · 메모 반영 · 교재 · 단계별 계획 · 선생님 한 줄 소개 · 수정 시각이 담긴다 ([link.md](./link.md)).
+- 학부모는 초대 카톡의 [수업 계획서 보기]로 L-07(`GET /api/v1/links/{token}`)을 연다. 커리큘럼으로 만든 과외면 응답의 `plan`에 기간 · 목표 · 교재 · 단계별 계획 · 선생님 한 줄 소개 · 수정 시각이 담긴다 ([link.md](./link.md)).
 - [학부모님께 수업 계획서 다시 보내기]: `POST /api/v1/shares` `{ "kind": "LESSON_PLAN", "sourceId": curriculumId, "participantId": 학부모 }` → 카카오 공유 창 → [보냈어요] ([share.md](./share.md)).
 - 과외를 만든 뒤 고치면(`contentUpdatedAt`) 계획서에 '선생님이 계획을 수정했어요'가 보인다.
 
