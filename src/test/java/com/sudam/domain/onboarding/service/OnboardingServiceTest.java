@@ -283,4 +283,62 @@ class OnboardingServiceTest {
         assertThat(response.card().steps().get(2).highlight()).isTrue();
         assertThat(response.card().steps().get(2).target()).isEqualTo(OnboardingResponse.Target.curriculum(30L));
     }
+
+    @Test
+    @DisplayName("[이 커리큘럼으로 과외 만들기]만 눌렀으면 ③ 완료, ④는 그 커리큘럼으로 과외 만들기를 다시 시작한다")
+    void 넘기기만_누름() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.UNLOCKED);
+        givenTutoring(false);
+        Curriculum curriculum = mock(Curriculum.class);
+        given(curriculum.getId()).willReturn(30L);
+        given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(curriculum));
+        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
+                .willReturn(true);
+        given(curriculumRepository
+                .findTopByTeacherIdAndHandedOffAtIsNotNullAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(curriculum));
+
+        // when
+        OnboardingResponse response = service.get(TEACHER_ID);
+
+        // then
+        assertThat(response.card().completedCount()).isEqualTo(3);
+        assertThat(response.card().steps().get(2).done()).isTrue();
+        OnboardingResponse.Step fourth = response.card().steps().get(3);
+        assertThat(fourth.done()).isFalse();
+        assertThat(fourth.highlight()).isTrue();
+        assertThat(fourth.target()).isEqualTo(
+                OnboardingResponse.Target.curriculum(OnboardingScreen.TUTORING_FROM_CURRICULUM, 30L));
+    }
+
+    @Test
+    @DisplayName("커리큘럼으로 만든 과외가 저장되면 ④까지 완료되고 ④는 학생 탭으로 간다")
+    void 커리큘럼으로_만든_과외() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.UNLOCKED);
+        givenTutoring(true);
+        Curriculum curriculum = mock(Curriculum.class);
+        given(curriculum.getId()).willReturn(30L);
+        given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(curriculum));
+        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
+                .willReturn(true);
+        given(curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(TEACHER_ID))
+                .willReturn(true);
+
+        // when
+        OnboardingResponse response = service.get(TEACHER_ID);
+
+        // then
+        assertThat(response.card().completedCount()).isEqualTo(4);
+        assertThat(response.card().canHide()).isTrue();
+        assertThat(response.card().steps().get(3).target()).isEqualTo(
+                OnboardingResponse.Target.of(OnboardingScreen.STUDENT_TAB));
+    }
 }
