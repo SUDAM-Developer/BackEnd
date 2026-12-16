@@ -14,8 +14,8 @@
 
 | 필드 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- |
-| `kind` | String | O | 공유 종류. 지금은 `SETTLEMENT_REPORT`(정산 리포트) · `PAYMENT_RESEND`(입금 안내 다시) · `LESSON_UPDATE`(오늘 근황) · `HOMEWORK`(다음 숙제) · `INVITE`(과외 초대) · `INVITE_RESEND`(초대 다시) · `FIRST_INVOICE`(첫 교육비 안내) · `MAKEUP`(보강 날짜 선택) · `TIME_CHANGE`(수업 시간 변경)만 지원 |
-| `sourceId` | Long | 초대 계열 외 O | `SETTLEMENT_REPORT` = 리포트 ID, `PAYMENT_RESEND` · `FIRST_INVOICE` = 청구 ID(`FIRST_INVOICE`는 과외 만들기 응답의 `firstInvoice.invoiceId`), `LESSON_UPDATE` · `HOMEWORK` = 기록한 회차 ID(`sessions.id`, 기록 저장 응답의 `sessionId`), `MAKEUP` = 보강 요청 ID(보강 요청 응답의 `makeupRequestId`), `TIME_CHANGE` = 시간 바꾸기 요청 ID(`timeChangeId`). `INVITE` · `INVITE_RESEND`는 받지 않는다(보내도 무시) |
+| `kind` | String | O | 공유 종류. 지금은 `SETTLEMENT_REPORT`(정산 리포트) · `PAYMENT_RESEND`(입금 안내 다시) · `LESSON_UPDATE`(오늘 근황) · `HOMEWORK`(다음 숙제) · `INVITE`(과외 초대) · `INVITE_RESEND`(초대 다시) · `FIRST_INVOICE`(첫 교육비 안내) · `MAKEUP`(보강 날짜 선택) · `TIME_CHANGE`(수업 시간 변경) · `LESSON_PLAN`(수업 계획서)만 지원 |
+| `sourceId` | Long | 초대 계열 외 O | `SETTLEMENT_REPORT` = 리포트 ID, `PAYMENT_RESEND` · `FIRST_INVOICE` = 청구 ID(`FIRST_INVOICE`는 과외 만들기 응답의 `firstInvoice.invoiceId`), `LESSON_UPDATE` · `HOMEWORK` = 기록한 회차 ID(`sessions.id`, 기록 저장 응답의 `sessionId`), `MAKEUP` = 보강 요청 ID(보강 요청 응답의 `makeupRequestId`), `TIME_CHANGE` = 시간 바꾸기 요청 ID(`timeChangeId`), `LESSON_PLAN` = 커리큘럼 ID(`curriculumId`). `INVITE` · `INVITE_RESEND`는 받지 않는다(보내도 무시) |
 | `participantId` | Long | O | 받는 사람 (그 과외의 학부모). 리포트 조회 · 입금 현황의 `parents[].participantId`, 과외 만들기 응답의 `participants[].participantId` |
 
 ```json
@@ -33,6 +33,7 @@
 - `PAYMENT_RESEND`: 제목 `{학생} 학생 교육비 안내`, 설명 `{청구 이름} 교육비 {금액}원`(일부 입금이면 ` · 남은 금액 {잔액}원`), 버튼 `교육비 보기`. 학부모 교육비 화면 API는 아직 없다.
 - `LESSON_UPDATE`: 제목 `{학생} 학생 오늘 수업 근황`, 설명 `이해도 {상/중/하} · 지난 숙제 {완료/일부 완료/안 함} · 다음 숙제 {내용} · 선생님 한 줄 "{관찰 한 줄}"`(지난 숙제 결과 · 다음 숙제 · 관찰 한 줄이 없으면 그 부분은 뺀다), 버튼 없음(`buttonTitle: null`).
 - `HOMEWORK`: 제목 `{학생} 학생 다음 숙제`, 설명 `{다음 숙제}`, 버튼 없음(`buttonTitle: null`). 다음 숙제가 빈 회차는 보낼 수 없다.
+- `LESSON_PLAN`: 학생 상세 · 커리큘럼 보기의 [학부모님께 수업 계획서 다시 보내기] (9.2.5). 제목 `{학생} 학생 수업 계획서`, 설명 `목표, 교재, 기간별 진도, 수업 구성을 확인해 주세요`, 버튼 `수업 계획서 보기`, 링크는 L-07 루트(`/l/{token}`, 수업 계획서가 함께 보임). 과외로 만든 내 커리큘럼만 보낼 수 있고 아니면 `CURRICULUM404_1`. 기록의 `source_type`은 `CURRICULUM`. 상담 단계(과외 없음) 계획서는 디자인 · 데모에 없어 다루지 않는다.
 - `INVITE` · `INVITE_RESEND`: 제목 `과외 초대`, 설명 `{선생님} 선생님이 {학생} 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.`, 버튼 `수업계획서 보기`(Figma `카카오톡 발송 예시/과외 초대`). 두 종류는 메시지가 같고 기록의 `kind`만 다르다. 원인 데이터가 없어 기록의 `source_type` · `source_id`는 `NULL`이다. **초대 수락 여부와 관계없이** 만들 수 있다: 수락은 어느 링크든 처음 열 때 처리되고(#77) 이미 `AGREED`면 다시 열어도 바뀌지 않는다. [초대 링크 다시 보내기]를 언제 보일지는 프론트가 받는 사람 상태로 정한다.
 - `FIRST_INVOICE`: 제목 `첫 교육비 안내`, 설명 `{학생} 학생 {청구 이름} 교육비 {금액}원 · 입금 계좌`(예: `윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌`), 버튼 `계좌 보기`(Figma S19). **첫 청구(`invoices.kind = FIRST`)만** 보낼 수 있고, 다음 청구는 `PAYMENT_RESEND`로 보낸다. 취소 · 입금 완료 청구는 `PAYMENT_RESEND`와 같이 막는다.
 - `MAKEUP`: 제목 `보강 날짜를 골라주세요`, 설명 `{M월 D일 (요일)} 수업이 선생님 사정으로 휴강되었습니다. 편한 보강 날짜를 선택해주세요.`(날짜는 휴강한 회차), 버튼 `날짜 고르기`(Figma `카카오톡 발송 예시/보강날짜`). 기록은 `source_type = MAKEUP_REQUEST`. **보강 요청 상태와 초대 수락 여부는 따지지 않는다.** 이미 고른(`SELECTED`) · 다른 날짜를 요청한(`OTHER_DATE_REQUESTED`) 요청인지는 학부모가 링크를 열 때(#94) 막는다. 수락 대기(`PENDING`) 학부모도 링크를 열면 수락된다(#77).
@@ -64,7 +65,7 @@
 { "shareId": 501, "status": "SENT", "sentAt": "2026-10-01T21:00:00" }
 ```
 
-- `INVITE` · `INVITE_RESEND` · `FIRST_INVOICE` · `LESSON_UPDATE` · `HOMEWORK` · `MAKEUP`만 처리한다. 정산 리포트 · 입금 안내 다시 · 시간 변경은 각자의 확인 API를 쓴다.
+- `INVITE` · `INVITE_RESEND` · `FIRST_INVOICE` · `LESSON_UPDATE` · `HOMEWORK` · `MAKEUP` · `LESSON_PLAN`만 처리한다. 정산 리포트 · 입금 안내 다시 · 시간 변경은 각자의 확인 API를 쓴다.
 - `REQUESTED`면 `SENT` · `sent_via = MANUAL` · `sent_at = 지금`. 이미 `SENT`면 아무것도 바꾸지 않고 처음 보낸 시각을 돌려준다 (멱등).
 - 후속 처리는 하지 않는다 (`FIRST_INVOICE`의 `invoices.notified_at`은 이번 범위 밖).
 

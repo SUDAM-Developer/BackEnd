@@ -120,6 +120,7 @@
   - 생성은 소개서와 같은 구조예요: 상담 학생 잠금 → PENDING → 트랜잭션 밖 AI 호출 → 커리큘럼 잠금 후 저장. 처음이면 같은 트랜잭션에서 프로필을 잠그고 이용권을 써요. 2분 지난 PENDING은 멈춘 생성으로 봐요.
   - 다시 만들면 단계 · 교재를 sort_order 기준으로 제자리에서 덮어써요. 그래서 curriculum_stages · curriculum_textbooks에 UNIQUE(curriculum_id, sort_order)를 뒀어요.
   - 진도 단위는 tutoring의 `ProgressUnit`을 같이 써요. boolean은 다른 테이블처럼 bit(1)이에요.
+- 구현 메모 (#153): 수업 계획서는 과외에 연결된 학부모 링크(L-07 `GET /links/{token}`의 plan)로만 보여요. 상담 단계 계획서 링크는 디자인 · 데모에 없어 `plan_token` · `plan_token_issued_at` · `plan_shared_at`은 아직 쓰지 않아요(NULL). 수정 표시는 `content_updated_at`이 과외 생성 시각보다 늦을 때예요.
 - 구현 메모 (#151): [이 커리큘럼으로 과외 만들기]가 `handed_off_at`(처음 한 번), 과외 저장(`POST /tutorings`의 curriculumId)이 `curricula.tutoring_id` · `consult_students.tutoring_id`를 채워요. 준비 카드 ③ = handed_off_at 있음, ④ = tutoring_id 있음. 학생 상세 카드는 `findByTutoringId`.
 - 수업 계획서 토큰을 참여자 링크와 따로 둔 이유는 상담 단계에서는 학부모가 아직 참여자가 아니기 때문이에요(9.2.5, 11.4.4). 계획서 화면에는 교육비 · 연락처 · 상담 메모를 넣지 않아요.
 

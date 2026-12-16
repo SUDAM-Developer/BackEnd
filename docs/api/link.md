@@ -12,13 +12,20 @@
 
 ### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
 
-초대 카카오톡(`INVITE` · `INVITE_RESEND`)의 [수업계획서 보기]로 여는 L-07 화면. 학부모가 처음 여는 링크라 위 '첫 입장 초대 수락'을 함께 처리한다. 커리큘럼 · 선생님 소개(4단계)가 생기기 전까지는 '과외 안내'(수업 · 정산 · 다가오는 일정)만 채운다.
+초대 카카오톡(`INVITE` · `INVITE_RESEND`)의 [수업계획서 보기]로 여는 L-07 화면. 학부모가 처음 여는 링크라 위 '첫 입장 초대 수락'을 함께 처리한다. 커리큘럼으로 만든 과외(#151)면 `plan`(수업 계획서)을 함께 채우고, 아니면 `plan`은 `null`이라 '과외 안내'(수업 · 정산 · 다가오는 일정)만 보인다 (HI-FI L-07 '초대 페이지 겸용').
 
 ```json
 {
   "tutoringStatus": "ACTIVE",
   "header": { "teacherName": "한서윤", "subjects": "영어", "studentName": "윤서아" },
-  "plan": null,
+  "plan": {
+    "periodLabel": "3개월", "frequencyLabel": "주 2회", "totalLessons": 24,
+    "goalLine": "중위권 → 12월 기말고사 내신 대비",
+    "textbooks": { "main": "개념원리 중2", "sub": "쎈 중2" },
+    "stages": [ { "sortOrder": 1, "periodLabel": "1~2주", "name": "진단과 개념", "content": "진단 테스트로 약한 단원 찾기, 시험 범위 개념 정리" } ],
+    "teacherIntro": "수학이 막막한 중학생에게 개념부터 차근차근 잡아 주는 선생님이에요.",
+    "editedAt": null
+  },
   "info": {
     "schedules": [ { "dayOfWeek": 1, "startTime": "18:00:00", "endTime": "20:00:00" } ],
     "textbooks": [ { "name": "수능특강" } ],
@@ -37,7 +44,13 @@
 | --- | --- | --- |
 | `tutoringStatus` | String | `ACTIVE` · `ENDED`. 종료 과외도 링크 만료(종료 + 30일) 전까지 열리므로 프론트가 안내를 바꾸는 데 쓴다 |
 | `header.subjects` | String | 과목 표시 이름 ('영어 · 수학', 기타는 직접 입력값) |
-| `plan` | null | 커리큘럼 · 선생님 소개. 4단계 전까지 항상 `null` |
+| `plan` | Object | 수업 계획서 (9.2.5). 커리큘럼으로 만든 과외가 아니면 `null` |
+| `plan.periodLabel` · `frequencyLabel` · `totalLessons` | - | '3개월 · 주 2회 · 모두 24회' |
+| `plan.goalLine` | String | 목표 한 줄. 상담 메모는 원문도, 규칙으로 만든 반영 문구(선생님 화면 T-27의 `memoReflections`)도 넣지 않는다 (HI-FI L-07) |
+| `plan.textbooks` | Object | 고른 주교재 `main` · 부교재 `sub` 이름 |
+| `plan.stages[]` | Array | 단계별 계획 (순서 · 기간 · 이름 · 내용) |
+| `plan.teacherIntro` | String | 선생님 소개 = 소개서 '한 줄 소개'. 소개서 전문이 열린(결제 승인) 선생님만, 아니면 `null`(유료 내용) |
+| `plan.editedAt` | DateTime | 과외를 만든 뒤 선생님이 계획을 고쳤으면 그 시각 → '선생님이 계획을 수정했어요'. 만들기 전 초안 단계의 수정 · 고친 적 없음이면 `null` |
 | `info.schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일(1=월~7=일) → 시작 시각 순 |
 | `info.textbooks[]` | Array | 사용 중인 교재 (사용 종료 제외), 등록 순 |
 | `info.settlementSessionCount` · `paymentTiming` | Integer · String | 진행 중 사이클에 적용되는 정책의 정산 회차 · 선불/후불 |
