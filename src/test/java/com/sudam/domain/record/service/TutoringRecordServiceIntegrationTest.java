@@ -46,6 +46,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -178,6 +179,29 @@ class TutoringRecordServiceIntegrationTest {
                 .setParameter("id", session.getId())
                 .getResultList();
         assertThat(progress).extracting(SessionProgress::getEndPosition).containsExactly(8);
+    }
+
+    @Test
+    @DisplayName("기록 값은 그대로 두고 진도만 고쳐도 기록 행의 수정 시각이 바뀐다")
+    void 기록_수정_진도만_고쳐도_수정_시각_갱신() {
+        // given: 1주 전 정규 기록 (교재 진도 6~7)
+        Cycle cycle = em.persist(Cycle.open(tutoring, 1, today.minusWeeks(5).atStartOfDay()));
+        Session session = em.persist(Session.completeRegular(tutoring, cycle, schedule, today.minusWeeks(1)));
+        SessionRecord record = em.persist(
+                SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null));
+        em.persist(SessionProgress.create(session, textbook, 6, 7));
+        clearContext();
+        LocalDateTime before = em.find(SessionRecord.class, record.getId()).getUpdatedAt();
+        clearContext();
+
+        // when: 기록 값은 같고 진도만 6~8로 고친다
+        tutoringRecordService.update(teacherId, session.getId(), new UpdateRecordRequest(
+                List.of(new ProgressRequest(textbook.getId(), 6, 8)),
+                Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null));
+        clearContext();
+
+        // then: 기록 행에 바뀐 값이 없어도 updated_at이 늦어져야 recordChanged 비교에 잡힌다
+        assertThat(em.find(SessionRecord.class, record.getId()).getUpdatedAt()).isAfter(before);
     }
 
     @Test

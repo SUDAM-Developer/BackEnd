@@ -268,10 +268,12 @@ class TutoringRecordServiceTest {
         inOrder.verify(sessionProgressRepository).saveAll(anyList());
         // 진행 중 사이클이라 리포트가 없으면 재계산하지 않는다.
         verify(settlementReportGenerator, never()).recalculate(any());
+        // 진도만 바뀌어도 recordChanged에 잡히도록 기록 행의 수정 시각을 고정 Clock의 지금으로 갱신한다.
+        verify(sessionRecordRepository).touchUpdatedAt(record.getId(), WEDNESDAY.atStartOfDay());
     }
 
     @Test
-    @DisplayName("발송 전 리포트가 있는 사이클의 기록을 고치면 리포트를 다시 계산한다")
+    @DisplayName("발송 전 리포트가 있는 사이클의 기록을 고치면 리포트를 다시 계산하고 코멘트 확인을 해제한다")
     void 기록_수정_발송_전_리포트_재계산() {
         // given
         Session session = givenRecordedSession();
@@ -279,6 +281,7 @@ class TutoringRecordServiceTest {
                 SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, null, null)));
         givenTextbook();
         SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
+        report.reviewComment("이번 달도 잘 따라왔어요.", LocalDateTime.of(2026, 9, 30, 20, 0));
         given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
 
         // when
@@ -286,6 +289,9 @@ class TutoringRecordServiceTest {
 
         // then
         assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, true));
+        // 코멘트는 그대로 두고 확인만 풀어, 바뀐 통계를 보고 다시 확인해야 발송할 수 있다.
+        assertThat(report.isCommentReviewed()).isFalse();
+        assertThat(report.getComment()).isEqualTo("이번 달도 잘 따라왔어요.");
         // 바뀐 기록으로 계산해야 하므로 진도를 다시 저장한 뒤에 재계산한다.
         InOrder inOrder = inOrder(sessionProgressRepository, settlementReportGenerator);
         inOrder.verify(sessionProgressRepository).saveAll(anyList());
@@ -313,6 +319,8 @@ class TutoringRecordServiceTest {
         assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false));
         assertThat(record.getUnderstanding()).isEqualTo(Understanding.LOW);
         verify(settlementReportGenerator, never()).recalculate(any());
+        // 보낸 내용은 고정이라 확인 상태도 그대로다.
+        assertThat(report.isCommentReviewed()).isTrue();
     }
 
     @Test
