@@ -8,6 +8,7 @@ import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
 import com.sudam.domain.participant.service.ParticipantLinkService;
 import com.sudam.domain.payment.PaymentFixtures;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.schedule.dto.response.CalendarSubscriptionResponse;
 import com.sudam.domain.schedule.entity.CalendarSubscription;
 import com.sudam.domain.schedule.entity.TeacherEvent;
@@ -66,6 +67,7 @@ class CalendarServicesTest {
     @Mock private CalendarSubscriptionRepository subscriptionRepository;
     @Mock private TeacherProfileRepository teacherProfileRepository;
     @Mock private LinkTokenGenerator tokenGenerator;
+    @Mock private PushNotificationService pushNotificationService;
     @Mock private TutoringRepository tutoringRepository;
     @Mock private TeacherEventRepository eventRepository;
     @Mock private LessonCalendar lessonCalendar;
@@ -237,7 +239,8 @@ class CalendarServicesTest {
         void setUp() {
             // 학부모 링크 열림 판단은 실제 규칙으로 확인한다.
             service = new CalendarFeedService(subscriptionRepository, tutoringRepository, eventRepository,
-                    lessonCalendar, new ParticipantLinkService(participantRepository, linkShareRepository, clock),
+                    lessonCalendar, new ParticipantLinkService(participantRepository, linkShareRepository,
+                            pushNotificationService, clock),
                     clock);
             seoa = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                     .gradeLevel(8).gradeSchoolYear(2026).build();
