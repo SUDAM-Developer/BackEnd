@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -138,7 +139,7 @@ public class TutoringRecordService {
      * @param teacherId 로그인한 선생님 (= users.id)
      * @param sessionId 기록한 회차 ID
      * @param request 기록 수정 요청
-     * @return 회차 ID, 리포트 재계산 · 정정 기록 여부
+     * @return 회차 ID, 리포트 재계산 여부
      */
     @Transactional
     public UpdateRecordResponse update(Long teacherId, Long sessionId, UpdateRecordRequest request) {
@@ -159,17 +160,23 @@ public class TutoringRecordService {
         Optional<SettlementReport> report = settlementReportRepository.findByCycleId(session.getCycle().getId());
 
         // 5. 기록 수정: 기록 값을 바꾸고, 진도는 지운 뒤 요청대로 다시 저장한다.
+        //    진도만 고쳐도 recordChanged 비교에 잡히도록 기록 행의 수정 시각은 항상 갱신한다.
         record.update(request.understanding(), request.previousHomeworkResult(),
                 request.nextHomework(), request.observationMemo());
+        sessionRecordRepository.touchUpdatedAt(record.getId(), LocalDateTime.now(clock));
         sessionProgressRepository.deleteAllBySessionId(sessionId);
         sessionProgressRepository.saveAll(request.progress().stream()
                 .map(progress -> SessionProgress.create(session, textbooks.get(progress.textbookId()),
                         progress.startPosition(), progress.endPosition()))
                 .toList());
 
-        // 6. 재계산: 발송 전 리포트면 바뀐 기록으로 통계 · 진도 표를 다시 계산한다.
+        // 6. 재계산: 발송 전 리포트면 바뀐 기록으로 통계 · 진도 표를 다시 계산하고,
+        //    코멘트가 예전 통계와 어긋난 채 나가지 않도록 확인을 해제한다 (다시 확인해야 발송).
         Optional<SettlementReport> unsent = report.filter(found -> found.getStatus() == ReportStatus.GENERATED);
-        unsent.ifPresent(settlementReportGenerator::recalculate);
+        unsent.ifPresent(found -> {
+            settlementReportGenerator.recalculate(found);
+            found.resetReview();
+        });
 
         return new UpdateRecordResponse(sessionId, unsent.isPresent());
     }
