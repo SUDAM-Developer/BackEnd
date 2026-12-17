@@ -86,6 +86,8 @@
 | `last_seen_at` | DATETIME | NOT NULL | 재등록 시 갱신 |
 | `revoked_at` | DATETIME | NULL | 무효 처리. 행은 삭제하지 않음 |
 | `created_at` | DATETIME | NOT NULL |  |
+| `updated_at` | DATETIME | NOT NULL | BaseTimeEntity |
 - 제약: INDEX(user_id, revoked_at), INDEX(token).
+- 구현 메모 (#161, V14): 엔티티 `PushToken`, API `POST` · `DELETE /api/v1/push-tokens` ([API 명세](../api/push.md)). token은 UNIQUE가 아니라 (user_id, token)으로 찾는다. 같은 브라우저에서 다른 계정이 같은 토큰을 등록하면 두 계정 모두 그 기기로 받는다. 해제는 요청한 토큰 한 건만 `revoked_at`을 채운다. 발송(`PushSendService`)은 해제되지 않은 토큰에 FCM으로 바로 보내고, FCM이 UNREGISTERED · INVALID_ARGUMENT로 답한 토큰은 해제한다. notification_jobs · notification_attempts 없이 재시도하지 않는다.
 - 한 사람이 여러 기기에서 허용할 수 있어 1:N이에요.
 
