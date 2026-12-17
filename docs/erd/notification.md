@@ -89,5 +89,6 @@
 | `updated_at` | DATETIME | NOT NULL | BaseTimeEntity |
 - 제약: INDEX(user_id, revoked_at), INDEX(token).
 - 구현 메모 (#161, V14): 엔티티 `PushToken`, API `POST` · `DELETE /api/v1/push-tokens` ([API 명세](../api/push.md)). token은 UNIQUE가 아니라 (user_id, token)으로 찾는다. 같은 브라우저에서 다른 계정이 같은 토큰을 등록하면 두 계정 모두 그 기기로 받는다. 해제는 요청한 토큰 한 건만 `revoked_at`을 채운다. 발송(`PushSendService`)은 해제되지 않은 토큰에 FCM으로 바로 보내고, FCM이 UNREGISTERED · INVALID_ARGUMENT로 답한 토큰은 해제한다. notification_jobs · notification_attempts 없이 재시도하지 않는다.
+- 구현 메모 (#162): 이벤트 알림 문구는 `PushNotificationService`(제목 '수담', url 없음). 초대 수락(`ParticipantLinkService.acceptInvite`, 첫 수락 1회) · [입금했어요](`ParentInvoiceService.requestConfirm`) · 보강 선택 · 다른 날짜 요청(`ParentMakeupService.answer`, 다른 날짜는 처음 요청할 때만)은 서비스가 상태를 바꾼 뒤 트랜잭션 안에서 바로 부른다. 결제 승인은 `PaymentPushListener`가 `PaymentRequestProcessedEvent`를 AFTER_COMMIT으로 받아 승인일 때만 보내고, 구독은 결제 요청에 연결된 과외 저장본의 학생 이름을 넣으며 저장본이 없으면(결제일 연장 등) 보내지 않는다. 반려(PAYMENT_REJECTED)는 문구가 없어 보내지 않는다. 무효 토큰 해제(`PushTokenService.revokeInvalid`)는 AFTER_COMMIT에서도 저장되도록 REQUIRES_NEW다.
 - 한 사람이 여러 기기에서 허용할 수 있어 1:N이에요.
 
