@@ -110,13 +110,15 @@ public class ReportService {
      */
     ReportResponse toResponse(SettlementReport report, List<ParentResponse> parents) {
         Long cycleId = report.getCycle().getId();
-        LocalDate startDate = sessionRepository.findFirstRecognizedDate(cycleId)
-                .orElseThrow(() -> new IllegalStateException("사이클에 인정 회차가 없습니다. cycleId=" + cycleId));
-        LocalDate endDate = sessionRepository.findLastRecognizedDate(cycleId)
-                .orElseThrow(() -> new IllegalStateException("사이클에 인정 회차가 없습니다. cycleId=" + cycleId));
+        ReportResponse.Period period = ReportResponse.Period.builder()
+                .startDate(sessionRepository.findFirstRecognizedDate(cycleId)
+                        .orElseThrow(() -> new IllegalStateException("사이클에 인정 회차가 없습니다. cycleId=" + cycleId)))
+                .endDate(sessionRepository.findLastRecognizedDate(cycleId)
+                        .orElseThrow(() -> new IllegalStateException("사이클에 인정 회차가 없습니다. cycleId=" + cycleId)))
+                .build();
 
         return ReportResponse.of(report,
                 settlementReportProgressRepository.findAllByReportIdOrderBySortOrder(report.getId()),
-                startDate, endDate, parents);
+                period, parents);
     }
 }
