@@ -340,6 +340,11 @@ public class Invoice extends BaseTimeEntity {
         this.renotifiedAt = renotifiedAt;
     }
 
+    // 선생님께 미입금 알림(6.3.2)을 보낸 시각을 남긴다. 청구마다 한 번만 보내는 기준이다.
+    public void markReminderSent(LocalDateTime sentAt) {
+        this.reminderSentAt = sentAt;
+    }
+
     /***
      * 함수 기능: 청구를 취소한다. 취소 후에는 같은 사이클로 다시 청구할 수 있다. 이미 취소됐으면 아무것도 하지 않는다.
      * @param canceledAt 취소 시각
