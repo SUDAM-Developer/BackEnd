@@ -13,11 +13,13 @@
   "items": [
     {
       "reportId": 22, "tutoringId": 4, "studentName": "박지후", "settlementMonth": "2026-09",
+      "period": { "startDate": "2026-09-14", "endDate": "2026-09-30" },
       "status": "SENT", "sentAt": "2026-10-01T09:20:00", "viewedAt": "2026-10-01T21:05:00",
       "createdAt": "2026-09-30T21:00:00"
     },
     {
       "reportId": 21, "tutoringId": 3, "studentName": "윤서아", "settlementMonth": "2026-09",
+      "period": { "startDate": "2026-09-01", "endDate": "2026-09-27" },
       "status": "GENERATED", "sentAt": null, "viewedAt": null, "createdAt": "2026-09-29T20:00:00"
     }
   ]
@@ -25,8 +27,9 @@
 ```
 
 - `settlementMonth`: 정산 월(`YYYY-MM`). 사이클 첫 인정 회차의 월이다. 사이클은 직전 정산 순간에 열려 시작 시각이 앞 달일 수 있으므로 시작 시각이 아니라 첫 인정 회차를 기준으로 한다. 인정 회차가 없으면 사이클 시작월.
+- `period`: 사이클 기간. 리포트 조회의 `period`와 같은 기준 · 모양(사이클 인정 회차의 첫 · 마지막 수업일, `{ startDate, endDate }`)이며 저장하지 않고 조회 때 계산한다. 인정 회차가 없는 사이클(데이터 이상)이면 `null`.
 - `status`: 발송 확인(`POST /send`) 전 `GENERATED`, 후 `SENT` ("보냄" 표시). `sentAt`: 첫 발송 확인 시각, 보내지 않았으면 `null`.
-- `viewedAt`: 첫 열람 시각(`settlement_report_views.first_viewed_at`). 학부모가 둘이면 먼저 연 시각. 열람 기록이 없으면 `null` (UT 시점에는 학부모 열람 API가 없어 항상 `null`).
+- `viewedAt`: 학부모가 리포트 링크(`GET /api/v1/links/{token}/reports/{reportId}`)를 처음 연 시각(`settlement_report_views.first_viewed_at`). 학부모가 둘이면 먼저 연 시각. 아직 열지 않았으면 `null`.
 - `createdAt`: 리포트를 만든 시각 (정산 시각).
 - 리포트가 없으면 `items`는 `[]`.
 
