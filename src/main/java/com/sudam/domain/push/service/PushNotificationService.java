@@ -12,8 +12,8 @@ import java.time.format.TextStyle;
 import java.util.Locale;
 
 /**
- * 선생님 이벤트 알림 문구 (Figma S22 · T-32 ⑤). 알림마다 문구를 만들어 PushSendService로 보낸다.
- * 누르면 열 화면(url)은 보내지 않는다 (#162).
+ * 선생님 알림 문구 (Figma S22 · T-32 ⑤). 이벤트 알림(#162)과 스케줄 알림(#163)의 문구를 만들어 PushSendService로 보낸다.
+ * 누르면 열 화면(url)은 보내지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +53,22 @@ public class PushNotificationService {
             case CURRICULUM_PASS -> "입금이 확인됐어요 · 학생 정보를 넣고 커리큘럼을 받아 보세요";
             case SUBSCRIPTION -> "구독이 시작됐어요 · " + studentName + " 과외를 마저 만들 수 있어요";
         });
+    }
+
+    // 예: 민준 학생 수업이 끝났어요 · 잊기 전에 3회차를 기록해 두세요
+    public void recordReminder(Long teacherId, String studentName, int noInCycle) {
+        send(teacherId, studentName + " 학생 수업이 끝났어요 · 잊기 전에 " + noInCycle + "회차를 기록해 두세요");
+    }
+
+    // 예: 민준 이번 8회차 교육비가 아직 확인되지 않았어요
+    public void unpaidReminder(Long teacherId, String studentName, String invoiceName) {
+        send(teacherId, studentName + " " + invoiceName
+                + " 교육비가 아직 확인되지 않았어요 · 수입 탭에서 카톡으로 다시 안내할 수 있어요");
+    }
+
+    // 가안 문구 (Figma S22에 없음, 기획 확인 필요)
+    public void reportUnsent(Long teacherId, String studentName) {
+        send(teacherId, studentName + " 정산 리포트를 아직 보내지 않았어요 · 리포트 탭에서 보낼 수 있어요");
     }
 
     private void send(Long teacherId, String body) {
