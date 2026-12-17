@@ -17,7 +17,7 @@ import java.time.LocalTime;
 import static org.mockito.BDDMockito.then;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("PushNotificationService 이벤트 알림 문구")
+@DisplayName("PushNotificationService 알림 문구")
 class PushNotificationServiceTest {
 
     private static final Long TEACHER_ID = 1L;
@@ -85,5 +85,38 @@ class PushNotificationServiceTest {
 
         // then
         then(pushSendService).should().send(TEACHER_ID, TITLE, body);
+    }
+
+    @Test
+    @DisplayName("기록 알림은 학생 이름과 사이클 안 회차로 보낸다")
+    void 기록_알림() {
+        // when
+        service.recordReminder(TEACHER_ID, "윤서아", 3);
+
+        // then
+        then(pushSendService).should()
+                .send(TEACHER_ID, TITLE, "윤서아 학생 수업이 끝났어요 · 잊기 전에 3회차를 기록해 두세요");
+    }
+
+    @Test
+    @DisplayName("미입금 알림은 학생 이름과 청구 이름으로 보낸다")
+    void 미입금_알림() {
+        // when
+        service.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차");
+
+        // then
+        then(pushSendService).should().send(TEACHER_ID, TITLE,
+                "윤서아 이번 8회차 교육비가 아직 확인되지 않았어요 · 수입 탭에서 카톡으로 다시 안내할 수 있어요");
+    }
+
+    @Test
+    @DisplayName("리포트 미발송 재알림은 학생 이름으로 보낸다")
+    void 리포트_재알림() {
+        // when
+        service.reportUnsent(TEACHER_ID, "윤서아");
+
+        // then
+        then(pushSendService).should()
+                .send(TEACHER_ID, TITLE, "윤서아 정산 리포트를 아직 보내지 않았어요 · 리포트 탭에서 보낼 수 있어요");
     }
 }
