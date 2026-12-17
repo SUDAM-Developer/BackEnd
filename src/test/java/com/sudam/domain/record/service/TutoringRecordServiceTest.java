@@ -257,7 +257,7 @@ class TutoringRecordServiceTest {
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
 
         // then
-        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false, false));
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false));
         assertThat(record.getUnderstanding()).isEqualTo(Understanding.LOW);
         assertThat(record.getPreviousHomeworkResult()).isEqualTo(HomeworkResult.PARTIAL);
         assertThat(record.getNextHomework()).isEqualTo("9강 복습");
@@ -285,11 +285,34 @@ class TutoringRecordServiceTest {
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
 
         // then
-        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, true, false));
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, true));
         // 바뀐 기록으로 계산해야 하므로 진도를 다시 저장한 뒤에 재계산한다.
         InOrder inOrder = inOrder(sessionProgressRepository, settlementReportGenerator);
         inOrder.verify(sessionProgressRepository).saveAll(anyList());
         inOrder.verify(settlementReportGenerator).recalculate(report);
+    }
+
+    @Test
+    @DisplayName("발송한 리포트가 있는 사이클의 기록을 고치면 기록만 바꾸고 리포트는 다시 계산하지 않는다")
+    void 기록_수정_발송한_리포트_그대로() {
+        // given
+        Session session = givenRecordedSession();
+        SessionRecord record = SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, null, null);
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(record));
+        givenTextbook();
+        SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
+        LocalDateTime sentAt = LocalDateTime.of(2026, 9, 30, 20, 0);
+        report.reviewComment("이번 달도 잘 따라왔어요.", sentAt);
+        report.markSent(sentAt);
+        given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
+
+        // when
+        UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
+
+        // then
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false));
+        assertThat(record.getUnderstanding()).isEqualTo(Understanding.LOW);
+        verify(settlementReportGenerator, never()).recalculate(any());
     }
 
     @Test

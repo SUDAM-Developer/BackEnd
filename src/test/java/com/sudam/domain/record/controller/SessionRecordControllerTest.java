@@ -45,11 +45,11 @@ class SessionRecordControllerTest {
     @MockitoBean private TutoringRecordService tutoringRecordService;
 
     @Test
-    @DisplayName("기록 수정은 200 · RECORD200_2이고 회차 ID와 재계산 · 정정 여부를 돌려준다")
+    @DisplayName("기록 수정은 200 · RECORD200_2이고 회차 ID와 리포트 재계산 여부를 돌려준다")
     void 기록_수정() throws Exception {
         // given
         given(tutoringRecordService.update(eq(TEACHER_ID), eq(1201L), any(UpdateRecordRequest.class)))
-                .willReturn(new UpdateRecordResponse(1201L, false, false));
+                .willReturn(new UpdateRecordResponse(1201L, false));
 
         // when & then
         mockMvc.perform(put("/api/v1/sessions/1201/record").with(teacher())
@@ -64,7 +64,7 @@ class SessionRecordControllerTest {
                 .andExpect(jsonPath("$.code").value("RECORD200_2"))
                 .andExpect(jsonPath("$.result.sessionId").value(1201))
                 .andExpect(jsonPath("$.result.reportRecalculated").value(false))
-                .andExpect(jsonPath("$.result.revisionSaved").value(false));
+                .andExpect(jsonPath("$.result.revisionSaved").doesNotExist());
     }
 
     @Test
