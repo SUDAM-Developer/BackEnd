@@ -55,9 +55,9 @@
     - 멈춘 생성: 서버가 생성 도중 재시작되면 PENDING이 남아요. 조회 응답만 마지막 변경(updated_at)에서 1분이 지난 PENDING을 FAILED로 보여 주고 DB 값은 바꾸지 않아요.
     - [초안 다시 만들기](`POST .../comment/draft`): 시작할 때 상태를 바꾸지 않고, 성공하면 위 '결과'처럼 덮어써요(확인 해제). 실패하면 리포트 그대로.
     - comment_source: 저장한 글이 ai_draft_comment와 같으면 AI_DRAFT, 다르면 AI_EDITED, ai_draft_comment가 없으면 TEACHER.
-    - 기록 수정(#95): 발송 전 리포트의 기록을 고치면 comment_reviewed_at = NULL(`resetReview`), 코멘트는 그대로예요. ‘기록이 바뀌었어요’는 사이클 인정 회차 기록의 MAX(updated_at) > ai_generated_at으로 조회 때 계산해요.
+    - 기록 수정(#95): 발송 전 리포트의 기록을 고치면 comment_reviewed_at = NULL(`resetReview`), 코멘트는 그대로예요. ‘기록이 바뀌었어요’는 사이클 인정 회차 기록의 MAX(updated_at) > ai_generated_at으로 조회 때 계산해요. 진도만 고쳐도 기록 수정이 session_records.updated_at을 갱신해요.
     - 시드 · 마이그레이션: 시드 초안은 ai_generated_at = NULL(‘기록이 바뀌었어요’ 비교 안 함). V13은 기존 행을 코멘트가 있으면 DONE, 없으면 FAILED로 채우고, comment_source = AI_DRAFT인 행은 ai_draft_comment에 comment를 복사해요.
-- 통계는 정산 시점에 한 번 계산하고 다시 계산하지 않아요.
+- 통계는 정산 시점에 계산하고, 발송 전에 기록을 고치면 같은 계산으로 다시 계산해요(`SettlementReportGenerator.recalculate`). 다시 계산하는 건 숙제 수행률 · 이해도 3종 · 진도 표(지우고 다시 만듦)뿐이고, 회차 수 · 직전 수행률은 그대로예요. 발송 후에는 바꾸지 않아요.
   - `completed_count` · `canceled_count`: `CycleSessionReader.countRecognized` · `canceledIn` 크기 (정산 판단과 같은 기준).
   - `target_count`: 이 사이클 번호에 적용된 정책의 정산 회차.
   - `homework_rate`: 인정 회차 기록의 (DONE + PARTIAL × 0.5) ÷ 지난 숙제 결과가 있는 기록 수 × 100, 반올림. 결과가 없으면 NULL.

@@ -6,11 +6,11 @@
 
 ### 회차 기록 화면 조회 — `GET /api/v1/tutorings/{tutoringId}/record-form?sessionId=` 또는 `?scheduleId=&originalDate=` (`200`, `RECORD200_1`)
 
-기록할 회차의 기록 화면(T-10) 정보. 일정 탭(`daily`) 카드에 `sessionId`가 있으면 `sessionId`로, 없으면 (`scheduleId`, `originalDate`)로 연다. 같은 값으로 아래 `POST records`에 저장한다. 기록 수정(이미 기록한 회차 열기)은 아직 없다 (#95).
+기록할 회차의 기록 화면(T-10) 정보. 일정 탭(`daily`) 카드에 `sessionId`가 있으면 `sessionId`로, 없으면 (`scheduleId`, `originalDate`)로 연다. 같은 값으로 아래 `POST records`에 저장한다. 일정 탭의 '기록됨' 회차를 `sessionId`로 열면 **수정 모드**다: `record`에 저장된 값이 담기고, 고친 값은 아래 `PUT /sessions/{sessionId}/record`로 보낸다.
 
 | 파라미터 | 필수 | 제약 |
 | --- | --- | --- |
-| `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차. 이 과외의 회차 |
+| `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차, 또는 기록한(`COMPLETED`) 회차(수정 모드). 이 과외의 회차 |
 | `scheduleId` · `originalDate` | 조건부 | 저장 전 정규 회차. 이 과외의 반복 일정 / `yyyy-MM-dd`, 일정 요일 · 적용 기간 · 과외 기간 안. 미래 날짜도 열 수 있다 (저장 시 `RECORD400_2`) |
 
 `sessionId` 또는 (`scheduleId`, `originalDate`) 중 하나만 보낸다.
@@ -30,6 +30,16 @@
 }
 ```
 
+기록한 회차(수정 모드)는 `record`가 채워진다:
+
+```json
+"record": {
+  "understanding": "MEDIUM", "previousHomeworkResult": "PARTIAL",
+  "nextHomework": "8강 풀기", "observationMemo": "집중이 좋았음",
+  "progress": [ { "textbookId": 11, "startPosition": 6, "endPosition": 7 } ]
+}
+```
+
 보강 회차(`sessionId`로 연 경우)는 `"sessionId": 1201, "scheduleId": null, "originalDate": null, "sessionType": "MAKEUP"`이고 날짜 · 시각은 그 행의 값이다. 시간을 바꾼 정규 회차는 세 값이 모두 있고 시각은 바뀐 시각이다.
 
 - `noInCycle` · `cycle`: 일정 탭(`daily`) 카드와 같은 계산(정규 · 보강 공통). 지난 미기록은 '지금 기록하면 될 번호'(진행 중 인정 수 + 1), 오늘 이후는 그 날짜까지의 예정 회차로 예측한 번호(다음 사이클일 수 있다). `recognizedCount`는 이번 회차 제외.
@@ -37,16 +47,16 @@
 - `previousHomework`: 이 회차 날짜보다 앞선 직전 기록의 `nextHomework`. 직전 기록에 숙제가 없으면 더 이전으로 거슬러 가지 않고 `null`.
 - '앞선' 기준이라 지난 수업을 늦게 기록해도 그 시점의 진도 · 숙제가 나온다.
 - `sessionId`: 저장된 예정 회차면 값, 저장 전 정규 회차면 `null`. 값이 있으면 저장 API에도 `sessionId`로 보낸다.
-- `record`: 지금은 항상 `null` (기록 수정에서 채운다).
+- `record`: 기록한 회차(수정 모드)면 저장된 기록 · 진도, 기록 전 회차면 `null`. `progress`는 교재 ID 순이고 [안 함] 교재는 없다. 수정 모드여도 `textbooks[].lastPosition` · `previousHomework`는 이 회차보다 앞선 기록 기준이다.
 - `sameDayCancelRecognized`: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구("{학생} 학생의 정책은 {인정/미인정}")용이고, 실제 인정 여부는 휴강 저장 응답의 `isRecognized`를 쓴다.
-- 정산된 날짜(마지막 정산 사이클의 마지막 인정 날짜 이하)는 열 수 없다. 정규 · 저장 회차 공통이며 휴강과 같은 기준이다.
+- 정산된 날짜(마지막 정산 사이클의 마지막 인정 날짜 이하)는 열 수 없다. 정규 · 저장 회차 공통이며 휴강과 같은 기준이다. 단, `sessionId`로 연 기록한 회차(수정 모드)는 정산된 날짜여도 열린다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 회차 지정 방식 조합 오류 — 둘 다 보냄 · 둘 다 없음 · 한쪽만 (`result.lessonRef`) / 날짜 형식 · 타입 오류 (`result`에 파라미터명) | 400 | `COMMON400` |
 | 일정 요일 · 적용 기간 · 과외 기간 밖 | 400 | `RECORD400_1` |
 | 과외(없음 · 삭제 · 남의 과외) / 일정 없음 / 회차 없음 · 다른 과외의 회차 | 404 | `RECORD404_1` / `_2` / `_4` |
-| 이미 기록한 회차 / 진행 중 사이클 없음 / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
+| 이미 기록한 회차를 (`scheduleId`, `originalDate`)로 엶 (`sessionId`로 열면 수정 모드) / 진행 중 사이클 없음 / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
 | (`scheduleId`, `originalDate`)로 왔는데 그 날짜에 저장된 예정 회차(시간 변경)가 있음 → `sessionId`로 다시 요청 | 409 | `RECORD409_5` |
 
 ### 수업 기록 저장 — `POST /api/v1/tutorings/{tutoringId}/records` (`201`, `RECORD201_1`)
@@ -101,6 +111,40 @@
 | 정산할 정책 없음 (데이터 이상) | 500 | `SETTLEMENT500_1` |
 
 동시 요청은 고려하지 않는다. 같은 회차를 동시에 저장하면 늦은 요청은 유니크 제약으로 `COMMON500`.
+
+### 수업 기록 수정 — `PUT /api/v1/sessions/{sessionId}/record` (`200`, `RECORD200_2`)
+
+기록한 회차의 기록 · 진도를 **통째로** 바꾼다. 기록 화면(수정 모드)에서 고친 값을 보낸다. 회차 날짜 · 인정 여부 · 사이클은 바꾸지 않는다.
+
+| 요청 필드 | 필수 | 제약 |
+| --- | --- | --- |
+| `sessionId` (path) | O | 기록한 회차. 이 선생님 과외의 회차 |
+| `progress[]` · `understanding` · `previousHomeworkResult` · `nextHomework` · `observationMemo` | | 저장(`POST records`)과 같음 (회차 지정 필드 없음) |
+
+```json
+{
+  "progress": [ { "textbookId": 11, "startPosition": 6, "endPosition": 9 } ],
+  "understanding": "LOW", "previousHomeworkResult": "NOT_DONE", "nextHomework": "9강 복습", "observationMemo": null
+}
+```
+
+응답:
+
+```json
+{ "sessionId": 1199, "reportRecalculated": true }
+```
+
+- 진행 중 사이클 · 리포트 없이 종료한 사이클: 기록 · 진도만 바꾼다. `reportRecalculated: false`.
+- 정산됐고 리포트가 발송 전: 리포트의 숙제 수행률 · 이해도 · 진도 표를 다시 계산하고(회차 수 · 직전 수행률은 그대로) 코멘트 확인을 해제한다(`reviewed: false`, 다시 확인해야 발송). `reportRecalculated: true`.
+- 리포트를 발송함: 기록만 바꾸고 리포트 · 교육비는 그대로다. 고치기 전 원본 기록은 남기지 않는다(정정 기록은 릴리즈 이후, #158). `reportRecalculated: false`.
+- 진도만 고쳐도 기록 행의 수정 시각이 바뀌어, 코멘트 조회의 `recordChanged`('기록이 바뀌었어요')에 잡힌다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 필드 검증 실패 (`result`에 필드별 메시지) / enum 오류 (`result: null`) | 400 | `COMMON400` |
+| 시작 > 끝 진도 | 400 | `RECORD400_3` |
+| 교재 없음 · 다른 과외 교재 / 회차 없음 · 삭제된 과외 · 남의 과외 | 404 | `RECORD404_3` / `RECORD404_4` |
+| 기록하지 않은 회차 (보강 예정 · 휴강) | 409 | `RECORD409_6` |
 
 ## 휴강
 

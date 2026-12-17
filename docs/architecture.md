@@ -48,16 +48,16 @@ com.sudam
 │   │   ├── dto/response                # MonthlyScheduleResponse, DailyScheduleResponse
 │   │   └── exception                   # ScheduleException, code/ScheduleErrorCode · ScheduleSuccessCode
 │   ├── record                          # 수업 기록 · 회차 진도
-│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원)
-│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산), RecordFormService(기록 화면, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(두 API 공통 회차 · 상태 · 정산 검사)
+│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원), SessionRecordController: PUT /sessions/{sessionId}/record
+│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산, 기록 수정 → 발송 전 리포트 재계산 · 확인 해제), RecordFormService(기록 화면 · 수정 모드, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(회차 · 상태 · 정산 검사, findForForm은 기록한 회차를 수정 모드로)
 │   │   ├── entity                      # SessionRecord, SessionProgress (둘 다 회차를 가리킴)
 │   │   ├── enums                       # Understanding, HomeworkResult
 │   │   ├── repository                  # TextbookLastPosition: 지난 진도 조회 결과 타입
-│   │   ├── dto                         # request/SaveRecordRequest · RecordFormRequest, response/SaveRecordResponse · RecordFormResponse
+│   │   ├── dto                         # request/SaveRecordRequest · UpdateRecordRequest · RecordFormRequest, response/SaveRecordResponse · UpdateRecordResponse · RecordFormResponse
 │   │   └── exception                   # RecordException, code/RecordErrorCode · RecordSuccessCode
 │   ├── report                          # 정산 리포트 (요약 · 진도 · 코멘트 · AI 코멘트 초안)
 │   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService), 코멘트 조회 · 저장(ReportCommentService), POST .../comment/draft
-│   │   ├── service                     # SettlementReportGenerator = 정산 포트 SettlementReportCreator 구현 (MANDATORY, 기록 부족이면 SKIPPED · 아니면 이벤트 발행), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
+│   │   ├── service                     # SettlementReportGenerator = 정산 포트 SettlementReportCreator 구현 (MANDATORY, 기록 부족이면 SKIPPED · 아니면 이벤트 발행) · recalculate(발송 전 기록 수정 시 재계산), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
 │   │   │   └── draft                   # AI 코멘트 초안: ReportCommentGenerationService(트랜잭션 없음, 자동 생성 · 다시 만들기) → ReportCommentGenerationStore(짧은 트랜잭션) · ReportCommentPrompt(이름 · 연락처 가림) · ReportCommentDraftParser · ReportCommentInput
 │   │   ├── event                       # SettlementReportCreatedEvent → ReportCommentDraftListener(AFTER_COMMIT + @Async)
 │   │   ├── entity                      # SettlementReport(통계 스냅샷 · 코멘트 · AI 초안 상태), SettlementReportProgress(교재별 진도 표), SoftenedSentence(JSON 값 객체)
@@ -132,7 +132,7 @@ com.sudam
 | USER | 200_1 ~ 200_4, 201_1 ~ 201_2 | 400_1 ~ 400_2, 404_1 ~ 404_2, 409_1 |
 | INVOICE | 200_1 ~ 200_4, 201_1 | 404_1, 409_1 ~ 409_5 |
 | REPORT | 200_1 ~ 200_7 | 404_1, 409_1 ~ 409_2 |
-| RECORD | 201_1 | 400_1 ~ 400_3, 404_1 ~ 404_3, 409_1 ~ 409_2 |
+| RECORD | 200_1 ~ 200_2, 201_1 | 400_1 ~ 400_3, 404_1 ~ 404_4, 409_1 ~ 409_6 |
 | PARTICIPANT | — | 404_1 (학부모 링크) |
 | SHARE | 201_1 | 400_1 ~ 400_2, 404_1, 409_1 |
 | SETTLEMENT | — | 500_1 |
