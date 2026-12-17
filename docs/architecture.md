@@ -94,8 +94,9 @@ com.sudam
 │   │   ├── entity/LinkShare.java       # request(받는 사람, 종류, 원인)
 │   │   └── exception                   # ShareException, code/ShareErrorCode · ShareSuccessCode
 │   ├── push                            # 선생님 웹 푸시 토큰(push_tokens) 저장 · 해제 (POST · DELETE /push-tokens)
-│   │   ├── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제 REQUIRES_NEW), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출), PushNotificationService(이벤트 알림 문구)
-│   │   └── listener/PaymentPushListener # 결제 승인 이벤트 AFTER_COMMIT → 승인 푸시
+│   │   ├── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제 REQUIRES_NEW), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출), PushNotificationService(알림 문구)
+│   │   ├── listener/PaymentPushListener # 결제 승인 이벤트 AFTER_COMMIT → 승인 푸시
+│   │   └── scheduler/PushReminderScheduler # 기록 알림(5분마다) · 미입금 알림 · 리포트 미발송 재알림(매일 09:00). 트랜잭션 없음, 시간 · 날짜 창으로 1회
 │   └── settlement                      # 정산 실행 (컨트롤러 없음. 기록 저장이 같은 트랜잭션에서 호출)
 │       ├── service                     # SettlementService.settleIfReached (MANDATORY), InvoiceAmountCalculator(순수 함수)
 │       ├── dto/SettlementResult        # 기록 저장 응답의 settlement { settled, cycleId, reportId, invoiceId }
@@ -108,7 +109,7 @@ com.sudam
     ├── entity/BaseTimeEntity.java      # createdAt / updatedAt 감사
     ├── crypto/AccountNumberConverter   # 계좌번호 AES-256-GCM JPA 변환기
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
-    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록)
+    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), SchedulingConfig(@EnableScheduling)
     ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
