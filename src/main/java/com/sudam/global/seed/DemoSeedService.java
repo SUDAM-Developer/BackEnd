@@ -192,7 +192,8 @@ public class DemoSeedService {
         Long reportId = settlementReportCreator.create(base.tutoring().getId(), first.getId());
         SettlementReport report = settlementReportRepository.findById(reportId)
                 .orElseThrow(() -> new IllegalStateException("방금 만든 리포트가 없습니다. reportId=" + reportId));
-        report.draftComment(card.aiDraftComment());
+        // 생성 시각은 null: 시드 기록의 수정 시각이 시드 실행 시각이라, 시각을 넣으면 '기록이 바뀌었어요'가 잘못 켜진다
+        report.applyAiDraft(card.aiDraftComment(), List.of(), null);
         card.deliverReport(report, base.parent(), settledAt).ifPresent(settlementReportViewRepository::save);
         invoiceRepository.save(card.issueInvoice(base.policy(), second.getId(), reportId, cycleStartDate,
                 base.parent(), now));

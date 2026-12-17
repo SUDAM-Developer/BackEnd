@@ -1,11 +1,9 @@
 package com.sudam.domain.report.enums;
 
-/**
- * AI 코멘트 초안 생성 상태. 값은 ERD의 ai_status 그대로 둔다.
- * AI 기능 전이라 컬럼은 없고, 코멘트 응답에서 출처가 AI_DRAFT면 DONE으로 계산한다.
- */
+// AI 코멘트 초안 생성 상태
 public enum AiStatus {
-    PENDING,
-    DONE,
-    FAILED
+    PENDING, // 생성중
+    DONE, // 생성 완료
+    FAILED, // 생성 실패
+    SKIPPED // 관찰 메모 0건 + 진도 기록 없음 -> AI를 부르지 않는다.
 }

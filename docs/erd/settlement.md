@@ -20,7 +20,7 @@
 | `ai_draft_comment` | TEXT | NULL | 인공지능 초안 원본 |
 | `ai_softened_sentences` | JSON | NULL | [{original, softened}]. 선생님만 봄 |
 | `comment_source` | ENUM(‘AI_DRAFT’,‘AI_EDITED’,‘TEACHER’) | NULL | ‘AI 초안’ 배지 |
-| `ai_status` | ENUM(‘PENDING’,‘DONE’,‘FAILED’) | NOT NULL, DEFAULT ‘PENDING’ |  |
+| `ai_status` | ENUM(‘PENDING’,‘DONE’,‘FAILED’,‘SKIPPED’) | NOT NULL, DEFAULT ‘PENDING’ | SKIPPED: 관찰 메모 0건 + 진도 없음이라 AI를 부르지 않음 |
 | `ai_generated_at` | DATETIME | NULL | 마지막 초안 생성 시각. 사이클 기록의 updated_at이 더 늦으면 ‘기록이 바뀌었어요’ + [초안 다시 만들기] (4.3.2) |
 | `comment_reviewed_at` | DATETIME | NULL | NULL이면 [카톡 보내기] 비활성 (6.2.3) |
 | `status` | ENUM(‘GENERATED’,‘SCHEDULED’,‘SENT’,‘FAILED’) | NOT NULL, DEFAULT ‘GENERATED’ | SCHEDULED · FAILED는 데모데이 이후 예약 발송 |
@@ -47,8 +47,16 @@
 
 정산 리포트 구현 메모 (#27, 위 표보다 우선)
 
-- 지금 만든 컬럼은 요약 · 진도 표와 코멘트 · 발송 확인이에요. `settlement_reports`는 id · tutoring_id · cycle_id(UNIQUE) · 회차 수 3종 · 수행률 2종 · 이해도 3종 · status · comment · comment_source · comment_reviewed_at · delivery_method · sent_at · created_at / updated_at이에요. AI 컬럼(`ai_draft_comment` · `ai_softened_sentences` · `ai_status` · `ai_generated_at`) · `scheduled_at`과 INDEX(status, scheduled_at)는 해당 기능과 함께 추가해요. 그래서 `SettlementReportCreator` 계약의 ‘ai_status = PENDING’은 아직 해당이 없어요.
-- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_source = TEACHER, comment_reviewed_at = 지금. 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
+- 지금 만든 컬럼은 요약 · 진도 표와 코멘트 · 발송 확인이에요. `settlement_reports`는 id · tutoring_id · cycle_id(UNIQUE) · 회차 수 3종 · 수행률 2종 · 이해도 3종 · status · comment · comment_source · comment_reviewed_at · delivery_method · sent_at · created_at / updated_at이에요. AI 컬럼(`ai_draft_comment` · `ai_softened_sentences` · `ai_status` · `ai_generated_at`)은 #146(V13)에서 추가했어요. `scheduled_at`과 INDEX(status, scheduled_at)는 예약 발송 기능과 함께 추가해요.
+- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_reviewed_at = 지금 (comment_source 규칙은 아래 #146). 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
+- AI 코멘트 초안 (#146, V13)
+    - 생성: 리포트를 만들 때(`SettlementReportGenerator`) 관찰 메모 0건 + 진도 표 없음이면 ai_status = SKIPPED, 아니면 PENDING으로 두고 `SettlementReportCreatedEvent`를 발행해요. 기록 저장이 커밋된 뒤 `ReportCommentDraftListener`(AFTER_COMMIT + @Async)가 AI로 초안을 만들어요. 롤백되면 만들지 않아요.
+    - 결과: 성공하면 comment = ai_draft_comment = 초안, comment_source = AI_DRAFT, comment_reviewed_at = NULL, ai_status = DONE, ai_softened_sentences · ai_generated_at을 채워요. 실패하면 FAILED. 생성 중 선생님이 코멘트를 먼저 저장했거나 보냈으면 결과를 버려요(PENDING인 채로 남음).
+    - 멈춘 생성: 서버가 생성 도중 재시작되면 PENDING이 남아요. 조회 응답만 마지막 변경(updated_at)에서 1분이 지난 PENDING을 FAILED로 보여 주고 DB 값은 바꾸지 않아요.
+    - [초안 다시 만들기](`POST .../comment/draft`): 시작할 때 상태를 바꾸지 않고, 성공하면 위 '결과'처럼 덮어써요(확인 해제). 실패하면 리포트 그대로.
+    - comment_source: 저장한 글이 ai_draft_comment와 같으면 AI_DRAFT, 다르면 AI_EDITED, ai_draft_comment가 없으면 TEACHER.
+    - 기록 수정(#95): 발송 전 리포트의 기록을 고치면 comment_reviewed_at = NULL(`resetReview`), 코멘트는 그대로예요. ‘기록이 바뀌었어요’는 사이클 인정 회차 기록의 MAX(updated_at) > ai_generated_at으로 조회 때 계산해요.
+    - 시드 · 마이그레이션: 시드 초안은 ai_generated_at = NULL(‘기록이 바뀌었어요’ 비교 안 함). V13은 기존 행을 코멘트가 있으면 DONE, 없으면 FAILED로 채우고, comment_source = AI_DRAFT인 행은 ai_draft_comment에 comment를 복사해요.
 - 통계는 정산 시점에 한 번 계산하고 다시 계산하지 않아요.
   - `completed_count` · `canceled_count`: `CycleSessionReader.countRecognized` · `canceledIn` 크기 (정산 판단과 같은 기준).
   - `target_count`: 이 사이클 번호에 적용된 정책의 정산 회차.
@@ -202,7 +210,7 @@
 | `CycleSessionReader` | `int countRecognized(Long tutoringId, Long cycleId)` | 그 사이클(cycle_id)의 is_recognized = TRUE 회차 수 = 기록 완료 + 인정 휴강. P0는 기록 완료 수. 없으면 0 |
 | | `CyclePeriod period(Long tutoringId, Long cycleId)` | 인정 회차 MIN ~ MAX(session_date). `CyclePeriod(LocalDate start, LocalDate end)` |
 | | `List<CanceledLesson> canceledIn(Long tutoringId, Long cycleId)` | 그 사이클 기간의 CANCELED 회차(인정 · 미인정 모두) 날짜순. `com.sudam.domain.invoice.entity.CanceledLesson`, cancelReason은 enum 이름 문자열. 없으면 빈 목록 |
-| `SettlementReportCreator` | `Long create(Long tutoringId, Long cycleId)` | 방금 SETTLED로 바꾼 사이클의 정산 리포트 행(통계 · 진도 표, ai_status = PENDING)을 만들고 id 반환. 청구 ID는 갖지 않음. 실패하면 예외 (잡지 않음) |
+| `SettlementReportCreator` | `Long create(Long tutoringId, Long cycleId)` | 방금 SETTLED로 바꾼 사이클의 정산 리포트 행(통계 · 진도 표, ai_status = PENDING 또는 기록이 부족하면 SKIPPED)을 만들고 id 반환. PENDING이면 커밋 뒤 AI 초안 생성 이벤트를 남김. 청구 ID는 갖지 않음. 실패하면 예외 (잡지 않음) |
 
 **선불 첫 청구 (2.2.6)**: 과외 생성 때 사이클 1과 그 청구(kind = FIRST, report_id NULL)를 함께 만들어요. 사이클 1은 `CycleOpener.openNext(tutoring, now)`로 열고, 그 id를 FIRST 청구의 `billed_cycle_id`로 써요. [이미 받았어요]면 입금 행을 넣고 PAID.
 
