@@ -171,7 +171,7 @@ public class TutoringRecordService {
         Optional<SettlementReport> unsent = report.filter(found -> found.getStatus() == ReportStatus.GENERATED);
         unsent.ifPresent(settlementReportGenerator::recalculate);
 
-        return new UpdateRecordResponse(sessionId, unsent.isPresent(), false);
+        return new UpdateRecordResponse(sessionId, unsent.isPresent());
     }
 
     /***
