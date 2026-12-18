@@ -1,6 +1,6 @@
 # API 명세
 
-> 최종 수정: 2026-12-14 · 규칙: `.claude/rules/api-convention.md`, `.claude/rules/error-code-convention.md`
+> 최종 수정: 2026-12-18 · 규칙: `.claude/rules/api-convention.md`, `.claude/rules/error-code-convention.md`
 
 ## 도메인별 파일
 
@@ -165,6 +165,7 @@
 | `RECORD400_1` | 400 | 수업 일정에 없는 날짜입니다. |
 | `RECORD400_2` | 400 | 아직 하지 않은 수업은 기록할 수 없습니다. |
 | `RECORD400_3` | 400 | 끝 진도는 시작 진도보다 앞설 수 없습니다. |
+| `RECORD400_4` | 400 | 수업 날짜 ±3일 안의 정규 수업만 다른 날짜로 기록할 수 있습니다. |
 | `RECORD404_1` | 404 | 과외를 찾을 수 없습니다. |
 | `RECORD404_2` | 404 | 수업 일정을 찾을 수 없습니다. |
 | `RECORD404_3` | 404 | 교재를 찾을 수 없습니다. |
