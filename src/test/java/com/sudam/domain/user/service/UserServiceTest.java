@@ -28,6 +28,7 @@ import com.sudam.domain.user.enums.OnboardingStage;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.enums.TermsCode;
 import com.sudam.domain.user.enums.UserStatus;
+import com.sudam.domain.user.event.UserWithdrawnEvent;
 import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
 import com.sudam.domain.user.repository.TermsRepository;
@@ -42,6 +43,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.mockito.quality.Strictness;
 
 import java.time.LocalDateTime;
@@ -97,6 +99,9 @@ class UserServiceTest {
 
     @Mock
     private PaymentSummaryReader paymentSummaryReader;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private UserService userService;
@@ -373,6 +378,20 @@ class UserServiceTest {
         // then
         assertThat(user.isWithdrawn()).isTrue();
         verify(withdrawalDataPurger).purge(USER_ID);
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 카카오 회원번호를 비우기 전 값으로 탈퇴 이벤트를 발행한다 (커밋 뒤 연결 끊기용)")
+    void 탈퇴_이벤트() {
+        // given
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        // when
+        userService.withdraw(USER_ID);
+
+        // then
+        verify(eventPublisher).publishEvent(new UserWithdrawnEvent(USER_ID, Provider.KAKAO, "kakao-1"));
+        assertThat(user.getProviderId()).isNull();
     }
 
     @Test
