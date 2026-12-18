@@ -14,8 +14,9 @@ paths:
 
 - `csrf`, `httpBasic`, `formLogin` 비활성화. 세션은 `SessionCreationPolicy.STATELESS`.
 - CORS는 `corsConfigurationSource` 빈으로 켠다. 허용 출처는 프로파일별 `app.cors.allowed-origins`(개발 서버는 `FRONT_BASE_URL` + 로컬 프론트)에서 읽고, RT 쿠키를 주고받아야 해서 자격 증명을 허용한다(출처에 `*` 불가). 허용 헤더는 `Authorization` · `Content-Type`.
-- `allowUris`(`/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/links/**`, `/cal/**`, `/webhooks/**`, Swagger 경로 `/swagger-ui/**`·`/swagger-ui.html`·`/v3/api-docs/**`)만 `permitAll`, 나머지는 `authenticated`. 재발급은 AT가 만료된 상태로 호출되므로 인증을 걸 수 없고, 인증 주체가 RT 쿠키다.
+- `allowUris`(`/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/links/**`, `/api/v1/student-links/**`, `/cal/**`, `/webhooks/**`, Swagger 경로 `/swagger-ui/**`·`/swagger-ui.html`·`/v3/api-docs/**`)만 `permitAll`, 나머지는 `authenticated`. 재발급은 AT가 만료된 상태로 호출되므로 인증을 걸 수 없고, 인증 주체가 RT 쿠키다.
 - `/api/v1/links/**`는 학부모 링크 화면이다. 학부모는 계정이 없고 경로의 참여자 링크 토큰(`participants.link_token`)이 열쇠다. 토큰 확인은 `ParticipantLinkService.resolveParent`(삭제 · 과외 삭제 · 만료 · 역할)가 하며, 실패 사유를 구분하지 않고 `PARTICIPANT404_1`로 응답한다. 이 경로 아래에 선생님용 API를 두지 않는다.
+- `/api/v1/student-links/**`는 학생 링크 화면이다(#167). 학생 참여자의 링크 토큰이 열쇠이고, `ParticipantLinkService.resolveStudent`가 학부모와 같은 열림 기준(삭제 · 과외 삭제 · 만료)에 학생 역할을 확인한다. 학부모 링크 API에 학생 토큰을 넣으면 `PARTICIPANT404_1`이다.
 - `/cal/**`는 캘린더 앱이 가져가는 ICS 피드다(`/cal/{token}.ics`). 캘린더 구독 토큰(`calendar_subscriptions.token`)이 열쇠이고, 없거나 폐기된 토큰은 `SCHEDULE404_4`다.
 - `/webhooks/**`는 외부 서비스가 부르는 웹훅이다. 지금은 카카오톡 공유 웹훅(`/webhooks/kakao-share`)뿐이고, JWT 대신 `Authorization: KakaoAK {대표 어드민 키}`를 `ShareWebhookService`가 시간이 일정한 비교(`MessageDigest.isEqual`)로 확인한다. `JwtAuthenticationFilter`는 `Bearer`가 아닌 헤더를 건드리지 않는다.
 - `oauth2Login`에 `CustomOAuth2UserService`(userInfo) + `OAuth2LoginSuccessHandler` + `OAuth2LoginFailureHandler`를 연결.

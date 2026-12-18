@@ -15,7 +15,7 @@
 | [`report.md`](./report.md) | 정산 리포트 |
 | [`invoice.md`](./invoice.md) | 교육비 |
 | [`share.md`](./share.md) | 카카오톡 공유 |
-| [`link.md`](./link.md) | 학부모 링크 |
+| [`link.md`](./link.md) | 학부모 링크 · 학생 링크 |
 | [`payment.md`](./payment.md) | 결제 · 관리자 입금 승인 |
 | [`intro.md`](./intro.md) | 첫 과외 소개서 |
 | [`consult.md`](./consult.md) | 상담 학생 정보 (첫 과외 준비 ②) |
@@ -27,7 +27,7 @@
 ## 공통
 
 - Base URL(로컬) `http://localhost:8080`, prefix `/api/v1`, `application/json;charset=UTF-8`
-- 인증 불필요 경로: `/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/links/**`(학부모 링크, 토큰이 열쇠), `/cal/**`(캘린더 구독 ICS 피드, 토큰이 열쇠), Swagger(`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). 그 외는 `Authorization: Bearer {AT}` 필요.
+- 인증 불필요 경로: `/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/links/**`(학부모 링크, 토큰이 열쇠), `/api/v1/student-links/**`(학생 링크, 토큰이 열쇠), `/cal/**`(캘린더 구독 ICS 피드, 토큰이 열쇠), Swagger(`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). 그 외는 `Authorization: Bearer {AT}` 필요.
 - Swagger는 요약 · 시험 호출용이고, 에러 코드 · 쿠키 · 헤더 규칙은 이 문서가 기준이다.
 
 ### 응답 형식
@@ -59,6 +59,7 @@
 | `TUTORING200_6` | 200 | 저장해 둔 과외를 조회했습니다. |
 | `TUTORING200_7` | 200 | 공유 설정을 바꿨습니다. |
 | `TUTORING200_8` | 200 | 수업이 성공적으로 종료되었습니다. |
+| `TUTORING200_9` | 200 | 학생 링크 화면을 조회했습니다. |
 | `TUTORING201_1` | 201 | 과외가 만들어졌습니다. |
 | `TUTORING201_2` | 201 | 과외 정보를 저장하고 구독 입금 확인을 요청했습니다. |
 | `TUTORING201_3` | 201 | 수업료 변경이 다음 사이클부터 적용되도록 저장되었습니다. |
@@ -210,6 +211,7 @@
 | `SHARE409_2` | 409 | 다음 숙제가 없는 수업입니다. |
 | `SHARE409_3` | 409 | 첫 교육비 청구가 아닙니다. |
 | `SHARE409_4` | 409 | 보내지 않기로 정리된 공유입니다. |
+| `SHARE409_5` | 409 | 숙제 알림이 꺼져 있거나 보호자 동의가 없는 학생입니다. |
 | `INVOICE404_1` | 404 | 교육비 안내를 찾을 수 없습니다. |
 | `INVOICE409_1` | 409 | 취소된 교육비 안내입니다. |
 | `INVOICE409_2` | 409 | 이미 받은 금액보다 적게 바꿀 수 없습니다. |
