@@ -2,12 +2,16 @@ package com.sudam.domain.curriculum.service;
 
 import com.sudam.domain.curriculum.dto.response.CurriculumResponse;
 import com.sudam.domain.curriculum.exception.CurriculumException;
+import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.ai.AiClient;
+import com.sudam.global.ai.AiRetry;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * 커리큘럼 AI 초안 (11.3.1 [커리큘럼 초안 받기] · 11.4.1 [다시 만들기] · 11.5.2 승인 후 [커리큘럼 받기]).
@@ -24,6 +28,8 @@ public class CurriculumGenerationService {
     private final AiClient aiClient;
     private final CurriculumDraftParser parser;
     private final CurriculumService curriculumService;
+    private final CurriculumReferenceCatalog referenceCatalog;
+    private final AiRetry aiRetry;
 
     /***
      * 함수 기능: 상담 학생 값으로 커리큘럼을 새로 만든다. 같은 학생이면 덮어쓰고(고친 내용은 사라짐) 이용권을 더 쓰지 않는다.
@@ -40,9 +46,18 @@ public class CurriculumGenerationService {
 
         CurriculumDraft draft;
         try {
-            String raw = aiClient.generate(CurriculumPrompt.system(started.plan().stages().size()),
-                    CurriculumPrompt.user(started.input(), started.plan()));
-            draft = parser.parse(raw, started.plan());
+            CurriculumInput input = started.input();
+            CurriculumPlan plan = started.plan();
+            Subject subject = input.subject();
+            String system = CurriculumPrompt.system(plan.stages().size());
+            List<CurriculumReference> references = referenceCatalog.select(input);
+            List<String> textbookCandidates = referenceCatalog.textbookCandidates(subject);
+            // 생성 뒤 금지어 · 교재 허용 목록을 검사하고, 어긋나면 한 번 다시 만든다 (AiRetry). 모두 트랜잭션 밖이다.
+            draft = aiRetry.generate("커리큘럼",
+                    problems -> parser.parse(aiClient.generate(system,
+                            CurriculumPrompt.user(input, plan, references, textbookCandidates, problems)), plan),
+                    candidate -> CurriculumDraftCheck.problems(candidate, subject, plan, referenceCatalog),
+                    candidate -> CurriculumDraftCheck.repair(candidate, subject, plan, referenceCatalog));
         } catch (AiException e) {
             store.fail(curriculumId);
             throw e;
