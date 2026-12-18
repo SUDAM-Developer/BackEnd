@@ -2,6 +2,7 @@ package com.sudam.domain.record.repository;
 
 import com.sudam.domain.record.entity.SessionProgress;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +31,12 @@ public interface SessionProgressRepository extends JpaRepository<SessionProgress
             order by s.sessionDate, s.startTime asc nulls last, s.id
             """)
     List<SessionProgress> findAllRecognizedInCycle(@Param("cycleId") Long cycleId);
+
+    // 회원 탈퇴: 선생님의 모든 과외 회차 진도를 지운다. 기록과 함께 '수업 기록'이라 남기지 않는다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            delete from SessionProgress p
+            where p.session.id in (select s.id from Session s where s.tutoring.teacher.id = :teacherId)
+            """)
+    int deleteAllByTeacherId(@Param("teacherId") Long teacherId);
 }

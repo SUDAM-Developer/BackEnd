@@ -81,4 +81,8 @@ public class User extends BaseTimeEntity {
         this.email = null;
         this.providerId = null;
     }
+
+    public boolean isWithdrawn() {
+        return withdrawnAt != null;
+    }
 }

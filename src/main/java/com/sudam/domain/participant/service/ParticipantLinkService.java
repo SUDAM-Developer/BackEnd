@@ -40,11 +40,13 @@ public class ParticipantLinkService {
      *          학부모 화면 데이터를 내보낼 때도 같은 기준을 쓴다.
      * @param participant 확인할 참여자 (과외를 읽는다)
      * @param now 지금 시각
-     * @return 삭제 안 됨 · 과외 삭제 안 됨 · 만료 전 · 학부모면 true
+     * @return 삭제 안 됨 · 과외 삭제 안 됨 · 선생님 탈퇴 안 함 · 만료 전 · 학부모면 true
      */
     public boolean isOpenParentLink(Participant participant, LocalDateTime now) {
         return participant.getRemovedAt() == null
                 && !participant.getTutoring().isDeleted()
+                // 탈퇴 처리가 참여자 · 과외를 함께 지우지만, 그 전에 탈퇴한 선생님의 링크도 닫는다.
+                && !participant.getTutoring().getTeacher().getUser().isWithdrawn()
                 // 진행 중인 과외는 만료가 없고(NULL), 수업을 마치면 종료일 + 30일까지만 열린다.
                 && (participant.getLinkExpiresAt() == null || participant.getLinkExpiresAt().isAfter(now))
                 && participant.getRole() == ParticipantRole.PARENT;

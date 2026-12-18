@@ -5,6 +5,7 @@ import com.sudam.domain.report.enums.ReportStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -47,4 +48,13 @@ public interface SettlementReportRepository extends JpaRepository<SettlementRepo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from SettlementReport r where r.id = :reportId")
     Optional<SettlementReport> findByIdForUpdate(@Param("reportId") Long reportId);
+
+    // 회원 탈퇴: 선생님의 모든 과외 리포트에서 선생님 코멘트(학생 이야기)를 파기한다.
+    // 리포트 행은 청구(invoices.report_id)가 가리키고 있어 지우지 않는다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SettlementReport r set r.comment = null
+            where r.tutoring.id in (select t.id from Tutoring t where t.teacher.id = :teacherId)
+            """)
+    int clearCommentsByTeacherId(@Param("teacherId") Long teacherId);
 }

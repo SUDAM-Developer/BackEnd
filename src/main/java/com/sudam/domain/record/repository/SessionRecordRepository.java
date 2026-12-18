@@ -2,6 +2,7 @@ package com.sudam.domain.record.repository;
 
 import com.sudam.domain.record.entity.SessionRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -47,4 +48,12 @@ public interface SessionRecordRepository extends JpaRepository<SessionRecord, Lo
             where s.id = :sessionId
             """)
     Optional<SessionRecord> findWithTutoringBySessionId(@Param("sessionId") Long sessionId);
+
+    // 회원 탈퇴: 선생님의 모든 과외 회차 기록을 지운다 (관찰 메모 · 다음 숙제). 가리키는 테이블이 없어 바로 지울 수 있다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            delete from SessionRecord r
+            where r.session.id in (select s.id from Session s where s.tutoring.teacher.id = :teacherId)
+            """)
+    int deleteAllByTeacherId(@Param("teacherId") Long teacherId);
 }
