@@ -4,6 +4,7 @@ import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.repository.TutoringLastSettledDate;
 import com.sudam.domain.session.service.LessonCalendar;
@@ -14,12 +15,17 @@ import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 // 기록할 회차 찾기.
 @Component
 @RequiredArgsConstructor
 public class RecordLessonFinder {
+
+    // 기록 날짜와 예정일이 이만큼 안이면 [그 수업으로] 기록할 수 있다 (4.1.1).
+    public static final int MAX_MOVE_DAYS = 3;
 
     private final TutoringScheduleRepository tutoringScheduleRepository;
     private final LessonCalendar lessonCalendar;
@@ -84,15 +90,30 @@ public class RecordLessonFinder {
             throw new RecordException(RecordErrorCode.STORED_SESSION_REQUIRED);
         }
 
-        // 4. 정산 검사: 마지막 정산 사이클의 마지막 인정 날짜까지는 기록할 수 없다 (휴강과 같은 기준).
-        //    날짜 하나만 필요하므로 사이클 타임라인을 만들지 않고 집계 쿼리 한 번으로 구한다.
+        // 4. 정산 검사
+        checkNotSettled(tutoring, lesson.date());
+    }
+
+    // 마지막 정산 사이클의 마지막 인정 날짜까지는 기록할 수 없다 (휴강과 같은 기준). 추가 회차도 같은 기준이다.
+    public void checkNotSettled(Tutoring tutoring, LocalDate date) {
+        // 날짜 하나만 필요하므로 사이클 타임라인을 만들지 않고 집계 쿼리 한 번으로 구한다.
         boolean settled = sessionRepository.findLastSettledDates(List.of(tutoring.getId()), CycleStatus.SETTLED)
                 .stream()
                 .map(TutoringLastSettledDate::lastDate)
-                .anyMatch(lastDate -> !lesson.date().isAfter(lastDate));
+                .anyMatch(lastDate -> !date.isAfter(lastDate));
         if (settled) {
             throw new RecordException(RecordErrorCode.ALREADY_SETTLED);
         }
+    }
+
+    // [그 수업으로]: 정규 회차만 예정일 ±3일 안으로 옮길 수 있다. 보강은 원래 날짜(original_date)가 없어 옮기지 않는다.
+    public void checkMovable(Tutoring tutoring, LessonSlot lesson, LocalDate recordDate) {
+        long days = Math.abs(ChronoUnit.DAYS.between(lesson.date(), recordDate));
+        if (lesson.sessionType() != SessionType.REGULAR || days > MAX_MOVE_DAYS) {
+            throw new RecordException(RecordErrorCode.LESSON_NOT_MOVABLE);
+        }
+        // 예정일은 find에서 검사했고, 앞당긴 기록 날짜가 정산된 날짜일 수 있어 한 번 더 본다.
+        checkNotSettled(tutoring, recordDate);
     }
 
     private boolean isOwnSchedule(Tutoring tutoring, Long scheduleId) {
