@@ -24,6 +24,7 @@ import java.util.Comparator;
  * @param status                 PENDING · CONFIRM_REQUESTED · PARTIAL · PAID
  * @param paidAmount             선생님이 확인한 입금 합계
  * @param balance                남은 금액. 다 받았으면 0 이하
+ * @param previousUnpaidAmount   지난 미납 잔액. 같은 과외의 앞선 청구(취소 제외) 잔액 합, amount에 더하지 않고 별도 줄 (9.2.4)
  * @param confirmRequestedAt     [입금했어요]를 누른 시각. 없으면 null
  * @param account                입금 계좌 (청구 시점)
  */
@@ -39,6 +40,7 @@ public record ParentInvoiceResponse(
         InvoiceStatus status,
         int paidAmount,
         int balance,
+        int previousUnpaidAmount,
         LocalDateTime confirmRequestedAt,
         Account account
 ) {
@@ -50,9 +52,10 @@ public record ParentInvoiceResponse(
      * 함수 기능: 청구를 학부모 교육비 카드로 옮긴다. 이름은 학부모 링크의 과외(선생님 fetch join)에서 가져온다.
      * @param invoice  링크의 과외 청구
      * @param tutoring 링크의 과외
+     * @param previousUnpaidAmount 지난 미납 잔액 (PreviousUnpaidAmountReader가 계산)
      * @return 교육비 카드
      */
-    public static ParentInvoiceResponse of(Invoice invoice, Tutoring tutoring) {
+    public static ParentInvoiceResponse of(Invoice invoice, Tutoring tutoring, int previousUnpaidAmount) {
         // 저장 순서(id)대로 세워 마지막 수정 사유를 고른다. 저장 전 행(id NULL)은 뒤로 가고, 같으면 추가한 순서를 지킨다.
         String adjustmentReason = invoice.getAdjustments().stream()
                 .sorted(Comparator.comparing(InvoiceAmountAdjustment::getId,
@@ -63,7 +66,7 @@ public record ParentInvoiceResponse(
         return new ParentInvoiceResponse(invoice.getId(), invoice.displayName(), tutoring.getStudentName(),
                 tutoring.getTeacher().getName(), invoice.getAmount(), invoice.getPaymentTiming(),
                 invoice.getSettlementSessionCnt(), adjustmentReason, invoice.getStatus(), invoice.paidAmount(),
-                invoice.balance(), invoice.getConfirmRequestedAt(),
+                invoice.balance(), previousUnpaidAmount, invoice.getConfirmRequestedAt(),
                 new Account(invoice.getBankCode(), invoice.getBankName(), invoice.getAccountNumber(),
                         invoice.getAccountHolder()));
     }

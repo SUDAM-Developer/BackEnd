@@ -166,21 +166,10 @@ public class InvoiceService {
         return targets.stream()
                 .map(invoice -> InvoiceItemResponse.of(
                         invoice,
-                        previousUnpaidAmount(invoice, unsettled),
+                        PreviousUnpaidAmountReader.sum(invoice, unsettled),
                         reminderEnabledByTutoring.getOrDefault(invoice.getTutoring().getId(), false),
                         parentsByTutoring.getOrDefault(invoice.getTutoring().getId(), List.of())))
                 .toList();
-    }
-
-    // 같은 과외에서 이 청구보다 먼저 만든(ID가 작은) 취소 안 된 청구들의 잔액 합.
-    // 잔액이 남을 수 있는 청구는 모두 unsettled에 있으므로 그 안에서만 더하면 된다.
-    private int previousUnpaidAmount(Invoice invoice, Collection<Invoice> unsettled) {
-        Long tutoringId = invoice.getTutoring().getId();
-        return unsettled.stream()
-                .filter(other -> Objects.equals(other.getTutoring().getId(), tutoringId))
-                .filter(other -> other.getId() < invoice.getId())
-                .mapToInt(other -> Math.max(0, other.balance()))
-                .sum();
     }
 
     private boolean isOwnedBy(Tutoring tutoring, Long teacherId) {
