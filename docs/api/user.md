@@ -14,6 +14,7 @@
 | `PUT` | `/api/v1/users/me/profile` | `USER200_4` | 프로필 수정 (전체 교체) |
 | `PUT` | `/api/v1/users/me/onboarding-stage` | `USER200_5` | 가입 단계 선택 (응답은 [온보딩](./onboarding.md)과 같음) |
 | `GET` | `/api/v1/users/me/settings` | `USER200_3` | 설정 조회 |
+| `GET` | `/api/v1/users/me/withdrawal-check` | `USER200_6` | 탈퇴 전 확인 (탈퇴 시트 경고 박스) |
 | `DELETE` | `/api/v1/users/me` | `USER200_1` | 회원 탈퇴 |
 
 **내 정보** — `{ role: "TEACHER", name: string|null, status }`. `status`는 계산값: 현재 필수 약관 중 미동의가 있으면 `TERMS_REQUIRED`, 프로필이 없으면 `PROFILE_REQUIRED`, 가입 단계(1.1.5)를 아직 고르지 않았으면 `STAGE_REQUIRED`, 그 외 `ACTIVE`. 에러 `USER404_1`.
@@ -42,6 +43,36 @@
 
 `subjects[].name`은 `OTHER`면 `subjectOther` 값. `intro.status`는 `UNLOCKED` 전문 열림 · `PENDING` 묶음 승인 대기 · `DIAGNOSED` 무료 진단만 봄 · `NONE` 없음이고, 계산 규칙은 [소개서 API](./intro.md#조회-응답)와 같다. `curriculumPass.items[]`는 이용권 전체(만료가 가까운 순)이고 `nearestExpiresAt`은 사용 가능한 것 중 가장 이른 기한이다. `hasPendingRequest`는 이용권 쪽이 묶음 · 이용권 결제, 구독 쪽이 구독 결제의 승인 대기 여부다.
 
-**회원 탈퇴** — 논리 삭제(`withdrawn_at`), `email` · `provider_id`를 `NULL`로 파기, 토큰 처리는 로그아웃과 같다. 같은 카카오 계정으로 다시 로그인하면 새 회원. 에러 `USER404_1`.
+**탈퇴 전 확인** — 탈퇴 시트(1.2.3, HI-FI T-39)의 경고 박스용 읽기 API. 아무것도 바꾸지 않는다.
+
+```json
+{
+  "pendingConfirmCount": 2,
+  "pendingConfirms": [
+    { "invoiceId": 12, "tutoringId": 22, "studentName": "김도윤", "balance": 80000 },
+    { "invoiceId": 11, "tutoringId": 21, "studentName": "윤서아", "balance": 160000 }
+  ],
+  "hasPendingPayment": false,
+  "hasActiveSubscription": true,
+  "hasAvailablePass": true
+}
+```
+
+- `pendingConfirms` — 입금 확인 대기 청구: 학부모가 [입금했어요]를 눌러 `CONFIRM_REQUESTED`인 청구(삭제되지 않은 과외, 종료 포함). 요청 시각 순. `balance`는 청구액 − 받은 돈. 탈퇴하면 학부모 링크와 함께 [입금했어요]도 사라진다는 안내('입금 확인 대기 중인 교육비가 N건 있어요 (학생 이름 잔액, …)')에 쓴다.
+- `hasPendingPayment` — 수담 결제(소개서 묶음 · 커리큘럼 이용권 · 구독) 중 승인 대기(`PENDING`)가 있는지.
+- `hasActiveSubscription` — 구독 상태가 `ACTIVE` 또는 `GRACE`(유예 중).
+- `hasAvailablePass` — 쓰지 않은 커리큘럼 이용권(`AVAILABLE`)이 1장 이상.
+- 세 결제 값 중 하나라도 `true`면 '결제 · 이용권은 환불되지 않아요'를 보인다. 프로필이 없으면(온보딩 중) 셋 다 `false`. 계산 규칙은 설정 조회와 같다([payment.md](./payment.md#상태-계산-저장하지-않음)).
+
+**회원 탈퇴** — 한 트랜잭션에서 아래를 모두 처리하고, 토큰 처리는 로그아웃과 같다. 같은 카카오 계정으로 다시 로그인하면 새 회원. 에러 `USER404_1`. 완료 토스트('탈퇴했어요 · 계정과 기록, 학부모 · 학생 연락처를 삭제했어요')와 같은 범위다.
+
+- 계정: 논리 삭제(`withdrawn_at`), `email` · `provider_id`를 `NULL`로 파기.
+- 첫 과외 준비: 과외 임시 저장 · 소개서(칸 포함) · 커리큘럼(단계 · 교재 포함) · 상담 학생 행 삭제.
+- 과외: 모든 과외(진행 중 · 종료)를 논리 삭제(`deleted_at`)하고 학생 이름을 `NULL`로 파기 (#174).
+- 학부모 · 학생: 모든 참여자를 논리 삭제(`removed_at`)하고 연락처(`phone`) · 링크 토큰을 `NULL`로 파기. 수업 종료처럼 30일 보기 기간을 두지 않고 **바로 닫힌다** — 이후 `/api/v1/links/{token}/…`는 `PARTICIPANT404_1`, 학부모 캘린더 피드는 `SCHEDULE404_4`.
+- 수업 기록: 회차 기록(`session_records`: 관찰 메모 · 다음 숙제 · 이해도) · 진도(`session_progress`) 행 삭제. 리포트 코멘트는 `NULL`, 선생님 일정은 논리 삭제 + 메모 `NULL`.
+- 캘린더 구독: 선생님 · 학부모 구독 주소 모두 폐기.
+- 남기는 것: 회차 · 사이클 · 청구 · 입금 · 리포트 숫자 · 공유 기록 · 결제 요청 · 이용권 행. 개인을 알아볼 글이 없고, 과외 행을 FK로 가리켜 논리 삭제한 과외 밑에 그대로 둔다(어느 화면에서도 조회되지 않는다). 청구 · 과외 정책의 선생님 계좌(암호화)도 남는다.
+- 카카오 연결 끊기(unlink)는 아직 하지 않는다 — 서버가 카카오 API를 부르지 않는다.
 
 ---

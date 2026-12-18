@@ -25,6 +25,7 @@
 - 제약: INDEX(teacher_id, status). 앱 검증: subjects에 OTHER가 있을 때만 subject_other 필수, grade_level = 0이면 grade_other 필수.
 - 구독 판단(1.2.2): ‘수업 중’ 과외 수 = status = ACTIVE이고 deleted_at IS NULL인 행 수. 1개 이상인데 구독이 ‘이용 중’ 또는 ‘입금 대기(유예)’가 아니면 새 과외를 만들 수 없어요. 구독이 만료돼도 기존 과외의 기록 · 정산 · 학부모 링크는 그대로예요.
 - 구현 메모 (팀 결정, 위 표보다 우선): `teacher_id`는 `TeacherProfile` 연관관계(`@ManyToOne(LAZY)`)예요. `teacher_profiles`의 PK가 `users.id`라 값은 그대로 `users.id`예요. 과목은 `teacher_profiles.subjects`와 같은 방식으로 `subjects` JSON 컬럼에 `Subject` enum 이름 배열을 저장해요(별도 테이블 없음 — 과목으로 검색하지 않고, 과외 목록 조회에 추가 쿼리가 생기지 않아요). 프로필과 같은 enum(`com.sudam.domain.user.enums.Subject`)을 써요. 화면 표시 이름('영어 · 수학', OTHER는 `subject_other`)은 `Tutoring.subjectNames()`로 만들어요. 예전 단일 컬럼 `subject` · 임시 컬럼 `subject_id`는 쓰지 않아요.
+- 회원 탈퇴(#174): 선생님의 모든 과외를 `Tutoring.delete`로 논리 삭제하고 student_name을 NULL로 파기해요. 회차 기록 · 진도는 행째 지우고 리포트 코멘트 · 일정 메모는 NULL로 비워요. 회차 · 사이클 · 청구 · 리포트 숫자 · 공유 기록은 과외 행을 FK로 가리키고 개인을 알아볼 글이 없어 남겨요(물리 삭제하면 FK 순서가 10단계가 넘고 결제 이력까지 지워져요). 구현은 `WithdrawalDataPurger`, 동작 목록은 [docs/api/user.md](../api/user.md) '회원 탈퇴'.
 - 공통 구현 메모 (과외 · 참여자 도메인): UNSIGNED는 붙이지 않았어요(`users`와 같음). ENUM 컬럼은 `@Enumerated(STRING)`이라 Hibernate가 MySQL ENUM으로 만들어요.
 
 ### tutoring_schedules (수업 일정)

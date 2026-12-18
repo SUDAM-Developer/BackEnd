@@ -196,7 +196,7 @@ POST /api/v1/auth/reissue (permitAll, Cookie refreshToken)   RTR
   rt:{userId} 없음 → AUTH401_5 / 불일치 → rt 삭제 후 AUTH401_6 / 일치 → 새 AT·RT, rt 덮어쓰기
 
 POST /api/v1/auth/logout, DELETE /api/v1/users/me
-  rt:{userId} 삭제, bl:{jti} 등록(TTL = AT 남은 시간), 쿠키 삭제. 탈퇴는 withdrawn_at 기록 + email · provider_id NULL
+  rt:{userId} 삭제, bl:{jti} 등록(TTL = AT 남은 시간), 쿠키 삭제. 탈퇴는 withdrawn_at 기록 + email · provider_id NULL + 과외 데이터 파기(`docs/api/user.md` '회원 탈퇴')
 ```
 
 ### 온보딩 · 설정
@@ -316,7 +316,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
 ## 아직 정해지지 않은 것
 
 - 다중 기기 로그인 — `rt:{userId}`가 회원당 1개라 두 번째 로그인이 첫 세션을 끊는다.
-- 탈퇴 보강 — 카카오 unlink, 재가입 제한, 타 도메인 연락처 정리.
+- 탈퇴 보강 — 카카오 unlink, 재가입 제한. (과외 · 수업 기록 · 학부모 · 학생 연락처 파기는 #174에서 `WithdrawalDataPurger`로 처리)
 - 운영 프로파일 — `application-prod.yaml`. 개발 서버는 `application-dev.yaml`(`ddl-auto: validate` 고정, 쿠키 `Secure`, 도메인 기준 리다이렉트 · CORS 출처)을 쓴다.
 - ERD의 생성 컬럼 + 유일 제약 — Flyway로 추가할 수 있지만 아직 만들지 않았다. 별도 이슈에서 추가하기 전까지 서비스에서 보장한다.
 - 과외 · 참여자 · 교육비 API — 엔티티만 있고 컨트롤러 · 서비스는 아직 없다. 정산은 수업 기록 저장이 같은 트랜잭션에서 실행한다 (`TutoringRecordService` → `SettlementService.settleIfReached`).
