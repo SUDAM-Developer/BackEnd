@@ -73,7 +73,7 @@ class IntroPromptTest {
     }
 
     @Test
-    @DisplayName("user 프롬프트는 칸별 근거 · 스타일별 1회 수업 구성 · 관리에 쓸 강점(최대 2개)을 담는다")
+    @DisplayName("user 프롬프트는 칸별 근거 · 서버 1회 수업 구성 · 관리에 쓸 강점(최대 2개)을 담는다")
     void user_칸별_근거() {
         // given (IntroFixtures: 수업 스타일 = 내신 대비, 강점 = 학교 기출 분석 + 기타 '영어 회화')
         IntroPromptInput input = new IntroPromptInput(Set.of(Subject.ENGLISH), null, "영어교육과", IntroFixtures.inputs(),
@@ -84,7 +84,7 @@ class IntroPromptTest {
 
         // then
         assertThat(user).contains("- CARE: 관리에 쓸 강점 (학교 기출 분석, 「영어 회화」)",
-                "1회 수업 구성 (90분): 숙제 확인 10분 · 시험 범위 개념 25분 · 학교 기출 · 서술형 40분 · 오답 정리 15분",
+                "1회 수업 구성 (90분): 숙제 확인 10분 · 개념 30분 · 문제 풀이 35분 · 정리 · 오답 15분",
                 "선생님 이름: 보내지 않음");
     }
 

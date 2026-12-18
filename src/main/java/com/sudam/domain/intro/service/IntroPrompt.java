@@ -124,7 +124,7 @@ public final class IntroPrompt {
                 칸별 근거:
                 - HEADLINE: 가르칠 학생 학년 · 과목, 내 강점
                 - ABOUT: 학교 · 전공, 현재 상황, 가르쳐 본 경험, 내 강점
-                - STYLE: 수업 스타일과 아래 1회 수업 구성 (스타일과 어긋나는 시간 배분을 쓰지 않음)
+                - STYLE: 수업 스타일과 아래 1회 수업 구성 (서버가 정한 구성이다. 수업 스타일과 어긋나면 시간 배분은 쓰지 말고 흐름만 쓴다)
                 - FIT: 잘 맞는 학생, 가르칠 학생
                 - CURRICULUM: 과목 (사례가 주어지면 그 짜임새)
                 - CARE: 관리에 쓸 강점 (%s)
@@ -143,25 +143,8 @@ public final class IntroPrompt {
                 labelOf(inputs.style(), IntroPrompt::styleLabel),
                 achievement,
                 careStrengths,
-                lessonFlow(inputs.style() == null ? null : inputs.style().code()))
+                DEFAULT_LESSON_FLOW)
                 + references(references) + retryNote(problems);
-    }
-
-    /***
-     * 함수 기능: 수업 스타일별 1회 수업 구성 (90분). STYLE 칸이 스타일과 어긋나는 시간 배분을 쓰지 않게 서버가 정해 준다.
-     *          기본(기타)은 커리큘럼 규칙의 한 번 수업 구성과 같다.
-     */
-    static String lessonFlow(IntroStyle style) {
-        if (style == null) {
-            return DEFAULT_LESSON_FLOW;
-        }
-        return switch (style) {
-            case CONCEPT -> "숙제 확인 10분 · 개념 설명 40분 · 문제 풀이 30분 · 정리 10분";
-            case PROBLEM -> "숙제 확인 10분 · 핵심 개념 20분 · 문제 풀이 45분 · 오답 정리 15분";
-            case SCHOOL_EXAM -> "숙제 확인 10분 · 시험 범위 개념 25분 · 학교 기출 · 서술형 40분 · 오답 정리 15분";
-            case SUNEUNG -> "숙제 확인 10분 · 개념 20분 · 실전 문제 45분 · 오답 정리 15분";
-            case OTHER -> DEFAULT_LESSON_FLOW;
-        };
     }
 
     // 사례는 구성 순서와 강조한 강점만 보낸다 (기획: 학교 · 이름 · 성과 문장은 넘기지 않음). 길면 자른다.
