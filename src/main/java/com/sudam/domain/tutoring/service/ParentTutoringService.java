@@ -18,6 +18,7 @@ import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
+import com.sudam.domain.tutoring.dto.response.StudentTutoringResponse;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
@@ -88,6 +89,21 @@ public class ParentTutoringService {
                 tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName());
         return new ParentTutoringResponse(tutoring.getStatus(), header, plan(tutoring), info(tutoring, today),
                 upcoming(tutoring, today), homeworkConsent(tutoring, today));
+    }
+
+    // 학생 링크 토큰으로 선생님 · 과목 · 학생과 다가오는 수업을 돌려준다. 처음 열면 초대 수락으로 처리한다 (#167).
+    @Transactional
+    public StudentTutoringResponse getForStudent(String linkToken) {
+        Participant student = participantLinkService.resolveStudent(linkToken);
+        participantLinkService.acceptInvite(student);
+
+        Tutoring tutoring = student.getTutoring();
+        return StudentTutoringResponse.builder()
+                .tutoringStatus(tutoring.getStatus())
+                .header(new ParentTutoringResponse.Header(
+                        tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName()))
+                .upcoming(upcoming(tutoring, LocalDate.now(clock)))
+                .build();
     }
 
     private ParentTutoringResponse.Info info(Tutoring tutoring, LocalDate today) {
