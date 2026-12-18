@@ -3,12 +3,21 @@ package com.sudam.domain.user.service;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
+import com.sudam.domain.invoice.entity.Invoice;
+import com.sudam.domain.invoice.enums.InvoiceStatus;
+import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.payment.dto.response.PaymentSummary;
+import com.sudam.domain.payment.enums.IntroState;
+import com.sudam.domain.payment.enums.SubscriptionState;
+import com.sudam.domain.payment.service.PaymentSummaryReader;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
+import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
 import com.sudam.domain.user.dto.response.MeResponse;
 import com.sudam.domain.user.dto.response.TermsAgreementResponse;
+import com.sudam.domain.user.dto.response.WithdrawalCheckResponse;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.Terms;
 import com.sudam.domain.user.entity.User;
@@ -35,11 +44,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.quality.Strictness;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,6 +88,15 @@ class UserServiceTest {
 
     @Mock
     private CurriculumRepository curriculumRepository;
+
+    @Mock
+    private WithdrawalDataPurger withdrawalDataPurger;
+
+    @Mock
+    private InvoiceRepository invoiceRepository;
+
+    @Mock
+    private PaymentSummaryReader paymentSummaryReader;
 
     @InjectMocks
     private UserService userService;
@@ -339,5 +359,86 @@ class UserServiceTest {
         curriculumFirst.verify(consultStudentRepository).deleteByTeacherId(USER_ID);
         verify(calendarSubscriptionRepository).revokeAllByTeacherId(USER_ID);
         verify(consultStudentRepository).deleteByTeacherId(USER_ID);
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 계정 파기 뒤 과외 · 수업 기록 · 학부모 · 학생 연락처 파기를 같은 트랜잭션에서 부른다")
+    void 탈퇴_과외_데이터_파기() {
+        // given
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        // when
+        userService.withdraw(USER_ID);
+
+        // then
+        assertThat(user.isWithdrawn()).isTrue();
+        verify(withdrawalDataPurger).purge(USER_ID);
+    }
+
+    @Test
+    @DisplayName("탈퇴 전 확인: 입금 확인 대기 청구를 요청 순으로 학생 이름 · 남은 금액과 함께 내려주고 결제 상태를 계산한다")
+    void 탈퇴_전_확인() {
+        // given
+        LocalDateTime base = LocalDateTime.of(2026, 12, 1, 10, 0);
+        Invoice later = confirmRequested(11L, 21L, "윤서아", 160000, base.plusDays(1));
+        Invoice earlier = confirmRequested(12L, 22L, "김도윤", 80000, base);
+        given(invoiceRepository.findAllOfTeacherByStatusIn(USER_ID, List.of(InvoiceStatus.CONFIRM_REQUESTED)))
+                .willReturn(List.of(later, earlier));
+        TeacherProfile profile = TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null);
+        given(teacherProfileRepository.findById(USER_ID)).willReturn(Optional.of(profile));
+        given(paymentSummaryReader.summarize(profile)).willReturn(new PaymentSummary(
+                new PaymentSummary.Intro(IntroState.NONE, null),
+                new PaymentSummary.Passes(1, base.plusDays(30), false, List.of()),
+                new PaymentSummary.Subscription(SubscriptionState.GRACE, null, true)));
+
+        // when
+        WithdrawalCheckResponse response = userService.getWithdrawalCheck(USER_ID);
+
+        // then
+        assertThat(response.pendingConfirmCount()).isEqualTo(2);
+        assertThat(response.pendingConfirms())
+                .extracting(WithdrawalCheckResponse.PendingConfirm::invoiceId,
+                        WithdrawalCheckResponse.PendingConfirm::studentName,
+                        WithdrawalCheckResponse.PendingConfirm::balance)
+                .containsExactly(
+                        tuple(12L, "김도윤", 80000),
+                        tuple(11L, "윤서아", 160000));
+        assertThat(response.hasPendingPayment()).isTrue();
+        assertThat(response.hasActiveSubscription()).isTrue();
+        assertThat(response.hasAvailablePass()).isTrue();
+    }
+
+    @Test
+    @DisplayName("탈퇴 전 확인: 대기 청구 · 프로필이 없으면 빈 목록과 결제 상태 false")
+    void 탈퇴_전_확인_빈_값() {
+        // given
+        given(invoiceRepository.findAllOfTeacherByStatusIn(USER_ID, List.of(InvoiceStatus.CONFIRM_REQUESTED)))
+                .willReturn(List.of());
+        given(teacherProfileRepository.findById(USER_ID)).willReturn(Optional.empty());
+
+        // when
+        WithdrawalCheckResponse response = userService.getWithdrawalCheck(USER_ID);
+
+        // then
+        assertThat(response.pendingConfirmCount()).isZero();
+        assertThat(response.pendingConfirms()).isEmpty();
+        assertThat(response.hasPendingPayment()).isFalse();
+        assertThat(response.hasActiveSubscription()).isFalse();
+        assertThat(response.hasAvailablePass()).isFalse();
+        verify(paymentSummaryReader, never()).summarize(any());
+    }
+
+    // 청구는 정책 · 스냅샷이 있어야 만들 수 있어, 확인 API가 읽는 값만 깔아 둔 목으로 대신한다.
+    private Invoice confirmRequested(long invoiceId, long tutoringId, String studentName, int balance,
+                                     LocalDateTime requestedAt) {
+        Tutoring tutoring = mock(Tutoring.class, withSettings().strictness(Strictness.LENIENT));
+        given(tutoring.getId()).willReturn(tutoringId);
+        given(tutoring.getStudentName()).willReturn(studentName);
+        Invoice invoice = mock(Invoice.class, withSettings().strictness(Strictness.LENIENT));
+        given(invoice.getId()).willReturn(invoiceId);
+        given(invoice.getTutoring()).willReturn(tutoring);
+        given(invoice.getConfirmRequestedAt()).willReturn(requestedAt);
+        given(invoice.balance()).willReturn(balance);
+        return invoice;
     }
 }

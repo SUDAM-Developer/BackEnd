@@ -4,6 +4,7 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareChannel;
 import com.sudam.domain.share.enums.ShareKind;
@@ -11,6 +12,7 @@ import com.sudam.domain.share.enums.ShareSentVia;
 import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.exception.ProjectException;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,13 +53,15 @@ class ParticipantLinkServiceTest {
     private LinkShareRepository linkShareRepository;
 
     private ParticipantLinkService participantLinkService;
+    private TeacherProfile teacher;
     private Tutoring tutoring;
 
     @BeforeEach
     void setUp() {
         participantLinkService = new ParticipantLinkService(participantRepository, linkShareRepository,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
-        tutoring = Tutoring.builder().subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
+        teacher = PaymentFixtures.teacher(7L, "한서윤");
+        tutoring = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                 .gradeLevel(9).gradeSchoolYear(2026).build();
     }
 
@@ -124,6 +128,18 @@ class ParticipantLinkServiceTest {
         // given
         Participant parent = parent();
         ReflectionTestUtils.setField(tutoring, "deletedAt", NOW.minusDays(1));
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(parent));
+
+        // when & then
+        assertLinkNotFound();
+    }
+
+    @Test
+    @DisplayName("선생님이 탈퇴한 과외의 링크면 PARTICIPANT404_1 (탈퇴 전 데이터가 남아 있어도 닫는다)")
+    void 탈퇴한_선생님() {
+        // given
+        Participant parent = parent();
+        teacher.getUser().withdraw();
         given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(parent));
 
         // when & then

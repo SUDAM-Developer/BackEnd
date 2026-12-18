@@ -378,6 +378,20 @@ class CalendarServicesTest {
         }
 
         @Test
+        @DisplayName("선생님이 탈퇴했으면 학부모 구독이 살아 있어도 SCHEDULE404_4")
+        void 선생님_탈퇴면_404() {
+            // given
+            Participant mother = Participant.createParent(seoa, ParticipantLabel.MOTHER, "01000000002");
+            teacher.getUser().withdraw();
+            given(subscriptionRepository.findByToken("withdrawn"))
+                    .willReturn(Optional.of(CalendarSubscription.forParticipant(mother, "withdrawn", NOW.minusDays(9))));
+
+            // when & then
+            assertThatThrownBy(() -> service.feed("withdrawn"))
+                    .extracting("errorCode").isEqualTo(ScheduleErrorCode.CALENDAR_NOT_FOUND);
+        }
+
+        @Test
         @DisplayName("없거나 폐기된 토큰은 SCHEDULE404_4")
         void 폐기된_토큰() {
             // given
