@@ -98,7 +98,7 @@ class CurriculumServiceTest {
     @DisplayName("주교재를 바꾸고 단계 내용을 고치면 AI 초안 표시가 사라지고 수정 시각이 남는다. 빈 내용은 이전 값을 둔다")
     void 고치기() {
         // given
-        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
         CurriculumEditRequest request = new CurriculumEditRequest(12L, List.of(
                 new CurriculumEditRequest.StageEdit(1, "  진단 테스트 두 번  "),
                 new CurriculumEditRequest.StageEdit(2, "   ")));
@@ -119,7 +119,7 @@ class CurriculumServiceTest {
     @DisplayName("바뀐 것이 없으면 수정 시각을 남기지 않는다")
     void 고치기_변화_없음() {
         // given
-        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
 
         // when
         CurriculumResponse response = service.edit(TEACHER_ID, CURRICULUM_ID,
@@ -134,7 +134,7 @@ class CurriculumServiceTest {
     @DisplayName("부교재 · 없는 교재 · 없는 단계면 CURRICULUM400_1, 과외를 만든 뒤에도 고칠 수 있다")
     void 고치기_대상() {
         // given
-        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
 
         // when & then
         assertThatThrownBy(() -> service.edit(TEACHER_ID, CURRICULUM_ID, new CurriculumEditRequest(13L, null)))
@@ -157,7 +157,7 @@ class CurriculumServiceTest {
         // given
         curriculum.startGeneration();
         ReflectionTestUtils.setField(curriculum, "updatedAt", NOW.minusSeconds(10));
-        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
 
         // when & then
         assertThatThrownBy(() -> service.edit(TEACHER_ID, CURRICULUM_ID, new CurriculumEditRequest(12L, null)))

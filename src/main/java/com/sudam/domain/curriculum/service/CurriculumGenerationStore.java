@@ -65,7 +65,8 @@ public class CurriculumGenerationStore {
         CurriculumInput input = inputOf(consultStudent, now.toLocalDate());
         CurriculumPlan plan = CurriculumRule.plan(input, curriculumProperties.feePerLesson());
 
-        Curriculum curriculum = curriculumRepository.findByConsultStudentId(consultStudentId).orElse(null);
+        // 커리큘럼 행도 잠가 고치기(PATCH)와 겹치지 않게 한다. 고치기가 먼저면 끝난 뒤 최신 행을 읽는다.
+        Curriculum curriculum = curriculumRepository.findByConsultStudentIdForUpdate(consultStudentId).orElse(null);
         if (curriculum != null && curriculum.isLinkedToTutoring()) {
             throw new CurriculumException(CurriculumErrorCode.TUTORING_LINKED);
         }

@@ -96,7 +96,7 @@ class CurriculumGenerationStoreTest {
     void 처음_시작() {
         // given
         studentFound();
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.empty());
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.empty());
         given(curriculumPassRepository.existsByTeacherIdAndUsedAtIsNullAndExpiresAtAfter(TEACHER_ID, NOW))
                 .willReturn(true);
         given(curriculumRepository.save(any(Curriculum.class))).willAnswer(invocation -> {
@@ -122,7 +122,7 @@ class CurriculumGenerationStoreTest {
     void 이용권_없음() {
         // given
         studentFound();
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.empty());
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.empty());
         noPassAndPending(false);
 
         // when & then
@@ -137,7 +137,7 @@ class CurriculumGenerationStoreTest {
     void 입금_확인_중() {
         // given
         studentFound();
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.empty());
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.empty());
         noPassAndPending(true);
 
         // when & then
@@ -153,7 +153,7 @@ class CurriculumGenerationStoreTest {
         studentFound();
         Curriculum curriculum = CurriculumFixtures.generated(CURRICULUM_ID, teacher, student, NOW.minusDays(1));
         curriculum.attachPass(availablePass(5L));
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.of(curriculum));
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.of(curriculum));
 
         // when
         store.start(TEACHER_ID, CONSULT_ID);
@@ -174,7 +174,7 @@ class CurriculumGenerationStoreTest {
         // given: 과외로 만든 뒤
         Curriculum linked = CurriculumFixtures.generated(CURRICULUM_ID, teacher, student, NOW.minusDays(1));
         ReflectionTestUtils.setField(linked, "tutoring", mock(Tutoring.class));
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.of(linked));
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.of(linked));
         assertThatThrownBy(() -> store.start(TEACHER_ID, CONSULT_ID)).isInstanceOf(CurriculumException.class)
                 .extracting("errorCode.code").isEqualTo("CURRICULUM409_2");
 
@@ -182,7 +182,7 @@ class CurriculumGenerationStoreTest {
         Curriculum generating = CurriculumFixtures.generated(CURRICULUM_ID, teacher, student, NOW.minusDays(1));
         generating.startGeneration();
         ReflectionTestUtils.setField(generating, "updatedAt", NOW.minusSeconds(20));
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.of(generating));
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.of(generating));
         assertThatThrownBy(() -> store.start(TEACHER_ID, CONSULT_ID)).isInstanceOf(CurriculumException.class)
                 .extracting("errorCode.code").isEqualTo("CURRICULUM409_1");
     }
@@ -196,7 +196,7 @@ class CurriculumGenerationStoreTest {
         stuck.attachPass(availablePass(5L));
         stuck.startGeneration();
         ReflectionTestUtils.setField(stuck, "updatedAt", NOW.minus(Curriculum.GENERATION_STALE_AFTER).minusSeconds(1));
-        given(curriculumRepository.findByConsultStudentId(CONSULT_ID)).willReturn(Optional.of(stuck));
+        given(curriculumRepository.findByConsultStudentIdForUpdate(CONSULT_ID)).willReturn(Optional.of(stuck));
 
         // when & then (예외 없음)
         assertThat(store.start(TEACHER_ID, CONSULT_ID).curriculumId()).isEqualTo(CURRICULUM_ID);
