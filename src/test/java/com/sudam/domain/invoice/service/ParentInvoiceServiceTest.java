@@ -61,6 +61,7 @@ class ParentInvoiceServiceTest {
     @Mock private ParticipantLinkService participantLinkService;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private SettlementReportRepository settlementReportRepository;
+    @Mock private PreviousUnpaidAmountReader previousUnpaidAmountReader;
 
     private ParentInvoiceService parentInvoiceService;
     private Tutoring tutoring;
@@ -70,7 +71,7 @@ class ParentInvoiceServiceTest {
     @BeforeEach
     void setUp() {
         parentInvoiceService = new ParentInvoiceService(participantLinkService, invoiceRepository,
-                settlementReportRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                settlementReportRepository, previousUnpaidAmountReader, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(10L);
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
         invoice = withId(invoice(tutoring), INVOICE_ID);
@@ -81,11 +82,12 @@ class ParentInvoiceServiceTest {
     class Get {
 
         @Test
-        @DisplayName("열면 초대를 수락한 뒤 교육비 · 정산 단위 · 전체 계좌번호 · 입금 상태를 돌려준다")
+        @DisplayName("열면 초대를 수락한 뒤 교육비 · 정산 단위 · 전체 계좌번호 · 입금 상태 · 지난 미납 잔액을 돌려준다")
         void 열면_초대_수락_후_교육비를_돌려준다() {
             // given
             given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
             given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(invoice));
+            given(previousUnpaidAmountReader.read(invoice)).willReturn(50_000);
 
             // when
             ParentInvoiceResponse response = parentInvoiceService.get(TOKEN, INVOICE_ID);
@@ -105,6 +107,7 @@ class ParentInvoiceServiceTest {
             assertThat(response.status()).isEqualTo(InvoiceStatus.PENDING);
             assertThat(response.paidAmount()).isZero();
             assertThat(response.balance()).isEqualTo(360_000);
+            assertThat(response.previousUnpaidAmount()).isEqualTo(50_000);
             assertThat(response.confirmRequestedAt()).isNull();
             assertThat(response.account()).isEqualTo(
                     new ParentInvoiceResponse.Account("004", "국민은행", "12345678901492", "한서윤"));

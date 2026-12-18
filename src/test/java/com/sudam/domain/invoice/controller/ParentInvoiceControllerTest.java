@@ -131,7 +131,7 @@ class ParentInvoiceControllerTest {
 
     private ParentInvoiceResponse response(InvoiceStatus status, LocalDateTime confirmRequestedAt) {
         return new ParentInvoiceResponse(301L, "다음 8회차", "윤서아", "한서윤", 360_000, PaymentTiming.PREPAID, 8,
-                null, status, 0, 360_000, confirmRequestedAt,
+                null, status, 0, 360_000, 0, confirmRequestedAt,
                 new ParentInvoiceResponse.Account("004", "국민은행", "12345678901492", "한서윤"));
     }
 

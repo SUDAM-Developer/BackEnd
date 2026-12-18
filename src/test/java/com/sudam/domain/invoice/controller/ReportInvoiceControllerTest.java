@@ -48,7 +48,7 @@ class ReportInvoiceControllerTest {
         // given
         given(reportInvoiceService.getReportInvoice(TEACHER_ID, 21L))
                 .willReturn(new ReportInvoiceResponse(301L, PaymentTiming.POSTPAID, 8, null,
-                        45_000, 2, 135_000, 225_000, 225_000, 5, "004", "국민은행", "12345601401492", "1492", "한서윤"));
+                        45_000, 2, 135_000, 225_000, 225_000, 120_000, 5, "004", "국민은행", "12345601401492", "1492", "한서윤"));
 
         // when & then
         mockMvc.perform(get("/api/v1/reports/21/invoice").with(teacher()))
@@ -58,6 +58,7 @@ class ReportInvoiceControllerTest {
                 .andExpect(jsonPath("$.message").value("교육비 안내가 성공적으로 조회되었습니다."))
                 .andExpect(jsonPath("$.result.invoiceId").value(301))
                 .andExpect(jsonPath("$.result.billedCycleStartDate").doesNotExist())
+                .andExpect(jsonPath("$.result.previousUnpaidAmount").value(120000))
                 .andExpect(jsonPath("$.result.canceledCount").value(2))
                 .andExpect(jsonPath("$.result.deductionAmount").value(135_000))
                 .andExpect(jsonPath("$.result.recognizedCount").value(5))
