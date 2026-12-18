@@ -5,11 +5,13 @@ import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.response.RecordFormResponse;
 import com.sudam.domain.record.dto.response.RecordFormResponse.TextbookItem;
+import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.record.repository.TextbookLastPosition;
+import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
@@ -30,10 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 회차 기록 화면 조회.
- * 기록할 회차를 예정 회차 계산기로 찾고, 사이클 순번 · 교재별 지난 진도 · 지난 숙제를 모은다.
- */
+ // 회차 기록 화면 조회
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -62,8 +61,8 @@ public class RecordFormService {
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
 
-        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다.
-        LessonSlot lesson = recordLessonFinder.find(tutoring, ref);
+        // 2. 회차 찾기: 기록할 예정 회차, 또는 sessionId로 연 기록한 회차(수정 모드)가 돌아온다.
+        LessonSlot lesson = recordLessonFinder.findForForm(tutoring, ref);
 
         // 3. 사이클 확인: 진행 중 사이클이 없으면(수업 종료 등) 저장할 수 없으므로 RECORD409_2.
         Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
@@ -79,9 +78,25 @@ public class RecordFormService {
                 .map(TutoringPolicy::isSameDayCancelRecognized)
                 .orElse(false);
 
-        // 6. 교재 · 지난 숙제를 모아 응답을 만든다.
+        // 6. 교재 · 지난 숙제 · 저장된 기록을 모아 응답을 만든다.
         return RecordFormResponse.of(lesson, tutoring.getStudentName(), sameDayCancelRecognized, cycle,
-                textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date));
+                textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date), recordOf(lesson));
+    }
+
+    /***
+     * 함수 기능: 기록한 회차면 저장된 기록 · 진도를 읽어 수정 모드 기록을 만든다.
+     * @param lesson 기록 화면에 연 회차
+     * @return 저장된 기록. 기록 전 회차면 null
+     */
+    private RecordFormResponse.RecordDetail recordOf(LessonSlot lesson) {
+        if (lesson.status() != SessionStatus.COMPLETED) {
+            return null;
+        }
+        Long sessionId = lesson.sessionId();
+        SessionRecord record = sessionRecordRepository.findBySessionId(sessionId)
+                .orElseThrow(() -> new IllegalStateException("기록한 회차에 기록이 없습니다. sessionId=" + sessionId));
+        return RecordFormResponse.RecordDetail.of(record,
+                sessionProgressRepository.findAllBySessionIdOrderByTextbookId(sessionId));
     }
 
     /***

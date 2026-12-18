@@ -48,18 +48,20 @@ com.sudam
 │   │   ├── dto/response                # MonthlyScheduleResponse, DailyScheduleResponse
 │   │   └── exception                   # ScheduleException, code/ScheduleErrorCode · ScheduleSuccessCode
 │   ├── record                          # 수업 기록 · 회차 진도
-│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원)
-│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산), RecordFormService(기록 화면, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(두 API 공통 회차 · 상태 · 정산 검사)
+│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원), SessionRecordController: PUT /sessions/{sessionId}/record
+│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산, 기록 수정 → 발송 전 리포트 재계산 · 확인 해제), RecordFormService(기록 화면 · 수정 모드, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(회차 · 상태 · 정산 검사, findForForm은 기록한 회차를 수정 모드로)
 │   │   ├── entity                      # SessionRecord, SessionProgress (둘 다 회차를 가리킴)
 │   │   ├── enums                       # Understanding, HomeworkResult
 │   │   ├── repository                  # TextbookLastPosition: 지난 진도 조회 결과 타입
-│   │   ├── dto                         # request/SaveRecordRequest · RecordFormRequest, response/SaveRecordResponse · RecordFormResponse
+│   │   ├── dto                         # request/SaveRecordRequest · UpdateRecordRequest · RecordFormRequest, response/SaveRecordResponse · UpdateRecordResponse · RecordFormResponse
 │   │   └── exception                   # RecordException, code/RecordErrorCode · RecordSuccessCode
-│   ├── report                          # 정산 리포트 (요약 · 진도)
-│   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService)
-│   │   ├── service                     # SettlementReportFactory = 정산 포트 SettlementReportCreator 구현 (MANDATORY), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
-│   │   ├── entity                      # SettlementReport(통계 스냅샷), SettlementReportProgress(교재별 진도 표)
-│   │   ├── enums                       # ReportStatus, ReportTextbookStatus
+│   ├── report                          # 정산 리포트 (요약 · 진도 · 코멘트 · AI 코멘트 초안)
+│   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService), 코멘트 조회 · 저장(ReportCommentService), POST .../comment/draft
+│   │   ├── service                     # SettlementReportGenerator = 정산 포트 SettlementReportCreator 구현 (MANDATORY, 기록 부족이면 SKIPPED · 아니면 이벤트 발행) · recalculate(발송 전 기록 수정 시 재계산), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
+│   │   │   └── draft                   # AI 코멘트 초안: ReportCommentGenerationService(트랜잭션 없음, 자동 생성 · 다시 만들기) → ReportCommentGenerationStore(짧은 트랜잭션) · ReportCommentPrompt(이름 · 연락처 가림) · ReportCommentDraftParser · ReportCommentInput
+│   │   ├── event                       # SettlementReportCreatedEvent → ReportCommentDraftListener(AFTER_COMMIT + @Async)
+│   │   ├── entity                      # SettlementReport(통계 스냅샷 · 코멘트 · AI 초안 상태), SettlementReportProgress(교재별 진도 표), SoftenedSentence(JSON 값 객체)
+│   │   ├── enums                       # ReportStatus, ReportTextbookStatus, AiStatus(PENDING · DONE · FAILED · SKIPPED), CommentSource
 │   │   ├── repository
 │   │   ├── dto/response/ReportResponse
 │   │   └── exception                   # ReportException, code/ReportErrorCode · ReportSuccessCode
@@ -105,7 +107,7 @@ com.sudam
     ├── entity/BaseTimeEntity.java      # createdAt / updatedAt 감사
     ├── crypto/AccountNumberConverter   # 계좌번호 AES-256-GCM JPA 변환기
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
-    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록)
+    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor)
     ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
@@ -129,8 +131,8 @@ com.sudam
 | AUTH | 200_1 ~ 200_2 | 400_1, 401_1 ~ 401_6 |
 | USER | 200_1 ~ 200_4, 201_1 ~ 201_2 | 400_1 ~ 400_2, 404_1 ~ 404_2, 409_1 |
 | INVOICE | 200_1 ~ 200_4, 201_1 | 404_1, 409_1 ~ 409_5 |
-| REPORT | 200_1 ~ 200_6 | 404_1, 409_1 ~ 409_2 |
-| RECORD | 201_1 | 400_1 ~ 400_3, 404_1 ~ 404_3, 409_1 ~ 409_2 |
+| REPORT | 200_1 ~ 200_7 | 404_1, 409_1 ~ 409_2 |
+| RECORD | 200_1 ~ 200_2, 201_1 | 400_1 ~ 400_3, 404_1 ~ 404_4, 409_1 ~ 409_6 |
 | PARTICIPANT | — | 404_1 (학부모 링크) |
 | SHARE | 201_1 | 400_1 ~ 400_2, 404_1, 409_1 |
 | SETTLEMENT | — | 500_1 |
@@ -286,7 +288,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
 - 과외마다 공통: 영어 과외, 수업 일정, 교재 1권, 선불 정책(사이클 1부터, 국민은행 · 가짜 계좌, 예금주 한서윤), 공유 설정, 학부모(어머님, 가짜 번호 `010000000xx`, 링크 토큰 발급).
 - 수입 화면(T-15) · 리포트(T-13 · T-14)용 4개 — 사이클 1(실행 5주 전 시작, 1주 전 SETTLED) · 사이클 2 IN_PROGRESS, 사이클 2를 청구하는 선불 '다음 N회차' 청구.
   - 사이클 1에 정산 회차만큼 회차 · 기록 · 진도(회차마다 2단원)를 깔고, 실제 정산 순서(정산 → 다음 사이클 → 리포트 → 청구)로 리포트를 만들어 청구 `report_id`에 연결한다. 실제 정산은 사이클을 닫을 때 항상 리포트를 만들므로 4명 모두 리포트가 있다. 이해도 분포는 학생마다 다르게 두었다.
-  - 리포트마다 그 학생 기록을 바탕으로 쓴 AI 초안 코멘트를 넣는다. UT에서 AI 생성을 빼서 시드가 대신 넣는다.
+  - 리포트마다 그 학생 기록을 바탕으로 쓴 AI 초안 코멘트를 넣는다. 시드는 같은 트랜잭션에서 초안을 직접 넣으므로(`applyAiDraft`, 생성 시각 NULL) 커밋 뒤 자동 생성이 AI를 부르지 않는다.
   - 리포트 상태는 UT 설계서 시작 상태(#47)다. 박지후만 확인 전 `GENERATED`(T1 · T2), 나머지는 선생님이 초안을 그대로 확인해 정산 1시간 뒤 보낸 `SENT`. 윤서아 · 김하린은 보낸 3시간 뒤 학부모 첫 열람(`settlement_report_views`)이 있고, 이도윤은 안 읽음(T3). 김하린은 설계서에 없어 '생성됨'을 박지후 한 장으로 두려고 보낸 상태로 뒀다.
 
 | 학생 | 정산 회차 · 수업료 | 청구 상태 | 카드 아래 줄 | 사이클 1 리포트 (이해도 상/중/하, 숙제율 · 상태) |
@@ -308,7 +310,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
    - 학부모 링크: `/shares` 응답 `url`의 토큰으로 `GET /api/v1/links/{token}/reports/{reportId}`(로그인 없음) → 목록의 `viewedAt`이 채워진다.
    - 입금 안내 다시 보내기 (윤서아): `POST /api/v1/shares`(`PAYMENT_RESEND`, 청구 ID, 카드 `parents`의 학부모 ID) → `POST /api/v1/invoices/{invoiceId}/renotifications` → 카드 아래 줄 `RESENT`.
 3. `POST /api/v1/tutorings/{김서아 tutoringId}/records` (`scheduleId` = 오늘 요일 일정, `originalDate` = 오늘, 교재 진도 15~16) → 응답 `noInCycle: 8`, `settlement.settled = true`, `reportId` · `invoiceId`.
-4. `GET /api/v1/reports/{reportId}` → 김서아 8/8 리포트. 실제 정산으로 만든 리포트라 코멘트가 없다(`comment: null`). 보내려면 먼저 `PUT .../comment`로 작성한다.
+4. `GET /api/v1/reports/{reportId}` → 김서아 8/8 리포트. 실제 정산으로 만든 리포트라 커밋 뒤 AI 초안이 비동기로 만들어진다(`GET .../comment`의 `aiStatus`가 `PENDING` → `DONE`). `OPENAI_API_KEY`가 없으면 `FAILED`이고 코멘트는 `null`이라, 보내려면 먼저 `PUT .../comment`로 작성한다.
 5. `GET /api/v1/invoices` → 1,560,000 / 400,000 / 1,160,000, 카드 5장(김서아 '다음 8회차' 360,000이 입금 대기로 추가).
 
 **배포에서 쓸 때 주의** — 시연이 끝나면 `SUDAM_SEED_ENABLED`를 끈다. 옛 시드(리포트 없음 · 코멘트 없음)가 이미 있으면 한 번 `SUDAM_SEED_RESET=true`로 재기동해야 리포트 · AI 초안이 생긴다. 리허설에서 보낸(SENT) 박지후 리포트 · 열람 기록 · 다시 보낸 입금 안내도 리셋해야 처음 상태로 돌아온다. 기본 계정의 토큰이 서버 로그에 남으므로 로그 접근 범위를 확인한다.
