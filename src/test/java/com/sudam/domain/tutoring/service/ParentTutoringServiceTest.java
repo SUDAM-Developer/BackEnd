@@ -22,6 +22,7 @@ import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.tutoring.dto.response.GuardianConsentResponse;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.dto.response.StudentTutoringResponse;
 import com.sudam.domain.tutoring.entity.Textbook;
@@ -432,7 +433,84 @@ class ParentTutoringServiceTest {
         then(participantLinkService).should(never()).acceptInvite(any());
     }
 
+    @Test
+    @DisplayName("동의 칸이 보이는 과외면 학생 행에 동의 시각 · 동의한 학부모를 남기고 초대 수락은 하지 않는다")
+    void 자녀_알림_동의() {
+        // given
+        Participant student = givenConsentTarget(8, "01000000003");
+
+        // when
+        GuardianConsentResponse response = parentTutoringService.agreeGuardianConsent(TOKEN);
+
+        // then
+        assertThat(response).isEqualTo(new GuardianConsentResponse(true, NOW));
+        assertThat(student.getGuardianConsentAt()).isEqualTo(NOW);
+        assertThat(student.getGuardianConsentBy()).isSameAs(parent);
+        then(participantLinkService).should(never()).acceptInvite(any());
+    }
+
+    @Test
+    @DisplayName("이미 동의했으면 처음 동의 시각 · 동의한 학부모를 그대로 돌려준다")
+    void 이미_동의함() {
+        // given
+        Participant student = givenConsentTarget(8, "01000000003");
+        Participant father = Participant.createParent(tutoring, ParticipantLabel.FATHER, "01000000004");
+        student.agreeGuardianConsent(father, NOW.minusDays(3));
+
+        // when
+        GuardianConsentResponse response = parentTutoringService.agreeGuardianConsent(TOKEN);
+
+        // then
+        assertThat(response.agreedAt()).isEqualTo(NOW.minusDays(3));
+        assertThat(student.getGuardianConsentBy()).isSameAs(father);
+    }
+
+    @ParameterizedTest(name = "학년 {0} · 번호 {1} → TUTORING409_3")
+    @CsvSource(nullValues = "null", value = {
+            "9, 01000000003",
+            "0, 01000000003",
+            "8, null",
+    })
+    @DisplayName("동의 칸이 보이지 않는 과외(학년 초1~중2 밖 · 학생 번호 없음)면 TUTORING409_3이고 동의를 남기지 않는다")
+    void 동의가_필요_없는_과외(int gradeLevel, String phone) {
+        // given
+        Participant student = givenConsentTarget(gradeLevel, phone);
+
+        // when & then
+        assertThatThrownBy(() -> parentTutoringService.agreeGuardianConsent(TOKEN))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING409_3");
+        assertThat(student.getGuardianConsentAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("학생 참여자가 없는 과외면 TUTORING409_3")
+    void 학생이_없는_과외() {
+        // given
+        given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
+        given(participantRepository.findByTutoringIdAndRoleAndRemovedAtIsNull(TUTORING_ID, ParticipantRole.STUDENT))
+                .willReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> parentTutoringService.agreeGuardianConsent(TOKEN))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING409_3");
+    }
+
     // ===== 픽스처 =====
+
+    // 학년 · 학생 번호를 정한 과외의 학부모 링크로 동의를 요청하는 상황
+    private Participant givenConsentTarget(int gradeLevel, String phone) {
+        tutoring = tutoring(gradeLevel, TODAY);
+        parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
+        Participant student = withId(Participant.createStudent(tutoring, phone), 32L);
+        given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
+        given(participantRepository.findByTutoringIdAndRoleAndRemovedAtIsNull(TUTORING_ID, ParticipantRole.STUDENT))
+                .willReturn(Optional.of(student));
+        return student;
+    }
 
     private void givenTutoringData(Participant student) {
         given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
