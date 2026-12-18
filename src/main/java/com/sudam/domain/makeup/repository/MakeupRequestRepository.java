@@ -33,6 +33,15 @@ public interface MakeupRequestRepository extends JpaRepository<MakeupRequest, Lo
     List<MakeupRequest> findOpenByTutoringId(@Param("tutoringId") Long tutoringId,
                                              @Param("statuses") Collection<MakeupRequestStatus> statuses);
 
+    // 휴강 회차들에 걸린 보강 요청 (휴강 1건당 최대 1건). 확정된 요청은 보강 회차를 함께 가져온다. 일정 daily 휴강 카드에 쓴다.
+    @Query("""
+            select m from MakeupRequest m
+            left join fetch m.makeupSession
+            where m.canceledSession.id in :canceledSessionIds
+            """)
+    List<MakeupRequest> findAllByCanceledSessionIdIn(
+            @Param("canceledSessionIds") Collection<Long> canceledSessionIds);
+
     // 지울 보강 회차를 가진 보강 요청 (학부모가 날짜를 고른 SELECTED). 수업 종료 때 회차보다 먼저 지운다.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from MakeupRequest m where m.makeupSession.id in :sessionIds")
