@@ -24,6 +24,7 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
 
     // 발송 기록 '확인함'(#123): 받는 사람이 링크를 열어 확인한 공유. 열람을 따로 기록하는 종류만 판단할 수 있다.
     // 정산 리포트 = 그 받는 사람의 리포트 열람, 초대 = 초대 수락, 보강 = 학부모가 후보를 고르거나 다른 날짜를 요청함.
+    // 보강은 후보를 다시 보내면 SENT로 돌아가므로, 이 공유 뒤에 다른 날짜를 요청한 적이 있으면 확인함으로 본다 (#172).
     String CONFIRMED = """
              ((s.kind = com.sudam.domain.share.enums.ShareKind.SETTLEMENT_REPORT
                    and exists (select 1 from SettlementReportView v
@@ -34,7 +35,8 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
                or (s.kind = com.sudam.domain.share.enums.ShareKind.MAKEUP
                    and exists (select 1 from MakeupRequest m
                                where m.id = s.sourceId
-                                 and m.status <> com.sudam.domain.makeup.enums.MakeupRequestStatus.SENT)))
+                                 and (m.status <> com.sudam.domain.makeup.enums.MakeupRequestStatus.SENT
+                                      or m.otherDateRequestedAt > s.requestedAt))))
             """;
 
     // 로그인한 선생님의 공유 기록만 찾는다 (teacher_profiles.id = users.id).
