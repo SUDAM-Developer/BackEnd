@@ -69,7 +69,7 @@ class IntroServiceTest {
         IntroProperties properties = new IntroProperties(1200, new IntroProperties.TypicalLength(900, 2300),
                 Map.of(IntroSectionKey.CARE, 70, IntroSectionKey.HEADLINE, 49));
         service = new IntroService(introRepository, teacherProfileRepository, paymentRequestRepository, properties,
-                clock);
+                new IntroReferenceCatalog(List.of()), clock);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
 
@@ -182,6 +182,26 @@ class IntroServiceTest {
         assertThat(response.inputs()).isNull();
         assertThat(response.sections()).isEmpty();
         assertThat(response.totalLength()).isZero();
+    }
+
+    @Test
+    @DisplayName("사례 DB를 읽었으면 'N건'은 설정값이 아니라 읽은 사례 건수다")
+    void 조회_사례_건수() {
+        // given
+        IntroProperties properties = new IntroProperties(1200, new IntroProperties.TypicalLength(900, 2300), Map.of());
+        List<String> row = List.of("1", "수학", "고등", "구성", "강점", "방식", "있음", "장문");
+        IntroService withCatalog = new IntroService(introRepository, teacherProfileRepository, paymentRequestRepository,
+                properties, new IntroReferenceCatalog(List.of(row, row)),
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.empty());
+        bundleNotPending();
+
+        // when
+        IntroResponse response = withCatalog.get(TEACHER_ID);
+
+        // then
+        assertThat(response.referenceCount()).isEqualTo(2);
     }
 
     @Test

@@ -7,8 +7,10 @@ import com.sudam.domain.intro.exception.IntroException;
 import com.sudam.domain.intro.exception.code.IntroErrorCode;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.ai.AiClient;
+import com.sudam.global.ai.AiRetry;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Clock;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -53,9 +57,11 @@ class IntroGenerationServiceTest {
         private RuntimeException failure;
         private String lastSystemPrompt;
         private String lastUserPrompt;
+        private int calls;
 
         @Override
         public String generate(String systemPrompt, String userPrompt) {
+            this.calls++;
             this.lastSystemPrompt = systemPrompt;
             this.lastUserPrompt = userPrompt;
             if (failure != null) {
@@ -67,12 +73,28 @@ class IntroGenerationServiceTest {
 
     private RecordingAiClient aiClient;
     private IntroGenerationService service;
+    private final AiRetry aiRetry = new AiRetry(Clock.systemUTC());
+
+    @AfterEach
+    void tearDown() {
+        aiRetry.destroy();
+    }
+
+    // 칸별 길이 기준을 모두 맞춘 응답 (칸마다 기준 범위의 가운데 글자 수, 합계 약 1,465자).
+    private static String validResponse(String extra) {
+        return "{\"sections\": {" + Arrays.stream(IntroSectionKey.values())
+                .map(key -> {
+                    IntroDraftCheck.Range range = IntroDraftCheck.LENGTH.get(key);
+                    return "\"" + key.name() + "\": \"" + extra + "가".repeat((range.min() + range.max()) / 2) + "\"";
+                })
+                .collect(Collectors.joining(", ")) + "}}";
+    }
 
     @BeforeEach
     void setUp() {
         aiClient = new RecordingAiClient();
         service = new IntroGenerationService(store, aiClient, new IntroDraftParser(JsonMapper.builder().build()),
-                introService);
+                introService, new IntroReferenceCatalog(List.of()), aiRetry);
     }
 
     @Test
@@ -94,6 +116,59 @@ class IntroGenerationServiceTest {
         then(store).should().complete(eq(TEACHER_ID),
                 argThat((Map<IntroSectionKey, String> bodies) ->
                         bodies.size() == 8 && "CARE 본문".equals(bodies.get(IntroSectionKey.CARE))));
+        then(store).should(never()).fail(anyLong());
+    }
+
+    @Test
+    @DisplayName("사례 DB에서 고른 사례가 user 프롬프트에 '참고 사례'로 들어간다")
+    void 참고_사례_프롬프트() {
+        // given
+        List<String> row = List.of("1", "영어", "고등", "① 인사 ② 수업 흐름", "지문 구조 분석", "개념 → 적용", "있음",
+                "중간");
+        service = new IntroGenerationService(store, aiClient, new IntroDraftParser(JsonMapper.builder().build()),
+                introService, new IntroReferenceCatalog(List.of(row, row, row)), aiRetry);
+        given(store.start(TEACHER_ID)).willReturn(INPUT);
+        given(introService.get(TEACHER_ID)).willReturn(mock(IntroResponse.class));
+        aiClient.response = GOOD_RESPONSE;
+
+        // when
+        service.generate(TEACHER_ID);
+
+        // then
+        assertThat(aiClient.lastUserPrompt).contains("참고 사례", "① 인사 ② 수업 흐름", "지문 구조 분석");
+    }
+
+    @Test
+    @DisplayName("칸별 길이 · 금지어 검사를 통과하면 AI를 한 번만 부른다")
+    void 검사_통과() {
+        // given
+        given(store.start(TEACHER_ID)).willReturn(INPUT);
+        given(introService.get(TEACHER_ID)).willReturn(mock(IntroResponse.class));
+        aiClient.response = validResponse("");
+
+        // when
+        service.generate(TEACHER_ID);
+
+        // then
+        assertThat(aiClient.calls).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("검사에 걸리면 문제를 알려 한 번 다시 만들고, 두 번째도 걸리면 플랫폼 이름 · 이모지만 지워 저장한다 (실패 아님)")
+    void 검사_불통과_다시_생성() {
+        // given
+        given(store.start(TEACHER_ID)).willReturn(INPUT);
+        given(introService.get(TEACHER_ID)).willReturn(mock(IntroResponse.class));
+        aiClient.response = validResponse("숨고 😀");
+
+        // when
+        service.generate(TEACHER_ID);
+
+        // then
+        assertThat(aiClient.calls).isEqualTo(2);
+        assertThat(aiClient.lastUserPrompt).contains("앞 초안이 아래 기준에 맞지 않았습니다", "플랫폼 이름 '숨고'");
+        then(store).should().complete(eq(TEACHER_ID), argThat((Map<IntroSectionKey, String> bodies) ->
+                bodies.values().stream().noneMatch(body -> body.contains("숨고") || body.contains("😀"))));
         then(store).should(never()).fail(anyLong());
     }
 
