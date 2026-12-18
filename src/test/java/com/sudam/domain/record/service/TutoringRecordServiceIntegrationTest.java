@@ -243,7 +243,7 @@ class TutoringRecordServiceIntegrationTest {
     }
 
     private SaveRecordRequest sessionRequest(Long sessionId) {
-        return new SaveRecordRequest(sessionId, null, null,
+        return new SaveRecordRequest(sessionId, null, null, null,
                 List.of(new ProgressRequest(textbook.getId(), 6, 7)),
                 Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
     }
