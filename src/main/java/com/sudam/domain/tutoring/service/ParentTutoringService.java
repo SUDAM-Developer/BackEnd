@@ -17,6 +17,7 @@ import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.tutoring.dto.response.GuardianConsentResponse;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.dto.response.StudentTutoringResponse;
 import com.sudam.domain.tutoring.entity.Textbook;
@@ -26,6 +27,8 @@ import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.enums.UpcomingType;
+import com.sudam.domain.tutoring.exception.TutoringException;
+import com.sudam.domain.tutoring.exception.code.TutoringErrorCode;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
@@ -180,11 +183,35 @@ public class ParentTutoringService {
     private ParentTutoringResponse.HomeworkConsent homeworkConsent(Tutoring tutoring, LocalDate today) {
         Optional<Participant> student = participantRepository
                 .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
-        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
-        boolean visible = student.map(Participant::getPhone).isPresent()
-                && grade >= 1 && grade <= HOMEWORK_CONSENT_MAX_GRADE;
+        boolean visible = needsGuardianConsent(student, tutoring, today);
         boolean agreed = student.map(Participant::getGuardianConsentAt).isPresent();
         return new ParentTutoringResponse.HomeworkConsent(visible, agreed);
+    }
+
+    // 학부모가 링크(L-07)에서 자녀 숙제 알림에 동의한다. 동의 칸이 보이는 과외만 된다 (#125).
+    @Transactional
+    public GuardianConsentResponse agreeGuardianConsent(String linkToken) {
+        Participant parent = participantLinkService.resolveParent(linkToken);
+        Tutoring tutoring = parent.getTutoring();
+        Optional<Participant> student = participantRepository
+                .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
+        if (!needsGuardianConsent(student, tutoring, LocalDate.now(clock))) {
+            throw new TutoringException(TutoringErrorCode.GUARDIAN_CONSENT_NOT_NEEDED);
+        }
+
+        Participant consented = student.get();
+        consented.agreeGuardianConsent(parent, LocalDateTime.now(clock));
+        return GuardianConsentResponse.builder()
+                .agreed(true)
+                .agreedAt(consented.getGuardianConsentAt())
+                .build();
+    }
+
+    // 현재 학년 초1~중2이고 번호 있는 학생이면 동의 칸을 보인다. 학년 '기타'(0)는 나이를 알 수 없어 숨긴다.
+    private boolean needsGuardianConsent(Optional<Participant> student, Tutoring tutoring, LocalDate today) {
+        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
+        return student.map(Participant::getPhone).isPresent()
+                && grade >= 1 && grade <= HOMEWORK_CONSENT_MAX_GRADE;
     }
 
     /***
