@@ -33,8 +33,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -121,6 +123,43 @@ class TutoringDraftControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("TUTORING200_6"))
                 .andExpect(jsonPath("$.result").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("저장본을 지우면 200 · TUTORING200_11이고 result가 없다")
+    void 저장본_삭제() throws Exception {
+        // when & then
+        mockMvc.perform(delete(URL + "/7").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("TUTORING200_11"))
+                .andExpect(jsonPath("$.message").value("저장해 둔 과외를 지웠습니다."))
+                .andExpect(jsonPath("$.result").doesNotExist());
+        then(tutoringDraftService).should().delete(TEACHER_ID, 7L);
+    }
+
+    @Test
+    @DisplayName("없거나 남의 · 사용한 저장본이면 404 · TUTORING404_3이다")
+    void 저장본_삭제_없음() throws Exception {
+        // given
+        willThrow(new TutoringException(TutoringErrorCode.DRAFT_NOT_FOUND))
+                .given(tutoringDraftService).delete(TEACHER_ID, 7L);
+
+        // when & then
+        mockMvc.perform(delete(URL + "/7").with(teacher()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("TUTORING404_3"));
+    }
+
+    @Test
+    @DisplayName("draftId가 숫자가 아니면 400 · COMMON400이고 서비스를 부르지 않는다")
+    void 저장본_삭제_잘못된_ID() throws Exception {
+        // when & then
+        mockMvc.perform(delete(URL + "/abc").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"));
+        then(tutoringDraftService).should(never()).delete(anyLong(), anyLong());
     }
 
     private static RequestPostProcessor teacher() {
