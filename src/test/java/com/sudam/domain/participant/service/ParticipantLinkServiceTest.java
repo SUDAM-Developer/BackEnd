@@ -143,6 +143,47 @@ class ParticipantLinkServiceTest {
     }
 
     @Test
+    @DisplayName("학생 링크 토큰이면 resolveStudent가 그 학생을 돌려준다")
+    void 유효한_학생_링크() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        student.issueLinkToken(TOKEN, NOW);
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(student));
+
+        // when & then
+        assertThat(participantLinkService.resolveStudent(TOKEN)).isSameAs(student);
+    }
+
+    @Test
+    @DisplayName("학부모 토큰으로 resolveStudent를 부르면 PARTICIPANT404_1")
+    void 학생_링크에_학부모_토큰() {
+        // given
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(parent()));
+
+        // when & then
+        assertThatThrownBy(() -> participantLinkService.resolveStudent(TOKEN))
+                .isInstanceOf(ParticipantException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("PARTICIPANT404_1");
+    }
+
+    @Test
+    @DisplayName("만료된 학생 링크면 PARTICIPANT404_1 (열림 기준은 학부모와 같다)")
+    void 만료된_학생_링크() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        student.issueLinkToken(TOKEN, NOW.minusDays(30));
+        ReflectionTestUtils.setField(student, "linkExpiresAt", NOW);
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(student));
+
+        // when & then
+        assertThatThrownBy(() -> participantLinkService.resolveStudent(TOKEN))
+                .isInstanceOf(ParticipantException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("PARTICIPANT404_1");
+    }
+
+    @Test
     @DisplayName("처음 수락하면(PENDING이 바뀜) 발송 기록에 초대 수락(링크 화면 · 열람 · 서버 기록)을 1건 남긴다")
     void 첫_초대_수락() {
         // given

@@ -23,6 +23,7 @@ import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
+import com.sudam.domain.tutoring.dto.response.StudentTutoringResponse;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -389,6 +390,42 @@ class ParentTutoringServiceTest {
 
         // when & then
         assertThatThrownBy(() -> parentTutoringService.get(TOKEN))
+                .isInstanceOf(ParticipantException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("PARTICIPANT404_1");
+        then(participantLinkService).should(never()).acceptInvite(any());
+    }
+
+    @Test
+    @DisplayName("학생 링크를 열면 초대를 수락한 뒤 선생님 · 과목 · 학생 이름과 다가오는 수업만 돌려준다")
+    void 학생_링크_열기() {
+        // given
+        Participant student = withId(Participant.createStudent(tutoring, "01000000003"), 32L);
+        given(participantLinkService.resolveStudent(TOKEN)).willReturn(student);
+        givenLessons(TODAY, List.of(slot(LocalDate.of(2026, 12, 15), 18, SessionStatus.SCHEDULED)));
+
+        // when
+        StudentTutoringResponse response = parentTutoringService.getForStudent(TOKEN);
+
+        // then
+        InOrder order = inOrder(participantLinkService);
+        order.verify(participantLinkService).resolveStudent(TOKEN);
+        order.verify(participantLinkService).acceptInvite(student);
+        assertThat(response.tutoringStatus()).isEqualTo(TutoringStatus.ACTIVE);
+        assertThat(response.header()).isEqualTo(new ParentTutoringResponse.Header("한서윤", "영어", "윤서아"));
+        assertThat(response.upcoming()).containsExactly(new ParentTutoringResponse.Upcoming(
+                UpcomingType.FIRST_LESSON, LocalDate.of(2026, 12, 15), LocalTime.of(18, 0)));
+    }
+
+    @Test
+    @DisplayName("학생 링크가 올바르지 않으면 PARTICIPANT404_1이 그대로 나가고 초대 수락은 하지 않는다")
+    void 학생_링크가_없으면_PARTICIPANT404_1() {
+        // given
+        given(participantLinkService.resolveStudent(TOKEN))
+                .willThrow(new ParticipantException(ParticipantErrorCode.LINK_NOT_FOUND));
+
+        // when & then
+        assertThatThrownBy(() -> parentTutoringService.getForStudent(TOKEN))
                 .isInstanceOf(ParticipantException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("PARTICIPANT404_1");
