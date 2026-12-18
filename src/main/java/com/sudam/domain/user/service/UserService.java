@@ -28,6 +28,7 @@ import com.sudam.domain.user.enums.Provider;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.enums.TermsCode;
 import com.sudam.domain.user.enums.UserStatus;
+import com.sudam.domain.user.event.UserWithdrawnEvent;
 import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
@@ -35,6 +36,7 @@ import com.sudam.domain.user.repository.TermsRepository;
 import com.sudam.domain.user.repository.UserRepository;
 import com.sudam.domain.user.repository.UserTermsAgreementRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -69,6 +71,7 @@ public class UserService {
     private final CurriculumRepository curriculumRepository;
     private final WithdrawalDataPurger withdrawalDataPurger;
     private final InvoiceRepository invoiceRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /***
      * 함수 기능: 소셜 공급자 정보로 회원을 조회하고, 없으면 선생님으로 가입시킨다.
@@ -85,12 +88,16 @@ public class UserService {
 
     /***
      * 함수 기능: 회원을 탈퇴 처리한다. 토큰 폐기는 호출하는 쪽에서 따로 맡는다.
+     *          카카오 연결 끊기는 커밋 뒤 UserWithdrawnListener가 맡는다 (실패해도 탈퇴는 유지).
      * @param userId 탈퇴할 회원 식별자
      * @throws UserException 해당 회원이 없는 경우
      */
     @Transactional
     public void withdraw(Long userId) {
-        findUser(userId).withdraw();
+        User user = findUser(userId);
+        // 탈퇴가 provider_id를 비우므로 비우기 전 값을 담아 둔다. 카카오 연결 끊기는 커밋 뒤 리스너가 부른다.
+        eventPublisher.publishEvent(new UserWithdrawnEvent(userId, user.getProvider(), user.getProviderId()));
+        user.withdraw();
         // 과외 임시 저장에는 학부모 · 학생 연락처가 들어 있어 행을 지운다 (1.2.3).
         tutoringDraftRepository.deleteByTeacherId(userId);
         // 소개서에는 학교 · 전공과 경험이 들어 있어 함께 지운다.
