@@ -105,6 +105,23 @@ public class TutoringDraftService {
                 .orElse(null);
     }
 
+    /***
+     * 함수 기능: 학생 탭 '저장해 둔 과외' 카드의 [지우기] (7.1.1, 토스트 '저장한 과외 정보를 지웠어요').
+     *          저장본 행만 지우고 구독 결제 요청은 남긴다. 요청의 저장본 연결(tutoring_draft_id)은 FK ON DELETE SET NULL로 풀린다.
+     *          그래서 승인 대기 중에 지워도 입금은 그대로 처리되고, 승인되면 구독만 시작된다 (카드는 다시 생기지 않음).
+     *          저장본에 학부모 연락처가 들어 있으므로 상태만 바꾸지 않고 행을 지운다 (탈퇴 처리와 같은 방식).
+     * @param teacherId 로그인한 선생님 (= users.id)
+     * @param draftId   GET /tutoring-drafts/current의 draftId
+     * @throws TutoringException 없거나 남의 것이거나 이미 사용한 저장본이면 TUTORING404_3
+     */
+    @Transactional
+    public void delete(Long teacherId, Long draftId) {
+        TutoringDraft draft = draftRepository.findById(draftId)
+                .filter(found -> found.getTeacher().getId().equals(teacherId) && found.isSaved())
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.DRAFT_NOT_FOUND));
+        draftRepository.delete(draft);
+    }
+
     private TutoringDraftCardStatus cardStatus(SubscriptionAccess access, Optional<PaymentRequest> latest) {
         return switch (access) {
             case USABLE -> TutoringDraftCardStatus.APPROVED;
