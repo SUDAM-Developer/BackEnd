@@ -34,6 +34,9 @@ public interface TutoringRepository extends JpaRepository<Tutoring, Long> {
     List<Tutoring> findAllByTeacherIdAndStatusInAndDeletedAtIsNullOrderById(Long teacherId,
                                                                            Collection<TutoringStatus> statuses);
 
+    // 선생님의 삭제되지 않은 과외 전체 (종료 포함). 회원 탈퇴가 과외를 논리 삭제할 때 쓴다.
+    List<Tutoring> findAllByTeacherIdAndDeletedAtIsNull(Long teacherId);
+
     // 모든 선생님의 과외 중 상태가 같고 삭제되지 않은 것. 선생님 기록 알림 스케줄러(#163)가 수업 중 과외를 찾을 때 쓴다.
     List<Tutoring> findAllByStatusAndDeletedAtIsNull(TutoringStatus status);
 

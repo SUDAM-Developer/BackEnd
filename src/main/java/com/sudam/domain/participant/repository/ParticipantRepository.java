@@ -17,9 +17,10 @@ import java.util.Optional;
 
 public interface ParticipantRepository extends JpaRepository<Participant, Long> {
 
-    // 링크 토큰으로 참여자를 찾는다. 링크 화면이 과외 삭제 여부 · 선생님 이름을 쓰므로 과외 · 선생님을 함께 가져온다.
+    // 링크 토큰으로 참여자를 찾는다. 링크 화면이 과외 삭제 여부 · 선생님 이름 · 선생님 탈퇴 여부를 쓰므로
+    // 과외 · 선생님 · 선생님 회원을 함께 가져온다.
     @Query("""
-            select p from Participant p join fetch p.tutoring t join fetch t.teacher
+            select p from Participant p join fetch p.tutoring t join fetch t.teacher tp join fetch tp.user
             where p.linkToken = :linkToken
             """)
     Optional<Participant> findWithTutoringByLinkToken(@Param("linkToken") String linkToken);
@@ -55,6 +56,14 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
 
     // 과외의 삭제되지 않은 참여자 중 그 역할 1명. 학생은 과외당 최대 1명이라 초대 페이지의 숙제 알림 동의 칸에 쓴다.
     Optional<Participant> findByTutoringIdAndRoleAndRemovedAtIsNull(Long tutoringId, ParticipantRole role);
+
+    // 선생님의 모든 과외에서 삭제되지 않은 참여자 ID. 회원 탈퇴가 연락처 파기 · 링크 폐기 대상을 모을 때 쓴다.
+    @Query("""
+            select p.id from Participant p
+            where p.tutoring.teacher.id = :teacherId and p.removedAt is null
+            order by p.id
+            """)
+    List<Long> findActiveIdsByTeacherId(@Param("teacherId") Long teacherId);
 
     // 참여자 한 명의 값을 읽고 바꾸는 흐름을 한 번에 하나만 통과시킨다 (학부모 캘린더 구독 주소 발급).
     @Lock(LockModeType.PESSIMISTIC_WRITE)

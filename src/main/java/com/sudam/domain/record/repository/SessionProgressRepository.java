@@ -32,6 +32,14 @@ public interface SessionProgressRepository extends JpaRepository<SessionProgress
             """)
     List<SessionProgress> findAllRecognizedInCycle(@Param("cycleId") Long cycleId);
 
+    // 회원 탈퇴: 선생님의 모든 과외 회차 진도를 지운다. 기록과 함께 '수업 기록'이라 남기지 않는다.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            delete from SessionProgress p
+            where p.session.id in (select s.id from Session s where s.tutoring.teacher.id = :teacherId)
+            """)
+    int deleteAllByTeacherId(@Param("teacherId") Long teacherId);
+
     // 회차의 진도. 기록 화면 수정 모드가 교재 목록과 같은 순서로 보여 주도록 교재 ID 순이다.
     List<SessionProgress> findAllBySessionIdOrderByTextbookId(Long sessionId);
 

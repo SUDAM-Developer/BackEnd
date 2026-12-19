@@ -89,7 +89,7 @@ Content-Type: application/json
 { "CHAT_TYPE": "DirectChat", "HASH_CHAT_ID": "…", "TEMPLATE_ID": 10000, "shareId": 501 }
 ```
 
-- `Authorization`이 `KakaoAK {sudam.share.kakao-admin-key}`와 같아야 한다. 키 설정이 비어 있으면 모두 거절한다.
+- `Authorization`이 `KakaoAK {sudam.kakao.admin-key}`와 같아야 한다. 키 설정이 비어 있으면 모두 거절한다.
 - `REQUESTED` · `DISMISSED`(먼저 연 공유 창에서 늦게 보낸 것) → `SENT` · `sent_via = WEBHOOK` · `sent_at` · `chat_type` · `hash_chat_id`.
 - 이미 `SENT`면 상태 · `sent_via` · `sent_at`은 두고 채팅방 정보만 채운다. 카카오의 재전송(2xx가 아니면 최대 6회)에도 결과가 같다. 초대 수락 기록(`VIEWED`)은 바꾸지 않는다.
 - 공유 기록만 바꾸고 원인 데이터(리포트 발송 · 청구 안내 · 시간 변경)는 바꾸지 않는다. 그건 각자의 확인 API가 한다.

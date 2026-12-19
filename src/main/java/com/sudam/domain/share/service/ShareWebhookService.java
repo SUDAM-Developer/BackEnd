@@ -26,7 +26,7 @@ public class ShareWebhookService {
     private final String kakaoAdminKey;
 
     public ShareWebhookService(LinkShareRepository linkShareRepository, Clock clock,
-                               @Value("${sudam.share.kakao-admin-key}") String kakaoAdminKey) {
+                               @Value("${sudam.kakao.admin-key}") String kakaoAdminKey) {
         this.linkShareRepository = linkShareRepository;
         this.clock = clock;
         this.kakaoAdminKey = kakaoAdminKey;
