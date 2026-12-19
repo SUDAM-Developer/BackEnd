@@ -3,7 +3,7 @@ package com.sudam.global.seed;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
  */
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(prefix = "sudam.seed", name = "enabled", havingValue = "true")
+@Conditional(SeedOrQaLoginEnabledCondition.class)
 @Transactional(propagation = Propagation.MANDATORY)
 public class DemoTutoringBackdater {
 

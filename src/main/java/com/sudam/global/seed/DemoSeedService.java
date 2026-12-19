@@ -45,7 +45,7 @@ import com.sudam.domain.user.repository.UserRepository;
 import com.sudam.domain.user.repository.UserTermsAgreementRepository;
 import com.sudam.global.util.SchoolYear;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,11 +66,11 @@ import java.util.stream.Collectors;
 /**
  * 시연용 가상 데이터를 만든다. 정산 서비스를 거치지 않고 엔티티를 직접 만들어 저장한다.
  * 정산 리포트만은 실제 리포트 생성기(SettlementReportCreator)로 만들어 통계 계산을 정산과 맞춘다.
- * sudam.seed.enabled = true일 때만 빈이 생긴다 (실행기와 같은 조건).
+ * sudam.seed.enabled나 sudam.qa-login.enabled가 true일 때만 빈이 생긴다 (QA 계정 qa-seed도 이 서비스로 데이터를 만든다).
  */
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(prefix = "sudam.seed", name = "enabled", havingValue = "true")
+@Conditional(SeedOrQaLoginEnabledCondition.class)
 public class DemoSeedService {
 
     private static final String TEACHER_EMAIL = "seed-teacher@sudam.test";
