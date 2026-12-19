@@ -2,6 +2,7 @@ package com.sudam.domain.record.repository;
 
 import com.sudam.domain.record.entity.SessionProgress;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +31,13 @@ public interface SessionProgressRepository extends JpaRepository<SessionProgress
             order by s.sessionDate, s.startTime asc nulls last, s.id
             """)
     List<SessionProgress> findAllRecognizedInCycle(@Param("cycleId") Long cycleId);
+
+    // 회차의 진도. 기록 화면 수정 모드가 교재 목록과 같은 순서로 보여 주도록 교재 ID 순이다.
+    List<SessionProgress> findAllBySessionIdOrderByTextbookId(Long sessionId);
+
+    // 회차의 진도를 지운다. 기록 수정이 진도를 통째로 바꿀 때 쓴다.
+    // Hibernate는 flush 때 INSERT를 DELETE보다 먼저 보내 같은 교재 행이 유니크 제약에 걸리므로, 벌크 DELETE로 바로 지운다.
+    @Modifying
+    @Query("delete from SessionProgress p where p.session.id = :sessionId")
+    void deleteAllBySessionId(@Param("sessionId") Long sessionId);
 }

@@ -14,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,7 +27,10 @@ import java.time.LocalDateTime;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "push_tokens")
+@Table(
+        name = "push_tokens",
+        uniqueConstraints = @UniqueConstraint(name = "uk_push_tokens_user_id_token", columnNames = {"user_id", "token"})
+)
 public class PushToken extends BaseTimeEntity {
 
     @Id

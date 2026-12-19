@@ -11,6 +11,7 @@ import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -20,7 +21,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Set;
 
 /**
  * FCM 웹 푸시 발송 클라이언트. 키(FCM_CREDENTIALS_BASE64)가 비어 있으면 기동은 되고 발송만 건너뛴다.
@@ -30,17 +30,23 @@ import java.util.Set;
 @Component
 public class FcmClient {
 
-    // FCM이 '이 토큰으로는 다시 보낼 수 없다'고 답하는 코드. 받은 토큰은 해제한다.
-    private static final Set<MessagingErrorCode> INVALID_TOKEN_CODES =
-            Set.of(MessagingErrorCode.UNREGISTERED, MessagingErrorCode.INVALID_ARGUMENT);
-
     // 키가 없으면 null (발송 건너뜀)
     private final FirebaseMessaging messaging;
 
+    // 생성자가 둘이라 스프링이 쓸 생성자를 @Autowired로 지정
+    @Autowired
     public FcmClient(@Value("${sudam.fcm.credentials-base64}") String credentialsBase64) throws IOException {
+        this(messagingOf(credentialsBase64));
+    }
+
+    // 테스트가 가짜 FirebaseMessaging을 넣는 생성자
+    FcmClient(FirebaseMessaging messaging) {
+        this.messaging = messaging;
+    }
+
+    private static FirebaseMessaging messagingOf(String credentialsBase64) throws IOException {
         if (!StringUtils.hasText(credentialsBase64)) {
-            this.messaging = null;
-            return;
+            return null;
         }
         GoogleCredentials credentials = GoogleCredentials.fromStream(
                 new ByteArrayInputStream(Base64.getDecoder().decode(credentialsBase64)));
@@ -48,7 +54,7 @@ public class FcmClient {
         FirebaseApp app = FirebaseApp.getApps().isEmpty()
                 ? FirebaseApp.initializeApp(FirebaseOptions.builder().setCredentials(credentials).build())
                 : FirebaseApp.getInstance();
-        this.messaging = FirebaseMessaging.getInstance(app);
+        return FirebaseMessaging.getInstance(app);
     }
 
     /***
@@ -57,7 +63,7 @@ public class FcmClient {
      * @param tokens 보낼 FCM 등록 토큰 (최대 500개)
      * @param title  알림 제목
      * @param body   알림 본문
-     * @return FCM이 무효라고 답한 토큰 (UNREGISTERED · INVALID_ARGUMENT). 없거나 발송하지 못했으면 빈 목록
+     * @return FCM이 UNREGISTERED로 답한 토큰. 없거나 발송하지 못했으면 빈 목록
      */
     public List<String> send(List<String> tokens, String title, String body) {
         if (messaging == null) {
@@ -65,17 +71,17 @@ public class FcmClient {
             return List.of();
         }
 
-        // addAllTokens는 9.12.0에서 deprecated지만 그대로 쓴다. 대체 API(addAllFids)는 등록 토큰이 아니라
-        // Firebase Installation ID를 받아서, 프론트가 getToken()으로 보내는 등록 토큰(push_tokens.token)과 맞지 않는다.
-        MulticastMessage message = MulticastMessage.builder()
-                .addAllTokens(tokens)
-                .setNotification(Notification.builder().setTitle(title).setBody(body).build())
-                .build();
-
         BatchResponse response;
         try {
+            // addAllTokens는 9.12.0에서 deprecated지만 그대로 쓴다. 대체 API(addAllFids)는 등록 토큰이 아니라
+            // Firebase Installation ID를 받아서, 프론트가 getToken()으로 보내는 등록 토큰(push_tokens.token)과 맞지 않는다.
+            MulticastMessage message = MulticastMessage.builder()
+                    .addAllTokens(tokens)
+                    .setNotification(Notification.builder().setTitle(title).setBody(body).build())
+                    .build();
             response = messaging.sendEachForMulticast(message);
-        } catch (FirebaseMessagingException e) {
+        } catch (FirebaseMessagingException | RuntimeException e) {
+            // 메시지 검증 실패(IllegalArgumentException) 같은 런타임 예외도 부른 쪽 트랜잭션까지 올리지 않는다.
             log.error("[FCM 발송 실패] tokenCount={}", tokens.size(), e);
             return List.of();
         }
@@ -88,8 +94,10 @@ public class FcmClient {
             if (sendResponse.isSuccessful()) {
                 continue;
             }
+            // UNREGISTERED만 '이 토큰으로는 다시 보낼 수 없다'는 뜻이라 해제한다. INVALID_ARGUMENT는 메시지가 틀려도 와서
+            // 해제하면 그 선생님의 모든 기기 알림이 끊긴다. FCM 전용 코드가 없는 오류(PERMISSION_DENIED 등)면 null이다.
             MessagingErrorCode errorCode = sendResponse.getException().getMessagingErrorCode();
-            if (INVALID_TOKEN_CODES.contains(errorCode)) {
+            if (errorCode == MessagingErrorCode.UNREGISTERED) {
                 invalidTokens.add(tokens.get(i));
             } else {
                 log.warn("[FCM 토큰 발송 실패] errorCode={}", errorCode);
