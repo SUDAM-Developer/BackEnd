@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
@@ -51,6 +52,18 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
 
     // 홈 할 일 '안 보낸 카톡'을 누르면 열 가장 오래된 카드.
     Optional<LinkShare> findFirstByTeacherIdAndStatusOrderByRequestedAtAsc(Long teacherId, ShareStatus status);
+
+    // 보강 요청별 마지막으로 보낸(SENT) 보강 카톡 시각. 홈 '보강 답변 확인'의 48시간과 후보 다시 보내기에 쓴다.
+    // 보낸 카톡이 없는 요청은 결과에 없다.
+    @Query("""
+            select new com.sudam.domain.share.repository.MakeupShareSentAt(s.sourceId, max(s.sentAt))
+            from LinkShare s
+            where s.kind = com.sudam.domain.share.enums.ShareKind.MAKEUP
+              and s.status = com.sudam.domain.share.enums.ShareStatus.SENT
+              and s.sourceId in :makeupRequestIds
+            group by s.sourceId
+            """)
+    List<MakeupShareSentAt> findLastMakeupSentAt(@Param("makeupRequestIds") Collection<Long> makeupRequestIds);
 
     // 발송 기록 '보냄': SENT 중 확인함이 아닌 것. 보낸 시각 최신순.
     @Query(value = "select s" + HISTORY_FROM

@@ -42,6 +42,18 @@ public interface MakeupRequestRepository extends JpaRepository<MakeupRequest, Lo
     List<MakeupRequest> findOpenByTutoringId(@Param("tutoringId") Long tutoringId,
                                              @Param("statuses") Collection<MakeupRequestStatus> statuses);
 
+    // 선생님의 선택 대기 · 다른 날짜 요청 보강 요청 (삭제된 과외 제외). 홈 '보강 답변 확인'에 쓴다.
+    // 휴강 회차를 함께 가져와 과외 ID를 추가 쿼리 없이 꺼낸다.
+    @Query("""
+            select m from MakeupRequest m
+            join fetch m.canceledSession s
+            where s.tutoring.teacher.id = :teacherId
+              and s.tutoring.deletedAt is null
+              and m.status in (com.sudam.domain.makeup.enums.MakeupRequestStatus.SENT,
+                               com.sudam.domain.makeup.enums.MakeupRequestStatus.OTHER_DATE_REQUESTED)
+            """)
+    List<MakeupRequest> findOpenOfTeacher(@Param("teacherId") Long teacherId);
+
     // 휴강 회차들에 걸린 보강 요청 (휴강 1건당 최대 1건). 확정된 요청은 보강 회차를 함께 가져온다. 일정 daily 휴강 카드에 쓴다.
     @Query("""
             select m from MakeupRequest m
