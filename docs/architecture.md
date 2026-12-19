@@ -161,6 +161,32 @@ SecurityFilterChain(STATELESS) → Controller(@Valid, 응답 조립) → Service
 - `open-in-view: false`라 지연 로딩은 서비스 안에서 끝낸다.
 - 201 Created만 `ResponseEntity`로 감싼다.
 
+### 요청 로깅 (MDC · CloudWatch)
+
+```
+MdcLoggingFilter(HIGHEST_PRECEDENCE, 보안 필터보다 앞)
+  traceId(UUID 앞 8자) · httpMethod · uri(쿼리스트링 제외) → MDC, 응답 헤더 X-Trace-Id
+  → JwtAuthenticationFilter: 인증 성공 시 MDC userId
+  → … 요청 처리 중 남긴 모든 로그에 MDC 값이 붙는다
+  finally: status · latency(ms)를 MDC에 넣고 "[요청 완료]" 한 줄 → MDC.clear()
+```
+
+- 완료 로그가 status · latency를 남기는 유일한 로그다. 로그를 하나도 남기지 않는 정상 요청도 이 한 줄로 기록된다.
+- `userId`는 넣기만 하고 비우지 않는다. 완료 로그 시점에는 Spring Security가 SecurityContext를 이미 비워서, JWT 필터가 MDC에 넣어 두고 `MdcLoggingFilter`가 마지막에 함께 비운다.
+- 예외가 필터 밖까지 올라오면 `status`가 200으로 찍힐 수 있다. 지금은 `GeneralExceptionHandler`가 모든 예외를 응답으로 바꾸므로 실제로는 거의 없다.
+- 로컬은 텍스트 로그, dev는 `logging.structured.format.console: logstash`(`application-dev.yaml`)로 한 줄에 JSON 하나를 찍는다. MDC 값이 JSON 필드가 되고 스택 트레이스도 `stack_trace` 필드 한 줄에 담긴다.
+- dev 컨테이너 로그는 docker `awslogs` 드라이버(`docker-compose.yaml`)가 CloudWatch Logs 그룹 `/sudam/dev/spring-app`(ap-northeast-2)으로 보낸다. `mode: non-blocking`이라 CloudWatch가 막히면 앱이 멈추지 않고 버퍼(4MB)가 찬 만큼 로그를 버린다. `docker logs`도 계속 쓸 수 있다.
+- **배포 전 AWS 설정이 필요하다.** 로그 그룹을 콘솔에서 보존 기간(30일)과 함께 미리 만들고(드라이버 자동 생성은 무기한 보관), EC2 IAM 역할에 `logs:CreateLogStream` · `logs:PutLogEvents` 권한을 준다. 권한이 없으면 `spring-app` 컨테이너가 시작되지 않는다.
+- 시드 실행기가 출력하는 시연용 액세스 토큰(기본 계정)도 CloudWatch에 남는다. 로그 그룹 접근 권한을 팀 안으로 제한한다.
+
+QA 제보의 `X-Trace-Id`로 한 요청의 로그를 모아 보는 Logs Insights 조회:
+
+```
+fields @timestamp, level, message, userId, status, latency
+| filter traceId = "7628d38a"
+| sort @timestamp asc
+```
+
 ### 멱등 POST (`@Idempotent`)
 
 ```

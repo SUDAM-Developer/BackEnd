@@ -25,7 +25,7 @@ paths:
 
 흐름(로그인): 카카오 인가 → `CustomOAuth2UserService.loadUser`가 attributes를 `OAuth2Response`로 정규화 → `UserService.findOrCreate`로 회원 조회·가입 → `CustomOAuth2User`(principal) 생성 → `OAuth2LoginSuccessHandler`가 AT·RT를 발급하고 **RT를 `TokenStore`에 저장**한 뒤, AT는 URI 프래그먼트, RT는 `CookieUtil`의 HttpOnly 쿠키로 실어 프론트로 리다이렉트.
 
-흐름(인증 요청): `JwtAuthenticationFilter`가 `Bearer` AT를 `JwtUtil.parseAccessToken`으로 검증(서명·만료·`typ=access`)하고 `TokenStore.isBlacklisted(jti)`로 차단 여부를 확인한 뒤 `SecurityContext`에 `CustomOAuth2User`를 채운다. 검증 실패 시 사유만 request attribute에 담고 통과시키면 `AuthorizationFilter`가 거부하고 EntryPoint가 `handlerExceptionResolver`로 응답을 만든다.
+흐름(인증 요청): `JwtAuthenticationFilter`가 `Bearer` AT를 `JwtUtil.parseAccessToken`으로 검증(서명·만료·`typ=access`)하고 `TokenStore.isBlacklisted(jti)`로 차단 여부를 확인한 뒤 `SecurityContext`에 `CustomOAuth2User`를 채우고, 로그에 사용자를 남기려고 MDC `userId`를 넣는다. 비우는 일은 맨 앞 `MdcLoggingFilter`가 맡는다 — JWT 필터에서 지우면 요청 완료 로그에서 userId가 빠진다. 검증 실패 시 사유만 request attribute에 담고 통과시키면 `AuthorizationFilter`가 거부하고 EntryPoint가 `handlerExceptionResolver`로 응답을 만든다.
 
 흐름(재발급): `AuthService.reissue`가 RT를 검증(`typ=refresh`)하고 `rt:{userId}`의 저장값과 **문자열로 비교**한다. 없으면 `AUTH401_5`, 다르면 탈취로 보고 저장값을 삭제하고 `AUTH401_6`, 같으면 새 AT·RT를 발급하고 저장값을 덮어쓴다(RTR).
 

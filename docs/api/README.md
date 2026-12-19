@@ -30,6 +30,7 @@
 - Base URL(로컬) `http://localhost:8080`, prefix `/api/v1`, `application/json;charset=UTF-8`
 - 인증 불필요 경로: `/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/qa-auth/**`(QA 테스트 로그인, 켠 서버에서만 열림), `/api/v1/links/**`(학부모 링크, 토큰이 열쇠), `/api/v1/student-links/**`(학생 링크, 토큰이 열쇠), `/cal/**`(캘린더 구독 ICS 피드, 토큰이 열쇠), Swagger(`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). 그 외는 `Authorization: Bearer {AT}` 필요.
 - Swagger는 요약 · 시험 호출용이고, 에러 코드 · 쿠키 · 헤더 규칙은 이 문서가 기준이다.
+- 모든 응답에 `X-Trace-Id` 헤더(8자)가 붙는다. 서버 로그를 요청 단위로 찾는 값이라 버그 제보 때 함께 전달한다. CORS 노출 헤더가 아니어서 프론트 JS로는 읽을 수 없고, 개발자 도구 Network 탭에서 확인한다.
 
 ### 응답 형식
 
