@@ -4,11 +4,13 @@ import com.sudam.domain.makeup.dto.request.AnswerMakeupRequest;
 import com.sudam.domain.makeup.dto.response.ParentMakeupResponse;
 import com.sudam.domain.makeup.entity.MakeupCandidate;
 import com.sudam.domain.makeup.entity.MakeupRequest;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.makeup.exception.MakeupException;
 import com.sudam.domain.makeup.exception.code.MakeupErrorCode;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.repository.SessionRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class ParentMakeupService {
     private final ParticipantLinkService participantLinkService;
     private final MakeupRequestRepository makeupRequestRepository;
     private final SessionRepository sessionRepository;
+    private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
     /***
@@ -66,8 +69,18 @@ public class ParentMakeupService {
                         parent.getTutoring(), candidate.date(), candidate.startTime(), candidate.endTime()));
                 // 이미 답한 요청이면 여기서 409가 나고, 트랜잭션이 롤백되어 위 보강 회차도 저장되지 않는다.
                 makeupRequest.select(parent, makeupSession, now);
+                pushNotificationService.makeupSelected(parent.getTutoring().getTeacher().getId(),
+                        parent.getTutoring().getStudentName(), candidate.date(), candidate.startTime());
             }
-            case OTHER_DATE -> makeupRequest.requestOtherDate(now);
+            case OTHER_DATE -> {
+                // 다시 요청하면 상태가 그대로라(멱등) 처음 요청할 때만 선생님께 알린다.
+                boolean isFirstRequest = makeupRequest.getStatus() == MakeupRequestStatus.SENT;
+                makeupRequest.requestOtherDate(now);
+                if (isFirstRequest) {
+                    pushNotificationService.makeupOtherDateRequested(parent.getTutoring().getTeacher().getId(),
+                            parent.getTutoring().getStudentName());
+                }
+            }
         }
         return ParentMakeupResponse.of(makeupRequest, now);
     }

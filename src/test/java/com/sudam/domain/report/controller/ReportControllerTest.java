@@ -2,6 +2,7 @@ package com.sudam.domain.report.controller;
 
 import com.sudam.domain.report.dto.response.ReportCommentResponse;
 import com.sudam.domain.report.dto.response.ReportDeliveryListResponse;
+import com.sudam.domain.report.dto.response.ReportResponse;
 import com.sudam.domain.report.dto.response.ReportSendResponse;
 import com.sudam.domain.report.entity.SoftenedSentence;
 import com.sudam.domain.report.enums.AiStatus;
@@ -32,6 +33,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
@@ -64,15 +66,16 @@ class ReportControllerTest {
     @MockitoBean private ReportSendService reportSendService;
 
     @Test
-    @DisplayName("리포트 목록은 200 · REPORT200_5이고 리포트마다 발송 상태 · 시각을 내려준다")
+    @DisplayName("리포트 목록은 200 · REPORT200_5이고 리포트마다 기간 · 발송 상태 · 시각을 내려준다")
     void 리포트_목록_조회() throws Exception {
         // given
         given(reportService.listDeliveries(TEACHER_ID)).willReturn(new ReportDeliveryListResponse(List.of(
-                new ReportDeliveryListResponse.Item(22L, 4L, "박지후", YearMonth.of(2026, 9), ReportStatus.SENT,
-                        LocalDateTime.of(2026, 10, 1, 9, 20, 0), LocalDateTime.of(2026, 10, 1, 21, 5, 0),
-                        LocalDateTime.of(2026, 9, 30, 21, 0, 0)),
-                new ReportDeliveryListResponse.Item(21L, 3L, "윤서아", YearMonth.of(2026, 9), ReportStatus.GENERATED,
-                        null, null, LocalDateTime.of(2026, 9, 29, 20, 0, 0)))));
+                new ReportDeliveryListResponse.Item(22L, 4L, "박지후", YearMonth.of(2026, 9),
+                        new ReportResponse.Period(LocalDate.of(2026, 9, 14), LocalDate.of(2026, 9, 30)),
+                        ReportStatus.SENT, LocalDateTime.of(2026, 10, 1, 9, 20, 0),
+                        LocalDateTime.of(2026, 10, 1, 21, 5, 0), LocalDateTime.of(2026, 9, 30, 21, 0, 0)),
+                new ReportDeliveryListResponse.Item(21L, 3L, "윤서아", YearMonth.of(2026, 9), null,
+                        ReportStatus.GENERATED, null, null, LocalDateTime.of(2026, 9, 29, 20, 0, 0)))));
 
         // when & then
         mockMvc.perform(get("/api/v1/reports/deliveries").with(teacher()))
@@ -84,10 +87,13 @@ class ReportControllerTest {
                 .andExpect(jsonPath("$.result.items[0].tutoringId").value(4))
                 .andExpect(jsonPath("$.result.items[0].studentName").value("박지후"))
                 .andExpect(jsonPath("$.result.items[0].settlementMonth").value("2026-09"))
+                .andExpect(jsonPath("$.result.items[0].period.startDate").value("2026-09-14"))
+                .andExpect(jsonPath("$.result.items[0].period.endDate").value("2026-09-30"))
                 .andExpect(jsonPath("$.result.items[0].status").value("SENT"))
                 .andExpect(jsonPath("$.result.items[0].sentAt").value("2026-10-01T09:20:00"))
                 .andExpect(jsonPath("$.result.items[0].viewedAt").value("2026-10-01T21:05:00"))
                 .andExpect(jsonPath("$.result.items[0].createdAt").value("2026-09-30T21:00:00"))
+                .andExpect(jsonPath("$.result.items[1].period").doesNotExist())
                 .andExpect(jsonPath("$.result.items[1].status").value("GENERATED"))
                 .andExpect(jsonPath("$.result.items[1].sentAt").doesNotExist())
                 .andExpect(jsonPath("$.result.items[1].viewedAt").doesNotExist());

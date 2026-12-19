@@ -242,6 +242,20 @@ class RecordLessonFinderTest {
                 .isEqualTo("RECORD409_4");
     }
 
+    @Test
+    @DisplayName("과외를 만든 날보다 앞 날짜면 RECORD400_5, 만든 날부터는 통과한다")
+    void 과외_시작_전_날짜() {
+        // given
+        ReflectionTestUtils.setField(tutoring, "createdAt", WEDNESDAY.atTime(10, 0));
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.checkNotBeforeStart(tutoring, WEDNESDAY.minusDays(1)))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD400_5");
+        recordLessonFinder.checkNotBeforeStart(tutoring, WEDNESDAY);
+    }
+
     // 정산한 사이클이 없으면(null) 집계 쿼리 결과가 비어 있다.
     private void givenLastSettledDate(LocalDate lastSettledDate) {
         List<TutoringLastSettledDate> rows = lastSettledDate == null

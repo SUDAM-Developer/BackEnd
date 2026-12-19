@@ -81,7 +81,7 @@ com.sudam
 │   │   ├── controller                  # PaymentRequestController(선생님), CurriculumPassController(연장), AdminPaymentController(users.is_admin)
 │   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산), SubscriptionAccessReader(과외 만들기 구독 판단)
 │   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
-│   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
+│   │   ├── event                       # PaymentRequestProcessedEvent (push/listener/PaymentPushListener가 AFTER_COMMIT으로 받아 승인 푸시)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
 │   ├── curriculum                      # 커리큘럼 AI 초안 · 보기 · 고치기 (POST /consult-students/{id}/curriculum, /curricula/{id})
 │   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser, CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
@@ -95,6 +95,10 @@ com.sudam
 │   │   │   └── message                 # ShareMessageStrategy(종류별 검증 · 메시지) 구현체 4개, ShareDraft, ShareRecipientFinder. 새 종류는 구현체만 추가
 │   │   ├── entity/LinkShare.java       # request(받는 사람, 종류, 원인)
 │   │   └── exception                   # ShareException, code/ShareErrorCode · ShareSuccessCode
+│   ├── push                            # 선생님 웹 푸시 토큰(push_tokens) 저장 · 해제 (POST · DELETE /push-tokens)
+│   │   ├── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제 REQUIRES_NEW), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출), PushNotificationService(알림 문구)
+│   │   ├── listener/PaymentPushListener # 결제 승인 이벤트 AFTER_COMMIT → 승인 푸시
+│   │   └── scheduler/PushReminderScheduler # 기록 알림(5분마다) · 미입금 알림 · 리포트 미발송 재알림(매일 09:00). 트랜잭션 없음, 시간 · 날짜 창으로 1회
 │   └── settlement                      # 정산 실행 (컨트롤러 없음. 기록 저장이 같은 트랜잭션에서 호출)
 │       ├── service                     # SettlementService.settleIfReached (MANDATORY), InvoiceAmountCalculator(순수 함수)
 │       ├── dto/SettlementResult        # 기록 저장 응답의 settlement { settled, cycleId, reportId, invoiceId }
@@ -107,9 +111,10 @@ com.sudam
     ├── entity/BaseTimeEntity.java      # createdAt / updatedAt 감사
     ├── crypto/AccountNumberConverter   # 계좌번호 AES-256-GCM JPA 변환기
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
-    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor)
+    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor), SchedulingConfig(@EnableScheduling)
     ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
+    ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
     ├── idempotency                     # @Idempotent POST의 Idempotency-Key 처리: IdempotencyFilter(요청 · 응답 래핑) → IdempotencyInterceptor → RedisIdempotencyStore(idem:{userId}:{key})
     │   └── exception                   # IdempotencyException, code/IdempotencyErrorCode (IDEMPOTENCY400_1 · 409_1 · 422_1)
@@ -215,7 +220,7 @@ GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 ·
 
 ## 설정 / 실행 전제
 
-- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절) · `OPENAI_API_KEY`(OpenAI API 키. 비우면 기동은 되고 AI 호출만 실패한다. 모델 `gpt-5.4-mini` · 응답 타임아웃 20초는 `application.yaml`의 `sudam.ai.openai`). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
+- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절) · `OPENAI_API_KEY`(OpenAI API 키. 비우면 기동은 되고 AI 호출만 실패한다. 모델 `gpt-5.4-mini` · 응답 타임아웃 20초는 `application.yaml`의 `sudam.ai.openai`) · `FCM_CREDENTIALS_BASE64`(FCM 서비스 계정 키 JSON을 Base64로. 비우면 기동은 되고 웹 푸시만 건너뛴다, 형식이 틀리면 기동 실패). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.

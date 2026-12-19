@@ -5,6 +5,7 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class ParticipantLinkService {
 
     private final ParticipantRepository participantRepository;
     private final LinkShareRepository linkShareRepository;
+    private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
     /***
@@ -74,6 +76,19 @@ public class ParticipantLinkService {
         // 바뀐 행이 있을 때만 첫 수락이다. 동시에 열려도 한 요청만 1행을 바꾸므로 기록은 1건만 남는다.
         if (participantRepository.acceptInvite(participant.getId(), now) == 1) {
             linkShareRepository.save(LinkShare.inviteAccepted(participant, now));
+            // 첫 수락일 때만 선생님께 알린다 (같은 링크를 다시 열면 바뀐 행이 0이라 보내지 않는다).
+            notifyInviteAccepted(participant);
         }
+    }
+
+    // 학생은 호칭(label)이 없어 학부모 문구에 넣으면 NPE가 나므로 학생 문구로 보낸다.
+    private void notifyInviteAccepted(Participant participant) {
+        Long teacherId = participant.getTutoring().getTeacher().getId();
+        String studentName = participant.getTutoring().getStudentName();
+        if (participant.getRole() == ParticipantRole.STUDENT) {
+            pushNotificationService.studentInviteAccepted(teacherId, studentName);
+            return;
+        }
+        pushNotificationService.inviteAccepted(teacherId, studentName, participant.getLabel());
     }
 }

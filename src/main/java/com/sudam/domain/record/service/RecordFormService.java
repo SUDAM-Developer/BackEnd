@@ -100,10 +100,11 @@ public class RecordFormService {
      */
     public RecordFormResponse getRecordFormByDate(Long teacherId, Long tutoringId, LocalDate date) {
 
-        // 1. 과외 조회 · 정산 날짜 검사(RECORD409_4) · 진행 중 사이클(RECORD409_2)
+        // 1. 과외 조회 · 과외 시작 전 날짜(RECORD400_5) · 정산 날짜 검사(RECORD409_4) · 진행 중 사이클(RECORD409_2)
         Tutoring tutoring = tutoringRepository.findById(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
+        recordLessonFinder.checkNotBeforeStart(tutoring, date);
         recordLessonFinder.checkNotSettled(tutoring, date);
         Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
                 .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));

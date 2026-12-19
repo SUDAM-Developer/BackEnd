@@ -204,8 +204,23 @@ class TutoringRecordServiceTest {
         assertThat(extra.getStatus()).isEqualTo(SessionStatus.COMPLETED);
         assertThat(extra.getIsRecognized()).isTrue();
         assertThat(extra.getCycle()).isSameAs(cycle);
+        verify(recordLessonFinder).checkNotBeforeStart(tutoring, monday);
         verify(recordLessonFinder).checkNotSettled(tutoring, monday);
         verify(recordLessonFinder, never()).find(any(), any());
+    }
+
+    @Test
+    @DisplayName("추가 회차 날짜에 이미 기록한 회차가 있으면 RECORD409_7이고 저장하지 않는다 (두 번 눌러도 인정 회차는 하나)")
+    void 추가_회차_같은_날_기록_있음() {
+        // given
+        LocalDate monday = WEDNESDAY.minusDays(2);
+        givenTutoring();
+        given(sessionRepository.existsByTutoringIdAndSessionDateAndStatus(TUTORING_ID, monday, SessionStatus.COMPLETED))
+                .willReturn(true);
+
+        // when & then
+        assertRecordError(TEACHER_ID, extraRequest(monday), "RECORD409_7");
+        verify(sessionRepository, never()).save(any());
     }
 
     @Test
@@ -361,7 +376,7 @@ class TutoringRecordServiceTest {
         givenTextbook();
         SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
         report.reviewComment("이번 달도 잘 따라왔어요.", LocalDateTime.of(2026, 9, 30, 20, 0));
-        given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
 
         // when
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
@@ -389,7 +404,7 @@ class TutoringRecordServiceTest {
         LocalDateTime sentAt = LocalDateTime.of(2026, 9, 30, 20, 0);
         report.reviewComment("이번 달도 잘 따라왔어요.", sentAt);
         report.markSent(sentAt);
-        given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
 
         // when
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
@@ -456,7 +471,7 @@ class TutoringRecordServiceTest {
     }
 
     private void givenTutoring() {
-        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
     }
 
     // 과외 조회와 회차 검사를 통과한 저장 전 정규 회차.
