@@ -25,7 +25,7 @@
 **프로필 등록 · 수정** — 요청 `{ name: 2~10자, subjects: [ENGLISH|MATH|KOREAN|SCIENCE|SOCIAL|OTHER] (1개 이상), subjectOther: 20자 이내, OTHER일 때 필수 }`. 응답 등록 `{ createdAt }`, 수정 `{ updatedAt }`. 약관 동의 여부는 검사하지 않는다.
 - `COMMON400` 검증 실패 / `USER400_2` OTHER인데 `subjectOther` 없음 / 등록: `USER404_1`, `USER409_1` 이미 있음 / 수정: `USER404_2` 프로필 없음
 
-**설정 조회** — `notification`만 알림 도메인 전까지 고정 기본값이고 나머지는 DB 값이다. 결제 · 이용권 상태 계산은 [payment.md](./payment.md#상태-계산-저장하지-않음). 에러 `USER404_2`.
+**설정 조회** — 모든 값은 DB 값이다. 결제 · 이용권 상태 계산은 [payment.md](./payment.md#상태-계산-저장하지-않음). 에러 `USER404_2`.
 
 ```json
 {
@@ -37,9 +37,11 @@
     "items": [ { "passId": 1, "status": "AVAILABLE", "expiresAt": "2027-01-14T15:02:00", "extended": false, "extendable": true, "usedStudentName": null } ]
   },
   "subscription": { "status": "ACTIVE", "nextBillingOn": "2027-01-14", "hasPendingRequest": false },
-  "notification": { "sentCount": 0, "pushEnabled": false }
+  "notification": { "sentCount": 12, "pushEnabled": true }
 }
 ```
+
+`notification.sentCount`는 '발송 기록 N건'으로, 내 공유 기록 중 `SENT` · `VIEWED` 건수다. [발송 기록](./share.md#발송-기록-조회--get-apiv1sharestab-200-share200_3)의 보냄 + 확인함 탭 합과 같고, 발송 전(`REQUESTED`) · 보내지 않기(`DISMISSED`)는 세지 않는다. `notification.pushEnabled`는 홈 화면 알림 상태로, 해제되지 않은 [푸시 토큰](./push.md)이 하나라도 있으면 `true`다. 기기를 구분하지 않는 계정 기준이다.
 
 `subjects[].name`은 `OTHER`면 `subjectOther` 값. `intro.status`는 `UNLOCKED` 전문 열림 · `PENDING` 묶음 승인 대기 · `DIAGNOSED` 무료 진단만 봄 · `NONE` 없음이고, 계산 규칙은 [소개서 API](./intro.md#조회-응답)와 같다. `curriculumPass.items[]`는 이용권 전체(만료가 가까운 순)이고 `nearestExpiresAt`은 사용 가능한 것 중 가장 이른 기한이다. `hasPendingRequest`는 이용권 쪽이 묶음 · 이용권 결제, 구독 쪽이 구독 결제의 승인 대기 여부다.
 
