@@ -6,12 +6,14 @@ import com.sudam.domain.payment.exception.PaymentException;
 import com.sudam.domain.payment.exception.code.PaymentErrorCode;
 import com.sudam.domain.payment.repository.CurriculumPassRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -33,6 +35,7 @@ public class CurriculumPassService {
         LocalDateTime now = LocalDateTime.now(clock);
 
         pass.extend(now);
+        log.info("[이용권 연장] passId={}", passId);
         return CurriculumPassResponse.of(pass, now);
     }
 }

@@ -40,7 +40,12 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleProjectException(ProjectException e){
 
         BaseErrorCode errorCode = e.getErrorCode();
-        log.warn("[프로젝트 지정 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage());
+        // 서버 문제(5xx)는 발생 위치를 알아야 해서 스택 트레이스와 함께 error로, 클라이언트 잘못(4xx)은 warn 한 줄로 남긴다.
+        if (errorCode.getStatus().is5xxServerError()) {
+            log.error("[프로젝트 지정 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage(), e);
+        } else {
+            log.warn("[프로젝트 지정 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage());
+        }
 
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ApiResponse.onFailure(errorCode));
@@ -60,7 +65,8 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
         });
 
         BaseErrorCode errorCode = resolveErrorCode(status);
-        log.warn("[요청 DTO 지정 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage());
+        // 어느 필드가 왜 틀렸는지 남긴다. 입력값이 아니라 필드명과 검증 메시지라 개인정보가 들어가지 않는다.
+        log.warn("[요청 DTO 지정 예외] code={}, errors={}", errorCode.getCode(), errors);
 
         return ResponseEntity.status(status).headers(headers)
                 .body(ApiResponse.onFailure(errorCode, errors));
@@ -81,7 +87,7 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
         errors.put(Objects.requireNonNullElse(name, "unknown"), "타입이 올바르지 않습니다.");
 
         BaseErrorCode errorCode = resolveErrorCode(status);
-        log.warn("[요청 단일 파라미터 타입 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage());
+        log.warn("[요청 단일 파라미터 타입 예외] code={}, errors={}", errorCode.getCode(), errors);
 
         return ResponseEntity.status(status).headers(headers)
                 .body(ApiResponse.onFailure(errorCode, errors));
@@ -101,7 +107,7 @@ public class GeneralExceptionHandler extends ResponseEntityExceptionHandler {
         });
 
         BaseErrorCode errorCode = resolveErrorCode(status);
-        log.warn("[요청 단일 파라미터 검증 예외] code={}, message={}", errorCode.getCode(), errorCode.getMessage());
+        log.warn("[요청 단일 파라미터 검증 예외] code={}, errors={}", errorCode.getCode(), errors);
 
         return ResponseEntity.status(status).headers(headers)
                 .body(ApiResponse.onFailure(errorCode, errors));

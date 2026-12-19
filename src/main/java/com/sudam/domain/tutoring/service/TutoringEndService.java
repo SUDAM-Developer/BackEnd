@@ -33,6 +33,7 @@ import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.global.exception.ProjectException;
 import com.sudam.global.exception.code.GeneralErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +49,7 @@ import java.util.Set;
  * 그 회차를 가리키는 시간 바꾸기 이력 · 보강 요청을 FK 순서대로 지운다. 종료일 뒤의 계산 회차는 계산기가 만들지 않는다.
  * 종료한 과외는 {@code LessonCalendar.findLesson}이 회차를 찾지 않아 새 기록이 불가하다 (피그마 S13 '새 기록 불가').
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -117,6 +119,7 @@ public class TutoringEndService {
             sessionRepository.deleteAllByIdIn(scheduledIds);
         }
 
+        log.info("[과외 종료] tutoringId={}, finalReport={}", tutoringId, createFinalReport);
         return new TutoringEndResponse(tutoringId, tutoring.getStatus(), now, linkExpiresAt, settlement);
     }
 

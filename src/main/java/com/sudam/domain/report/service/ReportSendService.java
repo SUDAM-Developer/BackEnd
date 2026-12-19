@@ -10,6 +10,7 @@ import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.service.LinkShareRecorder;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
  * 정산 리포트 발송 확인 서비스. 프론트가 카카오톡 공유 창을 띄운 뒤 호출한다.
  * 공유 정보 생성(POST /shares)이 남긴 REQUESTED 공유도 여기서 SENT로 바꾼다. 카카오 웹훅은 UT 이후.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -50,6 +52,7 @@ public class ReportSendService {
         invoiceRepository.findActiveByReportIdForUpdate(reportId).ifPresent(invoice -> invoice.markNotified(now));
         // 공유 정보를 만들 때 남긴 REQUESTED 공유도 보낸 것으로 바꾼다 (웹훅 전에는 이 확인이 발송 증거다).
         linkShareRecorder.markSentByTeacher(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, reportId, now);
+        log.info("[리포트 발송] reportId={}, tutoringId={}", reportId, report.getTutoring().getId());
         return ReportSendResponse.from(report);
     }
 }

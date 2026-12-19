@@ -16,6 +16,7 @@ import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.global.exception.ProjectException;
 import com.sudam.global.exception.code.GeneralErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ import java.util.Optional;
  * 수업료 바꾸기 (2.5.1 · 7.2.1). 지금 사이클 정산은 그대로 두고 다음 사이클부터 새 금액이 적용되도록 정책 이력 행을 남긴다.
  * 선불의 다음 사이클 청구는 정산 때 새 사이클 정책으로 만들어지므로 여기서 청구를 건드리지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -71,6 +73,8 @@ public class TutoringPolicyService {
             saved = tutoringPolicyRepository.save(TutoringPolicy.scheduleFrom(currentPolicy, nextCycleNo, tuitionFee));
         }
 
+        log.info("[교육비 변경 예약] tutoringId={}, policyId={}, fromCycleNo={}, tuitionFee={}",
+                tutoringId, saved.getId(), nextCycleNo, tuitionFee);
         return new TuitionChangeResponse(saved.getId(), nextCycleNo, nextCycleStartFinder.find(tutoring).orElse(null),
                 tuitionFee, currentPolicy.getTuitionFee(), Invoice.unitPriceOf(saved), scheduled.isPresent());
     }

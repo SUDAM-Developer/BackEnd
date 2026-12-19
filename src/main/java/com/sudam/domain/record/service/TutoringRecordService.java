@@ -33,6 +33,7 @@ import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,7 @@ import java.util.stream.Collectors;
  * (저장 전 정규 회차는 회차 행을 새로 만들고, 저장된 예정 회차는 그 행을 완료로 바꾼다),
  * 정산 회차를 채웠으면 같은 트랜잭션에서 정산까지 실행한 뒤 사이클 진행 현황과 정산 결과를 돌려준다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -150,6 +152,10 @@ public class TutoringRecordService {
         //     같은 트랜잭션이라 정산 쪽 조회에도 방금 저장한 회차가 보인다.
         SettlementResult settlement = settlementService.settleIfReached(tutoringId);
 
+        // 정산 문의('왜 정산이 안 됐어요?')에 답할 수 있게 회차 · 정산 결과를 남긴다. 기록 내용(메모 · 숙제)은 남기지 않는다.
+        log.info("[수업 기록] tutoringId={}, sessionId={}, cycleNo={}, noInCycle={}, settled={}, reportId={}, invoiceId={}",
+                tutoringId, session.getId(), cycle.getCycleNo(), noInCycle, settlement.settled(),
+                settlement.reportId(), settlement.invoiceId());
         return SaveRecordResponse.of(session.getId(), noInCycle, cycle.getCycleNo(), recognized.size(),
                 settlementSessionCount, settlement);
     }
@@ -199,6 +205,7 @@ public class TutoringRecordService {
             found.resetReview();
         });
 
+        log.info("[수업 기록 수정] sessionId={}, reportRecalculated={}", sessionId, unsent.isPresent());
         return new UpdateRecordResponse(sessionId, unsent.isPresent());
     }
 

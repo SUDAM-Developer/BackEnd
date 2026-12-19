@@ -1,6 +1,7 @@
 package com.sudam.global.ai;
 
 import com.sudam.global.ai.exception.AiException;
+import com.sudam.global.logging.MdcTaskDecorator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
@@ -10,6 +11,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +38,8 @@ public class AiRetry implements DisposableBean {
 
     private final Clock clock;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    // 다시 만들기 스레드의 로그(AI 호출 실패 등)도 원래 요청의 traceId · userId로 묶이게 MDC를 넘긴다.
+    private final Executor mdcExecutor = task -> executor.execute(MdcTaskDecorator.wrap(task));
 
     public AiRetry(Clock clock) {
         this.clock = clock;
@@ -66,7 +70,7 @@ public class AiRetry implements DisposableBean {
         }
 
         List<String> firstProblems = problems;
-        CompletableFuture<T> retry = CompletableFuture.supplyAsync(() -> attempt.apply(firstProblems), executor);
+        CompletableFuture<T> retry = CompletableFuture.supplyAsync(() -> attempt.apply(firstProblems), mdcExecutor);
         try {
             T second = retry.get(remaining, TimeUnit.MILLISECONDS);
             List<String> secondProblems = check.apply(second);

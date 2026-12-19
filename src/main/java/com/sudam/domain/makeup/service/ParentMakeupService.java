@@ -14,6 +14,7 @@ import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.repository.SessionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +22,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -82,6 +84,9 @@ public class ParentMakeupService {
                 }
             }
         }
+        // 학부모는 MDC에 userId가 없어 참여자 ID를 남긴다. 링크 토큰은 남기지 않는다.
+        log.info("[학부모 보강 답변] makeupRequestId={}, participantId={}, choice={}, status={}",
+                makeupRequestId, parent.getId(), answer.choice(), makeupRequest.getStatus());
         return ParentMakeupResponse.of(makeupRequest, now);
     }
 

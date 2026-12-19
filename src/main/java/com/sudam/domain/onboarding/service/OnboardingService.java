@@ -30,6 +30,7 @@ import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,7 @@ import java.util.List;
  *
  * <p>② 학생 정보는 커리큘럼을 받으면(#149), ③은 [이 커리큘럼으로 과외 만들기]를 누르면, ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -73,6 +75,7 @@ public class OnboardingService {
         TeacherProfile profile = teacherProfileRepository.findById(teacherId)
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
         profile.chooseStage(stage);
+        log.info("[가입 단계 선택] stage={}", stage);
         return toResponse(profile);
     }
 

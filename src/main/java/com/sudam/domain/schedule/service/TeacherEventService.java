@@ -16,6 +16,7 @@ import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,7 @@ import java.util.Objects;
  * 선생님 일정 추가 · 수정 · 삭제 (5.1.3). 회차 · 정산에는 영향이 없다.
  * 공유를 켜면 링크가 있는 학부모마다 발송 기록 '일정 공유'를 남긴다 (ERD teacher_events).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -54,6 +56,7 @@ public class TeacherEventService {
         TeacherEvent event = eventRepository.save(TeacherEvent.create(teacher, tutoring, request.category(),
                 request.date(), request.normalizedMemo(), request.shareWithParent()));
         recordShares(parents, event);
+        log.info("[일정 추가] eventId={}", event.getId());
         return TeacherEventResponse.from(event);
     }
 
@@ -84,6 +87,7 @@ public class TeacherEventService {
     @Transactional
     public void delete(Long teacherId, Long eventId) {
         findOwnEvent(teacherId, eventId).delete(LocalDateTime.now(clock));
+        log.info("[일정 삭제] eventId={}", eventId);
     }
 
     private TeacherEvent findOwnEvent(Long teacherId, Long eventId) {

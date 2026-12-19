@@ -22,6 +22,7 @@ import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -101,6 +103,8 @@ public class MakeupRequestService {
                 sessionRepository.getReferenceById(canceledSessionId), toCandidates(lesson, candidates),
                 LocalDateTime.now(clock)));
 
+        log.info("[보강 요청] tutoringId={}, makeupRequestId={}, canceledSessionId={}",
+                tutoringId, request.getId(), canceledSessionId);
         return new CreateMakeupResponse(request.getId(), canceledSessionId);
     }
 
@@ -129,6 +133,7 @@ public class MakeupRequestService {
                 .map(MakeupShareSentAt::sentAt)
                 .orElse(null);
         request.resend(toCandidates(lesson, candidates), now, lastSharedAt);
+        log.info("[보강 후보 다시 보냄] makeupRequestId={}, candidateCount={}", makeupRequestId, candidates.size());
     }
 
     // 후보마다 휴강한 회차의 수업 길이로 종료 시각을 정한다.

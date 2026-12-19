@@ -44,6 +44,7 @@ import com.sudam.global.exception.ProjectException;
 import com.sudam.global.exception.code.GeneralErrorCode;
 import com.sudam.global.util.SchoolYear;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +61,7 @@ import java.util.Set;
 /**
  * 과외 만들기. 과외 · 일정 · 교재 · 정책 · 설정 · 사이클 1 · 참여자 · (선불) 첫 청구를 한 트랜잭션으로 만든다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TutoringCreateService {
@@ -135,6 +137,7 @@ public class TutoringCreateService {
         curriculum.ifPresent(found -> curriculumLinker.link(found, tutoring, now));
         boolean isFirstTutoring = teacher.markFirstTutoringCreated(now);
         TutoringCreateResponse.FirstLesson firstLesson = findFirstLesson(tutoring, today);
+        log.info("[과외 생성] tutoringId={}, policyId={}, cycleId={}", tutoring.getId(), policy.getId(), cycle.getId());
 
         return new TutoringCreateResponse(
                 tutoring.getId(),
