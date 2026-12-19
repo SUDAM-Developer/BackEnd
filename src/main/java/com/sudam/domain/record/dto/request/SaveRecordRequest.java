@@ -23,6 +23,9 @@ public record SaveRecordRequest(
         Long scheduleId,
         LocalDate originalDate,
 
+        // 실제 수업한 날짜. 회차 참조 없이 이것만 보내면 추가 회차다.
+        LocalDate recordDate,
+
         @NotEmpty(message = "교재 진도를 하나 이상 입력해 주세요.")
         @Size(max = 5, message = "교재는 5개까지 기록할 수 있습니다.")
         List<@Valid ProgressRequest> progress,
@@ -56,9 +59,14 @@ public record SaveRecordRequest(
     }
 
     // LessonRef 생성자가 던지기 전에 400으로 막는다. 결과 키는 lessonRef다.
-    @AssertTrue(message = "sessionId 또는 (scheduleId, originalDate) 중 하나만 보내 주세요.")
+    @AssertTrue(message = "sessionId · (scheduleId, originalDate) · recordDate 중 하나만 보내 주세요.")
     public boolean isLessonRef() {
-        return LessonRef.isValid(sessionId, scheduleId, originalDate);
+        return isExtra() || LessonRef.isValid(sessionId, scheduleId, originalDate);
+    }
+
+    // 회차 참조 없이 날짜만 보내면 추가 회차다.
+    public boolean isExtra() {
+        return sessionId == null && scheduleId == null && originalDate == null && recordDate != null;
     }
 
     public LessonRef toLessonRef() {

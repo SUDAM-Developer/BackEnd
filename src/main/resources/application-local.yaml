@@ -23,5 +23,5 @@ app:
     # 캘린더 구독 ICS 피드 주소의 앞부분 (백엔드). 캘린더 앱이 직접 가져가므로 프론트 주소가 아니다. 뒤에 /cal/{token}.ics를 붙인다
     feed-base-url: http://localhost:8080
   link:
-    # 카카오톡 공유 메시지의 링크 화면 주소 (프론트). 뒤에 /l/{token}/reports/{id} · /l/{token}/invoices/{id}를 붙인다
+    # 카카오톡 공유 메시지의 링크 화면 주소 (프론트). 뒤에 /l/{token}/reports/{id} · /l/{token}/invoices/{id}, 학생은 /s/{token}을 붙인다
     base-url: http://localhost:8081

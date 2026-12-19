@@ -8,6 +8,7 @@ import com.sudam.domain.user.dto.response.ProfileCreateResponse;
 import com.sudam.domain.user.dto.response.ProfileUpdateResponse;
 import com.sudam.domain.user.dto.response.SettingsResponse;
 import com.sudam.domain.user.dto.response.TermsAgreementResponse;
+import com.sudam.domain.user.dto.response.WithdrawalCheckResponse;
 import com.sudam.domain.user.exception.code.UserSuccessCode;
 import com.sudam.domain.user.service.UserService;
 import com.sudam.global.ApiResponse;
@@ -60,6 +61,15 @@ public class UserController {
         cookieUtil.deleteRefreshTokenCookie(response);
 
         return ApiResponse.onSuccess(UserSuccessCode.WITHDRAWN);
+    }
+
+    @Operation(summary = "탈퇴 전 확인",
+            description = "탈퇴 시트 경고 박스용. 입금 확인 대기 청구(학생 이름 · 남은 금액)와 수담 결제 승인 대기 · 구독 이용 중 · "
+                    + "남은 이용권 여부를 돌려준다.")
+    @GetMapping("/me/withdrawal-check")
+    public ApiResponse<WithdrawalCheckResponse> getWithdrawalCheck(@AuthenticationPrincipal CustomOAuth2User principal) {
+        return ApiResponse.onSuccess(UserSuccessCode.WITHDRAWAL_CHECK_FOUND,
+                userService.getWithdrawalCheck(principal.getUserId()));
     }
 
     @Operation(summary = "내 정보 조회", description = "역할 · 이름 · 온보딩 상태를 돌려준다. 이름은 프로필이 없으면 null.")

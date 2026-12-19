@@ -2,6 +2,8 @@ package com.sudam.domain.invoice.repository;
 
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
+import com.sudam.domain.report.enums.ReportStatus;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -64,6 +66,22 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             """)
     List<Invoice> findAllByTutoringIdAndStatusIn(@Param("tutoringId") Long tutoringId,
                                                  @Param("statuses") Collection<InvoiceStatus> statuses);
+
+    // 선생님 미입금 알림(#163) 대상: 알림을 켠 수업 중 과외의 아직 안 보낸 입금 대기 청구 중 학부모에게 보이는 것
+    // (리포트 없는 청구이거나 리포트를 보낸 청구, 학부모 교육비 링크와 같은 기준). 과외를 함께 가져온다.
+    @Query("""
+            select i from Invoice i join fetch i.tutoring t
+            where i.status = :status
+              and i.reminderSentAt is null
+              and t.status = :tutoringStatus
+              and t.deletedAt is null
+              and exists (select s from TutoringSetting s where s.tutoring = t and s.unpaidReminderEnabled = true)
+              and (i.reportId is null
+                   or exists (select r from SettlementReport r where r.id = i.reportId and r.status = :sentStatus))
+            """)
+    List<Invoice> findUnpaidReminderTargets(@Param("status") InvoiceStatus status,
+                                            @Param("tutoringStatus") TutoringStatus tutoringStatus,
+                                            @Param("sentStatus") ReportStatus sentStatus);
 
     // 사이클을 청구한 청구 중 취소되지 않은 최신 것 (선불 이번 사이클 청구: FIRST 또는 NEXT). 수업 종료에 쓴다.
     Optional<Invoice> findFirstByBilledCycleIdAndStatusNotOrderByIdDesc(Long billedCycleId, InvoiceStatus status);

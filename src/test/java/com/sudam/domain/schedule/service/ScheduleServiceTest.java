@@ -1,6 +1,10 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.cycle.entity.Cycle;
+import com.sudam.domain.makeup.entity.MakeupCandidate;
+import com.sudam.domain.makeup.entity.MakeupRequest;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
+import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.payment.PaymentFixtures;
@@ -12,7 +16,10 @@ import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.schedule.enums.LessonAction;
 import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.schedule.exception.ScheduleException;
+import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.entity.SessionTimeChange;
 import com.sudam.domain.session.enums.TimeChangeStatus;
 import com.sudam.domain.session.repository.SessionTimeChangeRepository;
@@ -83,6 +90,8 @@ class ScheduleServiceTest {
     @Mock private TeacherEventRepository eventRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private SessionTimeChangeRepository timeChangeRepository;
+    @Mock private SessionRepository sessionRepository;
+    @Mock private MakeupRequestRepository makeupRequestRepository;
 
     private ScheduleService scheduleService;
     private Tutoring seoa;
@@ -92,7 +101,8 @@ class ScheduleServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(NOW).atZone(SEOUL).toInstant(), SEOUL);
         scheduleService = new ScheduleService(tutoringRepository, lessonCalendar, sessionRecordRepository,
-                tutoringScheduleRepository, eventRepository, participantRepository, timeChangeRepository, clock);
+                tutoringScheduleRepository, eventRepository, participantRepository, timeChangeRepository,
+                sessionRepository, makeupRequestRepository, clock);
         seoa = tutoring(SEOA_ID, "김서아", List.of(Subject.MATH));
         doyun = tutoring(DOYUN_ID, "이도윤", List.of(Subject.MATH, Subject.ENGLISH));
     }
@@ -461,6 +471,130 @@ class ScheduleServiceTest {
             assertThat(response.students()).isEmpty();
             assertThat(response.days()).isEmpty();
         }
+    }
+
+    @Nested
+    @DisplayName("daily 휴강 카드의 사유 · 보강")
+    class CanceledLesson {
+
+        // 지난 월요일 18:00 휴강 회차 하나를 그날 목록으로 본다.
+        private final LocalDate monday = TODAY.minusDays(2);
+        private final Long canceledId = 102L;
+
+        @BeforeEach
+        void givenCanceledMonday() {
+            LessonSlot canceled = stored(canceledId, SEOA_ID, SEOA_SCHEDULE_ID, monday, 18, 0, SessionType.REGULAR,
+                    SessionStatus.CANCELED, false);
+            givenActiveTutorings(seoa);
+            given(lessonCalendar.lessonsOf(List.of(seoa), monday, monday)).willReturn(List.of(canceled));
+            given(lessonCalendar.timelines(List.of(seoa), TODAY)).willReturn(Map.of(SEOA_ID, timeline(seoa, 8,
+                    List.of())));
+            given(sessionRecordRepository.findRecordedSessionIds(anyCollection())).willReturn(Set.of());
+            given(sessionRepository.findAllById(Set.of(canceledId))).willReturn(List.of(canceledSession()));
+        }
+
+        @Test
+        @DisplayName("보강 요청이 없는 휴강은 사유만 있고 makeup은 null이다")
+        void 보강_요청_없음() {
+            // given
+            given(makeupRequestRepository.findAllByCanceledSessionIdIn(Set.of(canceledId))).willReturn(List.of());
+
+            // when
+            DailyScheduleResponse.Lesson lesson = onlyLesson();
+
+            // then
+            assertThat(lesson.cancelReason()).isEqualTo(CancelReason.TEACHER);
+            assertThat(lesson.makeup()).isNull();
+        }
+
+        @Test
+        @DisplayName("고를 수 있는 후보가 남은 선택 대기 보강은 날짜 없이 SENT · 만료 아님이다")
+        void 보강_선택_대기() {
+            // given — 후보 내일 20:00
+            MakeupRequest sent = makeupRequest(501L, TODAY.plusDays(1));
+            given(makeupRequestRepository.findAllByCanceledSessionIdIn(Set.of(canceledId))).willReturn(List.of(sent));
+
+            // when
+            DailyScheduleResponse.Lesson lesson = onlyLesson();
+
+            // then
+            assertThat(lesson.cancelReason()).isEqualTo(CancelReason.TEACHER);
+            assertThat(lesson.makeup()).isEqualTo(
+                    new DailyScheduleResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null, false));
+        }
+
+        @Test
+        @DisplayName("학부모가 고른 보강은 보강 회차의 날짜 · 시작 시각을 준다")
+        void 보강_날짜_확정() {
+            // given
+            MakeupRequest selected = makeupRequest(502L, TODAY.plusDays(1));
+            selected.select(null, Session.scheduleMakeup(seoa, TODAY.plusDays(1), LocalTime.of(20, 0),
+                    LocalTime.of(21, 30)), TODAY.atTime(9, 0));
+            given(makeupRequestRepository.findAllByCanceledSessionIdIn(Set.of(canceledId)))
+                    .willReturn(List.of(selected));
+
+            // when
+            DailyScheduleResponse.Lesson lesson = onlyLesson();
+
+            // then
+            assertThat(lesson.makeup()).isEqualTo(new DailyScheduleResponse.Makeup(502L,
+                    MakeupRequestStatus.SELECTED, TODAY.plusDays(1), LocalTime.of(20, 0), false));
+        }
+
+        @Test
+        @DisplayName("후보 시작 시각이 모두 지난 선택 대기 보강은 isExpired다")
+        void 보강_후보_만료() {
+            // given — 후보 오늘 16:00 (지금 17:00)
+            MakeupRequest expired = withId(MakeupRequest.send(canceledSession(), List.of(
+                    new MakeupCandidate(TODAY, LocalTime.of(16, 0), LocalTime.of(17, 30))),
+                    TODAY.minusDays(1).atTime(9, 0)), 503L);
+            given(makeupRequestRepository.findAllByCanceledSessionIdIn(Set.of(canceledId)))
+                    .willReturn(List.of(expired));
+
+            // when
+            DailyScheduleResponse.Lesson lesson = onlyLesson();
+
+            // then
+            assertThat(lesson.makeup()).isEqualTo(
+                    new DailyScheduleResponse.Makeup(503L, MakeupRequestStatus.SENT, null, null, true));
+        }
+
+        private DailyScheduleResponse.Lesson onlyLesson() {
+            return scheduleService.daily(TEACHER_ID, monday, null).sessions().getFirst();
+        }
+
+        private Session canceledSession() {
+            return withId(Session.cancelRegular(seoa, null, null, monday, CancelReason.TEACHER, false,
+                    monday.atTime(10, 0)), canceledId);
+        }
+
+        // 후보 date 20:00 하나
+        private MakeupRequest makeupRequest(Long id, LocalDate candidateDate) {
+            return withId(MakeupRequest.send(canceledSession(), List.of(
+                    new MakeupCandidate(candidateDate, LocalTime.of(20, 0), LocalTime.of(21, 30))),
+                    TODAY.atTime(9, 0)), id);
+        }
+    }
+
+    @Test
+    @DisplayName("휴강 카드가 없으면 휴강 사유 · 보강 요청을 읽지 않는다")
+    void 휴강이_없으면_보강_조회_안_함() {
+        // given
+        LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
+        givenActiveTutorings(seoa);
+        given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
+        givenTimelines(timeline(seoa, 8, List.of(today)));
+
+        // when
+        DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, null, null);
+
+        // then
+        assertThat(response.sessions()).singleElement().satisfies(lesson -> {
+            assertThat(lesson.cancelReason()).isNull();
+            assertThat(lesson.makeup()).isNull();
+        });
+        then(sessionRepository).should(never()).findAllById(any());
+        then(makeupRequestRepository).should(never()).findAllByCanceledSessionIdIn(anyCollection());
     }
 
     private void givenActiveTutorings(Tutoring... tutorings) {

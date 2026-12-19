@@ -18,7 +18,7 @@ import java.util.Objects;
 
 /**
  * 정산 리포트(T-14)의 교육비 안내 조회와 교육비 수정.
- * 두 API가 같은 응답 변환(ReportInvoiceResponse.of)을 쓴다.
+ * 두 API가 같은 응답 변환(toResponse → ReportInvoiceResponse.from)을 쓴다.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,6 +27,7 @@ public class ReportInvoiceService {
 
     private final InvoiceRepository invoiceRepository;
     private final SettlementReportRepository settlementReportRepository;
+    private final PreviousUnpaidAmountReader previousUnpaidAmountReader;
 
     /***
      * 함수 기능: 정산 리포트에 붙은 취소 안 된 청구의 교육비 안내를 만든다.
@@ -38,7 +39,7 @@ public class ReportInvoiceService {
      */
     public ReportInvoiceResponse getReportInvoice(Long teacherId, Long reportId) {
         return invoiceRepository.findActiveByReportIdAndTeacherId(reportId, teacherId)
-                .map(ReportInvoiceResponse::from)
+                .map(this::toResponse)
                 .orElseThrow(() -> new InvoiceException(InvoiceErrorCode.INVOICE_NOT_FOUND));
     }
 
@@ -62,7 +63,12 @@ public class ReportInvoiceService {
         validateReportNotSent(invoice);
         invoice.adjustAmount(request.amount(), request.reason(), AdjustedBy.TEACHER);
 
-        return ReportInvoiceResponse.from(invoice);
+        return toResponse(invoice);
+    }
+
+    // 교육비 줄 아래 '지난 미납 잔액' 별도 줄(T-14 ⑥)을 함께 채운다.
+    private ReportInvoiceResponse toResponse(Invoice invoice) {
+        return ReportInvoiceResponse.from(invoice, previousUnpaidAmountReader.read(invoice));
     }
 
     // 발송한 리포트의 교육비는 학부모가 이미 본 금액이라 바꿀 수 없다. 리포트 엔티티가 이 도메인 밖이라 adjustAmount 대신 여기서 막는다.

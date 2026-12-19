@@ -25,6 +25,7 @@ public enum TutoringErrorCode implements BaseErrorCode {
     DRAFT_NOT_FOUND(HttpStatus.NOT_FOUND, "TUTORING404_3", "저장해 둔 과외를 찾을 수 없습니다."),
     DRAFT_NOT_NEEDED(HttpStatus.CONFLICT, "TUTORING409_1", "구독 없이 바로 과외를 만들 수 있어요."),
     TUTORING_ENDED(HttpStatus.CONFLICT, "TUTORING409_2", "이미 종료된 과외입니다."),
+    GUARDIAN_CONSENT_NOT_NEEDED(HttpStatus.CONFLICT, "TUTORING409_3", "자녀 알림 동의가 필요 없는 과외입니다."),
     
     ;
 

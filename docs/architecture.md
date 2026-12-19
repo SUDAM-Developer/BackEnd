@@ -48,18 +48,20 @@ com.sudam
 │   │   ├── dto/response                # MonthlyScheduleResponse, DailyScheduleResponse
 │   │   └── exception                   # ScheduleException, code/ScheduleErrorCode · ScheduleSuccessCode
 │   ├── record                          # 수업 기록 · 회차 진도
-│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원)
-│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산), RecordFormService(기록 화면, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(두 API 공통 회차 · 상태 · 정산 검사)
+│   │   ├── controller                  # TutoringRecordController: GET .../record-form, POST .../records (과외 아래 하위 자원), SessionRecordController: PUT /sessions/{sessionId}/record
+│   │   ├── service                     # TutoringRecordService(기록 저장 → 정산, 기록 수정 → 발송 전 리포트 재계산 · 확인 해제), RecordFormService(기록 화면 · 수정 모드, 예정 회차 계산기 LessonCalendar 사용), RecordLessonFinder(회차 · 상태 · 정산 검사, findForForm은 기록한 회차를 수정 모드로)
 │   │   ├── entity                      # SessionRecord, SessionProgress (둘 다 회차를 가리킴)
 │   │   ├── enums                       # Understanding, HomeworkResult
 │   │   ├── repository                  # TextbookLastPosition: 지난 진도 조회 결과 타입
-│   │   ├── dto                         # request/SaveRecordRequest · RecordFormRequest, response/SaveRecordResponse · RecordFormResponse
+│   │   ├── dto                         # request/SaveRecordRequest · UpdateRecordRequest · RecordFormRequest, response/SaveRecordResponse · UpdateRecordResponse · RecordFormResponse
 │   │   └── exception                   # RecordException, code/RecordErrorCode · RecordSuccessCode
-│   ├── report                          # 정산 리포트 (요약 · 진도)
-│   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService)
-│   │   ├── service                     # SettlementReportFactory = 정산 포트 SettlementReportCreator 구현 (MANDATORY), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
-│   │   ├── entity                      # SettlementReport(통계 스냅샷), SettlementReportProgress(교재별 진도 표)
-│   │   ├── enums                       # ReportStatus, ReportTextbookStatus
+│   ├── report                          # 정산 리포트 (요약 · 진도 · 코멘트 · AI 코멘트 초안)
+│   │   ├── controller / service        # GET /api/v1/reports/{reportId} (ReportService), 코멘트 조회 · 저장(ReportCommentService), POST .../comment/draft
+│   │   ├── service                     # SettlementReportGenerator = 정산 포트 SettlementReportCreator 구현 (MANDATORY, 기록 부족이면 SKIPPED · 아니면 이벤트 발행) · recalculate(발송 전 기록 수정 시 재계산), ReportCalculator(순수 함수: 수행률 · 진도 라벨)
+│   │   │   └── draft                   # AI 코멘트 초안: ReportCommentGenerationService(트랜잭션 없음, 자동 생성 · 다시 만들기) → ReportCommentGenerationStore(짧은 트랜잭션) · ReportCommentPrompt(이름 · 연락처 가림) · ReportCommentDraftParser · ReportCommentInput
+│   │   ├── event                       # SettlementReportCreatedEvent → ReportCommentDraftListener(AFTER_COMMIT + @Async)
+│   │   ├── entity                      # SettlementReport(통계 스냅샷 · 코멘트 · AI 초안 상태), SettlementReportProgress(교재별 진도 표), SoftenedSentence(JSON 값 객체)
+│   │   ├── enums                       # ReportStatus, ReportTextbookStatus, AiStatus(PENDING · DONE · FAILED · SKIPPED), CommentSource
 │   │   ├── repository
 │   │   ├── dto/response/ReportResponse
 │   │   └── exception                   # ReportException, code/ReportErrorCode · ReportSuccessCode
@@ -79,13 +81,13 @@ com.sudam
 │   │   ├── controller                  # PaymentRequestController(선생님), CurriculumPassController(연장), AdminPaymentController(users.is_admin)
 │   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산), SubscriptionAccessReader(과외 만들기 구독 판단)
 │   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
-│   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
+│   │   ├── event                       # PaymentRequestProcessedEvent (push/listener/PaymentPushListener가 AFTER_COMMIT으로 받아 승인 푸시)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
 │   ├── curriculum                      # 커리큘럼 AI 초안 · 보기 · 고치기 (POST /consult-students/{id}/curriculum, /curricula/{id})
-│   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser, CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
+│   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser(쉼표 띄어쓰기 보정) · CurriculumReferenceCatalog(커리큘럼 사례 500건 → 참고 사례 3건), CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
 │   │   └── entity                      # Curriculum(상담 학생당 1개, JSON 수업 구성 · 일정 제안 · 메모 반영), CurriculumStage, CurriculumTextbook
 │   ├── intro                           # 첫 과외 소개서 (입력 · AI 생성 · 조회 · 고치기 · 복사, /api/v1/intros/me)
-│   │   ├── service                     # IntroService(AI 아닌 부분), IntroGenerationService(트랜잭션 없음: 시작 → AI 호출 → 끝/실패) → IntroGenerationStore(짧은 트랜잭션 3개), IntroPrompt · IntroFillRule(순수 함수), IntroDraftParser(응답 JSON → 8칸)
+│   │   ├── service                     # IntroService(AI 아닌 부분), IntroGenerationService(트랜잭션 없음: 시작 → AI 호출 → 끝/실패) → IntroGenerationStore(짧은 트랜잭션 3개), IntroPrompt · IntroFillRule(순수 함수), IntroDraftParser(응답 JSON → 8칸), IntroReferenceCatalog(소개서 사례 500건 → 참고 사례 3건 · N건)
 │   │   ├── entity                      # TeacherIntro(선생님당 1개, 입력 JSON · ai_status · 진단 시각), TeacherIntroSection(8칸)
 │   │   └── config/IntroProperties      # sudam.intro.* (사례 건수 N · 보통 길이 · 칸별 사용 비율)
 │   ├── share                           # 카카오톡 공유 기록(link_shares). POST /shares가 메시지를 만들고 REQUESTED를 남긴다
@@ -93,6 +95,10 @@ com.sudam
 │   │   │   └── message                 # ShareMessageStrategy(종류별 검증 · 메시지) 구현체 4개, ShareDraft, ShareRecipientFinder. 새 종류는 구현체만 추가
 │   │   ├── entity/LinkShare.java       # request(받는 사람, 종류, 원인)
 │   │   └── exception                   # ShareException, code/ShareErrorCode · ShareSuccessCode
+│   ├── push                            # 선생님 웹 푸시 토큰(push_tokens) 저장 · 해제 (POST · DELETE /push-tokens)
+│   │   ├── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제 REQUIRES_NEW), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출), PushNotificationService(알림 문구)
+│   │   ├── listener/PaymentPushListener # 결제 승인 이벤트 AFTER_COMMIT → 승인 푸시
+│   │   └── scheduler/PushReminderScheduler # 기록 알림(5분마다) · 미입금 알림 · 리포트 미발송 재알림(매일 09:00). 트랜잭션 없음, 시간 · 날짜 창으로 1회
 │   └── settlement                      # 정산 실행 (컨트롤러 없음. 기록 저장이 같은 트랜잭션에서 호출)
 │       ├── service                     # SettlementService.settleIfReached (MANDATORY), InvoiceAmountCalculator(순수 함수)
 │       ├── dto/SettlementResult        # 기록 저장 응답의 settlement { settled, cycleId, reportId, invoiceId }
@@ -105,10 +111,13 @@ com.sudam
     ├── entity/BaseTimeEntity.java      # createdAt / updatedAt 감사
     ├── crypto/AccountNumberConverter   # 계좌번호 AES-256-GCM JPA 변환기
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
-    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록)
-    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
+    ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor), SchedulingConfig(@EnableScheduling)
+    ├── kakao/KakaoUnlinkClient         # 카카오 연결 끊기(어드민 키, 연결 3초 · 응답 5초). 탈퇴 커밋 뒤 UserWithdrawnListener가 부르고 실패는 warn 로그만
+    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
+    ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
+    ├── reference                       # 인기 선생님 사례 DB 공통: CsvParser(RFC 4180) · ReferenceCsv(classpath 읽기, 깨진 줄은 경고 후 건너뜀) · GradeBand · ReferenceSubject · ReferenceSelector(과목 · 학년대가 같은 사례만 결정적 선택, 모자라면 없음). 데이터는 resources/reference/*.csv, 카탈로그는 intro · curriculum 도메인의 *ReferenceCatalog
     ├── idempotency                     # @Idempotent POST의 Idempotency-Key 처리: IdempotencyFilter(요청 · 응답 래핑) → IdempotencyInterceptor → RedisIdempotencyStore(idem:{userId}:{key})
     │   └── exception                   # IdempotencyException, code/IdempotencyErrorCode (IDEMPOTENCY400_1 · 409_1 · 422_1)
     └── security                        # 인증 인프라 (코드 enum은 domain/auth에 둔다)
@@ -129,8 +138,8 @@ com.sudam
 | AUTH | 200_1 ~ 200_2 | 400_1, 401_1 ~ 401_6 |
 | USER | 200_1 ~ 200_4, 201_1 ~ 201_2 | 400_1 ~ 400_2, 404_1 ~ 404_2, 409_1 |
 | INVOICE | 200_1 ~ 200_4, 201_1 | 404_1, 409_1 ~ 409_5 |
-| REPORT | 200_1 ~ 200_6 | 404_1, 409_1 ~ 409_2 |
-| RECORD | 201_1 | 400_1 ~ 400_3, 404_1 ~ 404_3, 409_1 ~ 409_2 |
+| REPORT | 200_1 ~ 200_7 | 404_1, 409_1 ~ 409_2 |
+| RECORD | 200_1 ~ 200_2, 201_1 | 400_1 ~ 400_4, 404_1 ~ 404_4, 409_1 ~ 409_6 |
 | PARTICIPANT | — | 404_1 (학부모 링크) |
 | SHARE | 201_1 | 400_1 ~ 400_2, 404_1, 409_1 |
 | SETTLEMENT | — | 500_1 |
@@ -196,7 +205,7 @@ POST /api/v1/auth/reissue (permitAll, Cookie refreshToken)   RTR
   rt:{userId} 없음 → AUTH401_5 / 불일치 → rt 삭제 후 AUTH401_6 / 일치 → 새 AT·RT, rt 덮어쓰기
 
 POST /api/v1/auth/logout, DELETE /api/v1/users/me
-  rt:{userId} 삭제, bl:{jti} 등록(TTL = AT 남은 시간), 쿠키 삭제. 탈퇴는 withdrawn_at 기록 + email · provider_id NULL
+  rt:{userId} 삭제, bl:{jti} 등록(TTL = AT 남은 시간), 쿠키 삭제. 탈퇴는 withdrawn_at 기록 + email · provider_id NULL + 과외 데이터 파기(`docs/api/user.md` '회원 탈퇴'), 커밋 뒤 카카오 연결 끊기(UserWithdrawnEvent → UserWithdrawnListener)
 ```
 
 ### 온보딩 · 설정
@@ -213,7 +222,7 @@ GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 ·
 
 ## 설정 / 실행 전제
 
-- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, 카카오톡 공유 웹훅 확인용. 비우면 웹훅을 모두 거절) · `OPENAI_API_KEY`(OpenAI API 키. 비우면 기동은 되고 AI 호출만 실패한다. 모델 `gpt-5.4-mini` · 응답 타임아웃 20초는 `application.yaml`의 `sudam.ai.openai`). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
+- `application.yaml`이 `optional:file:.env[.properties]`를 import한다. 키: `DB_URL` `DB_USERNAME` `DB_PASSWORD` `KAKAO_CLIENT_ID` `KAKAO_CLIENT_SECRET` `JWT_SECRET` `ACCOUNT_ENCRYPTION_KEY`(Base64 32바이트, 없거나 길이가 틀리면 기동 실패). 선택 키 `PAYMENT_ACCOUNT_BANK` · `PAYMENT_ACCOUNT_NUMBER` · `PAYMENT_ACCOUNT_HOLDER`(수담 입금 계좌, 비우면 빈 값으로 내려간다) · `KAKAO_ADMIN_KEY`(카카오 대표 어드민 키, `sudam.kakao.admin-key`. 카카오톡 공유 웹훅 확인과 탈퇴 시 카카오 연결 끊기에 함께 쓴다. 비우면 웹훅을 모두 거절하고 연결 끊기는 건너뛴다) · `OPENAI_API_KEY`(OpenAI API 키. 비우면 기동은 되고 AI 호출만 실패한다. 모델 `gpt-5.4-mini` · 응답 타임아웃 20초는 `application.yaml`의 `sudam.ai.openai`) · `FCM_CREDENTIALS_BASE64`(FCM 서비스 계정 키 JSON을 Base64로. 비우면 기동은 되고 웹 푸시만 건너뛴다, 형식이 틀리면 기동 실패). Redis 호스트 · 포트와 리다이렉트 URI는 `application-local.yaml`.
 - MySQL과 Redis가 모두 떠 있어야 한다. Redis가 없으면 부팅은 되지만 로그인과 인증 요청이 깨진다.
 - JPA: `ddl-auto: validate`(스키마는 Flyway가 만든다. 아래 'DB 스키마 (Flyway)'), `open-in-view: false`, `default_batch_fetch_size: 100`.
 - 약관: 3행(SERVICE · PRIVACY · CONTACT, 모두 필수)을 환경마다 직접 INSERT한다. 코드나 마이그레이션으로 만들지 않는다. 내용이 바뀌면 같은 `code`의 `version`을 올린 행을 추가한다.
@@ -286,7 +295,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
 - 과외마다 공통: 영어 과외, 수업 일정, 교재 1권, 선불 정책(사이클 1부터, 국민은행 · 가짜 계좌, 예금주 한서윤), 공유 설정, 학부모(어머님, 가짜 번호 `010000000xx`, 링크 토큰 발급).
 - 수입 화면(T-15) · 리포트(T-13 · T-14)용 4개 — 사이클 1(실행 5주 전 시작, 1주 전 SETTLED) · 사이클 2 IN_PROGRESS, 사이클 2를 청구하는 선불 '다음 N회차' 청구.
   - 사이클 1에 정산 회차만큼 회차 · 기록 · 진도(회차마다 2단원)를 깔고, 실제 정산 순서(정산 → 다음 사이클 → 리포트 → 청구)로 리포트를 만들어 청구 `report_id`에 연결한다. 실제 정산은 사이클을 닫을 때 항상 리포트를 만들므로 4명 모두 리포트가 있다. 이해도 분포는 학생마다 다르게 두었다.
-  - 리포트마다 그 학생 기록을 바탕으로 쓴 AI 초안 코멘트를 넣는다. UT에서 AI 생성을 빼서 시드가 대신 넣는다.
+  - 리포트마다 그 학생 기록을 바탕으로 쓴 AI 초안 코멘트를 넣는다. 시드는 같은 트랜잭션에서 초안을 직접 넣으므로(`applyAiDraft`, 생성 시각 NULL) 커밋 뒤 자동 생성이 AI를 부르지 않는다.
   - 리포트 상태는 UT 설계서 시작 상태(#47)다. 박지후만 확인 전 `GENERATED`(T1 · T2), 나머지는 선생님이 초안을 그대로 확인해 정산 1시간 뒤 보낸 `SENT`. 윤서아 · 김하린은 보낸 3시간 뒤 학부모 첫 열람(`settlement_report_views`)이 있고, 이도윤은 안 읽음(T3). 김하린은 설계서에 없어 '생성됨'을 박지후 한 장으로 두려고 보낸 상태로 뒀다.
 
 | 학생 | 정산 회차 · 수업료 | 청구 상태 | 카드 아래 줄 | 사이클 1 리포트 (이해도 상/중/하, 숙제율 · 상태) |
@@ -308,7 +317,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
    - 학부모 링크: `/shares` 응답 `url`의 토큰으로 `GET /api/v1/links/{token}/reports/{reportId}`(로그인 없음) → 목록의 `viewedAt`이 채워진다.
    - 입금 안내 다시 보내기 (윤서아): `POST /api/v1/shares`(`PAYMENT_RESEND`, 청구 ID, 카드 `parents`의 학부모 ID) → `POST /api/v1/invoices/{invoiceId}/renotifications` → 카드 아래 줄 `RESENT`.
 3. `POST /api/v1/tutorings/{김서아 tutoringId}/records` (`scheduleId` = 오늘 요일 일정, `originalDate` = 오늘, 교재 진도 15~16) → 응답 `noInCycle: 8`, `settlement.settled = true`, `reportId` · `invoiceId`.
-4. `GET /api/v1/reports/{reportId}` → 김서아 8/8 리포트. 실제 정산으로 만든 리포트라 코멘트가 없다(`comment: null`). 보내려면 먼저 `PUT .../comment`로 작성한다.
+4. `GET /api/v1/reports/{reportId}` → 김서아 8/8 리포트. 실제 정산으로 만든 리포트라 커밋 뒤 AI 초안이 비동기로 만들어진다(`GET .../comment`의 `aiStatus`가 `PENDING` → `DONE`). `OPENAI_API_KEY`가 없으면 `FAILED`이고 코멘트는 `null`이라, 보내려면 먼저 `PUT .../comment`로 작성한다.
 5. `GET /api/v1/invoices` → 1,560,000 / 400,000 / 1,160,000, 카드 5장(김서아 '다음 8회차' 360,000이 입금 대기로 추가).
 
 **배포에서 쓸 때 주의** — 시연이 끝나면 `SUDAM_SEED_ENABLED`를 끈다. 옛 시드(리포트 없음 · 코멘트 없음)가 이미 있으면 한 번 `SUDAM_SEED_RESET=true`로 재기동해야 리포트 · AI 초안이 생긴다. 리허설에서 보낸(SENT) 박지후 리포트 · 열람 기록 · 다시 보낸 입금 안내도 리셋해야 처음 상태로 돌아온다. 기본 계정의 토큰이 서버 로그에 남으므로 로그 접근 범위를 확인한다.
@@ -316,7 +325,7 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
 ## 아직 정해지지 않은 것
 
 - 다중 기기 로그인 — `rt:{userId}`가 회원당 1개라 두 번째 로그인이 첫 세션을 끊는다.
-- 탈퇴 보강 — 카카오 unlink, 재가입 제한, 타 도메인 연락처 정리.
+- 탈퇴 보강 — 재가입 제한. (과외 · 수업 기록 · 학부모 · 학생 연락처 파기와 카카오 연결 끊기는 #174에서 처리)
 - 운영 프로파일 — `application-prod.yaml`. 개발 서버는 `application-dev.yaml`(`ddl-auto: validate` 고정, 쿠키 `Secure`, 도메인 기준 리다이렉트 · CORS 출처)을 쓴다.
 - ERD의 생성 컬럼 + 유일 제약 — Flyway로 추가할 수 있지만 아직 만들지 않았다. 별도 이슈에서 추가하기 전까지 서비스에서 보장한다.
 - 과외 · 참여자 · 교육비 API — 엔티티만 있고 컨트롤러 · 서비스는 아직 없다. 정산은 수업 기록 저장이 같은 트랜잭션에서 실행한다 (`TutoringRecordService` → `SettlementService.settleIfReached`).

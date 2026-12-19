@@ -3,6 +3,12 @@ package com.sudam.domain.user.service;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
+import com.sudam.domain.invoice.entity.Invoice;
+import com.sudam.domain.invoice.enums.InvoiceStatus;
+import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.payment.dto.response.PaymentSummary;
+import com.sudam.domain.payment.enums.IntroState;
+import com.sudam.domain.payment.enums.SubscriptionState;
 import com.sudam.domain.payment.service.PaymentSummaryReader;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
@@ -13,6 +19,7 @@ import com.sudam.domain.user.dto.response.ProfileCreateResponse;
 import com.sudam.domain.user.dto.response.ProfileUpdateResponse;
 import com.sudam.domain.user.dto.response.SettingsResponse;
 import com.sudam.domain.user.dto.response.TermsAgreementResponse;
+import com.sudam.domain.user.dto.response.WithdrawalCheckResponse;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.Terms;
 import com.sudam.domain.user.entity.User;
@@ -21,6 +28,7 @@ import com.sudam.domain.user.enums.Provider;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.enums.TermsCode;
 import com.sudam.domain.user.enums.UserStatus;
+import com.sudam.domain.user.event.UserWithdrawnEvent;
 import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
@@ -28,6 +36,7 @@ import com.sudam.domain.user.repository.TermsRepository;
 import com.sudam.domain.user.repository.UserRepository;
 import com.sudam.domain.user.repository.UserTermsAgreementRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -60,6 +69,9 @@ public class UserService {
     private final CalendarSubscriptionRepository calendarSubscriptionRepository;
     private final ConsultStudentRepository consultStudentRepository;
     private final CurriculumRepository curriculumRepository;
+    private final WithdrawalDataPurger withdrawalDataPurger;
+    private final InvoiceRepository invoiceRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /***
      * 함수 기능: 소셜 공급자 정보로 회원을 조회하고, 없으면 선생님으로 가입시킨다.
@@ -76,12 +88,16 @@ public class UserService {
 
     /***
      * 함수 기능: 회원을 탈퇴 처리한다. 토큰 폐기는 호출하는 쪽에서 따로 맡는다.
+     *          카카오 연결 끊기는 커밋 뒤 UserWithdrawnListener가 맡는다 (실패해도 탈퇴는 유지).
      * @param userId 탈퇴할 회원 식별자
      * @throws UserException 해당 회원이 없는 경우
      */
     @Transactional
     public void withdraw(Long userId) {
-        findUser(userId).withdraw();
+        User user = findUser(userId);
+        // 탈퇴가 provider_id를 비우므로 비우기 전 값을 담아 둔다. 카카오 연결 끊기는 커밋 뒤 리스너가 부른다.
+        eventPublisher.publishEvent(new UserWithdrawnEvent(userId, user.getProvider(), user.getProviderId()));
+        user.withdraw();
         // 과외 임시 저장에는 학부모 · 학생 연락처가 들어 있어 행을 지운다 (1.2.3).
         tutoringDraftRepository.deleteByTeacherId(userId);
         // 소개서에는 학교 · 전공과 경험이 들어 있어 함께 지운다.
@@ -95,6 +111,42 @@ public class UserService {
         consultStudentRepository.deleteByTeacherId(userId);
         // 캘린더 피드에는 학생 이름과 수업 일정이 들어 있어 구독 주소를 모두 폐기한다.
         calendarSubscriptionRepository.revokeAllByTeacherId(userId);
+        // 과외 · 수업 기록 · 학부모 · 학생 연락처를 파기하고 학부모 링크 · 피드를 바로 닫는다 (T-39).
+        withdrawalDataPurger.purge(userId);
+    }
+
+    /***
+     * 함수 기능: 탈퇴 시트(T-39) 경고 박스에 쓸 값을 계산한다. 입금 확인 대기 청구는 탈퇴하면 학부모 링크의
+     *          [입금했어요]와 함께 사라지고, 수담 결제 · 이용권은 환불되지 않으므로 탈퇴 전에 알린다.
+     *          프로필이 없으면(온보딩 중) 결제 상태는 모두 false다.
+     * @param userId 회원 식별자
+     * @return 입금 확인 대기 청구 목록과 결제 · 구독 · 이용권 상태
+     */
+    public WithdrawalCheckResponse getWithdrawalCheck(Long userId) {
+        List<WithdrawalCheckResponse.PendingConfirm> pendingConfirms = invoiceRepository
+                .findAllOfTeacherByStatusIn(userId, List.of(InvoiceStatus.CONFIRM_REQUESTED)).stream()
+                .sorted(Comparator.comparing(Invoice::getConfirmRequestedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Invoice::getId))
+                .map(invoice -> new WithdrawalCheckResponse.PendingConfirm(invoice.getId(),
+                        invoice.getTutoring().getId(), invoice.getTutoring().getStudentName(), invoice.balance()))
+                .toList();
+
+        Optional<PaymentSummary> payment = teacherProfileRepository.findById(userId)
+                .map(paymentSummaryReader::summarize);
+        boolean hasPendingPayment = payment
+                .map(summary -> summary.intro().status() == IntroState.PENDING
+                        || summary.passes().hasPendingRequest()
+                        || summary.subscription().hasPendingRequest())
+                .orElse(false);
+        // 유예 기간(GRACE)도 아직 쓰고 있는 구독이다.
+        boolean hasActiveSubscription = payment
+                .map(summary -> summary.subscription().status() == SubscriptionState.ACTIVE
+                        || summary.subscription().status() == SubscriptionState.GRACE)
+                .orElse(false);
+        boolean hasAvailablePass = payment.map(summary -> summary.passes().availableCount() > 0).orElse(false);
+
+        return new WithdrawalCheckResponse(pendingConfirms.size(), pendingConfirms, hasPendingPayment,
+                hasActiveSubscription, hasAvailablePass);
     }
 
     /***

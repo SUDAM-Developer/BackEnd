@@ -5,14 +5,21 @@ import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.request.SaveRecordRequest;
 import com.sudam.domain.record.dto.request.SaveRecordRequest.ProgressRequest;
+import com.sudam.domain.record.dto.request.UpdateRecordRequest;
 import com.sudam.domain.record.dto.response.SaveRecordResponse;
+import com.sudam.domain.record.dto.response.UpdateRecordResponse;
 import com.sudam.domain.record.entity.SessionProgress;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
+import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.enums.ReportStatus;
+import com.sudam.domain.report.repository.SettlementReportRepository;
+import com.sudam.domain.report.service.SettlementReportGenerator;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.settlement.dto.SettlementResult;
@@ -31,8 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -56,6 +65,8 @@ public class TutoringRecordService {
     private final SessionRecordRepository sessionRecordRepository;
     private final SessionProgressRepository sessionProgressRepository;
     private final SettlementService settlementService;
+    private final SettlementReportRepository settlementReportRepository;
+    private final SettlementReportGenerator settlementReportGenerator;
     private final Clock clock;
 
     /***
@@ -63,21 +74,38 @@ public class TutoringRecordService {
      *          인정 회차가 정산 회차에 닿으면 같은 트랜잭션에서 정산(사이클 교체 · 리포트 · 청구)한다.
      * @param teacherId 로그인한 선생님 (= users.id)
      * @param tutoringId 과외 ID
-     * @param request 기록 요청. sessionId 또는 (scheduleId, originalDate) 중 하나로 회차를 가리킨다
+     * @param request 기록 요청. sessionId 또는 (scheduleId, originalDate)로 회차를 가리키거나, recordDate만 보내 추가 회차로 기록한다
      * @return 회차 ID, 사이클 안 번호, 사이클 진행 현황, 정산 결과
      */
     @Transactional
     public SaveRecordResponse save(Long teacherId, Long tutoringId, SaveRecordRequest request) {
-        // 1. 과외 조회: 과외를 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
-        Tutoring tutoring = tutoringRepository.findById(tutoringId)
+        // 1. 과외 조회: 과외를 잠그고 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
+        //    저장이 연달아 와도 한 줄로 서서 같은 날 추가 회차가 두 번 생기지 않는다 (정산과 같은 잠금).
+        Tutoring tutoring = tutoringRepository.findByIdForUpdate(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
 
-        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다.
-        LessonSlot lesson = recordLessonFinder.find(tutoring, request.toLessonRef());
+        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다. 추가 회차는 찾을 회차가 없으니 정산 날짜만 검사한다.
+        LessonSlot lesson = null;
+        LocalDate date;
+        if (request.isExtra()) {
+            date = request.recordDate();
+            recordLessonFinder.checkNotBeforeStart(tutoring, date);
+            recordLessonFinder.checkNotSettled(tutoring, date);
+            // 같은 날 기록이 있으면 덮어쓰기(기록 수정)로 가야 한다. 인정 회차가 하나 더 생기면 정산이 일찍 돈다.
+            if (sessionRepository.existsByTutoringIdAndSessionDateAndStatus(tutoringId, date, SessionStatus.COMPLETED)) {
+                throw new RecordException(RecordErrorCode.SAME_DAY_RECORDED);
+            }
+        } else {
+            lesson = recordLessonFinder.find(tutoring, request.toLessonRef());
+            // [그 수업으로]: 기록 날짜가 예정일과 다르면 정규 회차 · ±3일 안인지 확인한다.
+            date = request.recordDate() == null ? lesson.date() : request.recordDate();
+            if (!date.equals(lesson.date())) {
+                recordLessonFinder.checkMovable(tutoring, lesson, date);
+            }
+        }
 
         // 3. 날짜 검사: 오늘보다 뒤면 아직 하지 않은 수업이다. 오늘은 통과한다. 보강 회차도 실제 수업 날짜로 본다.
-        LocalDate date = lesson.date();
         if (date.isAfter(LocalDate.now(clock))) {
             throw new RecordException(RecordErrorCode.FUTURE_SESSION_DATE);
         }
@@ -89,16 +117,18 @@ public class TutoringRecordService {
         Cycle cycle = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
                 .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
 
-        // 6. 회차 저장: 저장된 예정 회차(보강 · 시간 변경)는 새 행 없이 그 행을 완료 · 인정 회차로 바꾸고,
-        //    저장 전 정규 회차는 완료 · 인정 회차로 sessions 행을 만든다.
+        // 6. 회차 저장: 추가 회차는 EXTRA 행을 새로 만들고, 저장된 예정 회차(보강 · 시간 변경)는 새 행 없이
+        //    그 행을 완료 · 인정 회차로 바꾸고, 저장 전 정규 회차는 완료 · 인정 회차로 sessions 행을 만든다.
         Session session;
-        if (lesson.isStored()) {
+        if (lesson == null) {
+            session = sessionRepository.save(Session.completeExtra(tutoring, cycle, date));
+        } else if (lesson.isStored()) {
             session = sessionRepository.findById(lesson.sessionId())
                     .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_NOT_FOUND));
-            session.complete(cycle);
+            session.complete(cycle, date);
         } else {
             session = sessionRepository.save(Session.completeRegular(tutoring, cycle,
-                    tutoringScheduleRepository.getReferenceById(lesson.scheduleId()), date));
+                    tutoringScheduleRepository.getReferenceById(lesson.scheduleId()), lesson.originalDate(), date));
         }
 
         // 7. 기록 저장: 이해도 · 숙제 · 관찰 메모를 session_records 행 1개로 저장한다.
@@ -125,11 +155,58 @@ public class TutoringRecordService {
     }
 
     /***
+     * 함수 기능: 이미 저장한 회차 기록을 고친다
+     * @param teacherId 로그인한 선생님 (= users.id)
+     * @param sessionId 기록한 회차 ID
+     * @param request 기록 수정 요청
+     * @return 회차 ID, 리포트 재계산 여부
+     */
+    @Transactional
+    public UpdateRecordResponse update(Long teacherId, Long sessionId, UpdateRecordRequest request) {
+        // 1. 회차 조회: 없거나 삭제됐거나 다른 선생님 과외의 회차면 RECORD404_4.
+        Session session = sessionRepository.findById(sessionId)
+                .filter(found -> !found.getTutoring().isDeleted()
+                        && found.getTutoring().getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_NOT_FOUND));
+
+        // 2. 기록 조회: 보강 예정 · 휴강 회차처럼 기록이 없으면 RECORD409_6.
+        SessionRecord record = sessionRecordRepository.findBySessionId(sessionId)
+                .orElseThrow(() -> new RecordException(RecordErrorCode.NOT_RECORDED));
+
+        // 3. 진도 검사: 저장과 같은 기준으로 진도 범위와 교재 소속을 확인한다.
+        Map<Long, Textbook> textbooks = findTextbooks(session.getTutoring().getId(), request.progress());
+
+        // 4. 리포트 조회: 진행 중 사이클이거나 리포트 없이 종료한 사이클이면 없다.
+        //    발송 확인 · AI 초안 · 코멘트 저장이 잠그고 바꾼 값을 옛 값으로 덮어쓰지 않도록 잠근 뒤 상태를 본다.
+        Optional<SettlementReport> report = settlementReportRepository.findByCycleIdForUpdate(session.getCycle().getId());
+
+        // 5. 기록 수정: 기록 값을 바꾸고, 진도는 지운 뒤 요청대로 다시 저장한다.
+        //    진도만 고쳐도 recordChanged 비교에 잡히도록 기록 행의 수정 시각은 항상 갱신한다.
+        record.update(request.understanding(), request.previousHomeworkResult(),
+                request.nextHomework(), request.observationMemo());
+        sessionRecordRepository.touchUpdatedAt(record.getId(), LocalDateTime.now(clock));
+        sessionProgressRepository.deleteAllBySessionId(sessionId);
+        sessionProgressRepository.saveAll(request.progress().stream()
+                .map(progress -> SessionProgress.create(session, textbooks.get(progress.textbookId()),
+                        progress.startPosition(), progress.endPosition()))
+                .toList());
+
+        // 6. 재계산: 발송 전 리포트면 바뀐 기록으로 통계 · 진도 표를 다시 계산하고,
+        //    코멘트가 예전 통계와 어긋난 채 나가지 않도록 확인을 해제한다 (다시 확인해야 발송).
+        Optional<SettlementReport> unsent = report.filter(found -> found.getStatus() == ReportStatus.GENERATED);
+        unsent.ifPresent(found -> {
+            settlementReportGenerator.recalculate(found);
+            found.resetReview();
+        });
+
+        return new UpdateRecordResponse(sessionId, unsent.isPresent());
+    }
+
+    /***
      * 함수 기능: 진도 범위와 교재 소속을 확인하고, 진도 행을 만들 때 쓰도록 교재를 ID로 묶어 돌려준다.
      * @param tutoringId 과외 ID
      * @param progress 요청한 교재별 진도
      * @return 교재 ID → 교재
-     * @throws RecordException 시작 진도가 끝 진도보다 크면 RECORD400_3, 없거나 이 과외의 교재가 아니면 RECORD404_3
      */
     private Map<Long, Textbook> findTextbooks(Long tutoringId, List<ProgressRequest> progress) {
         // 교재마다 시작 진도가 끝 진도 이하인지 확인한다.

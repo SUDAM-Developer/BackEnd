@@ -13,6 +13,7 @@ import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
@@ -61,6 +62,8 @@ class ParentInvoiceServiceTest {
     @Mock private ParticipantLinkService participantLinkService;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private SettlementReportRepository settlementReportRepository;
+    @Mock private PreviousUnpaidAmountReader previousUnpaidAmountReader;
+    @Mock private PushNotificationService pushNotificationService;
 
     private ParentInvoiceService parentInvoiceService;
     private Tutoring tutoring;
@@ -70,7 +73,8 @@ class ParentInvoiceServiceTest {
     @BeforeEach
     void setUp() {
         parentInvoiceService = new ParentInvoiceService(participantLinkService, invoiceRepository,
-                settlementReportRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                settlementReportRepository, previousUnpaidAmountReader, pushNotificationService,
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = tutoring(10L);
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
         invoice = withId(invoice(tutoring), INVOICE_ID);
@@ -81,11 +85,12 @@ class ParentInvoiceServiceTest {
     class Get {
 
         @Test
-        @DisplayName("열면 초대를 수락한 뒤 교육비 · 정산 단위 · 전체 계좌번호 · 입금 상태를 돌려준다")
+        @DisplayName("열면 초대를 수락한 뒤 교육비 · 정산 단위 · 전체 계좌번호 · 입금 상태 · 지난 미납 잔액을 돌려준다")
         void 열면_초대_수락_후_교육비를_돌려준다() {
             // given
             given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
             given(invoiceRepository.findById(INVOICE_ID)).willReturn(Optional.of(invoice));
+            given(previousUnpaidAmountReader.read(invoice)).willReturn(50_000);
 
             // when
             ParentInvoiceResponse response = parentInvoiceService.get(TOKEN, INVOICE_ID);
@@ -105,6 +110,7 @@ class ParentInvoiceServiceTest {
             assertThat(response.status()).isEqualTo(InvoiceStatus.PENDING);
             assertThat(response.paidAmount()).isZero();
             assertThat(response.balance()).isEqualTo(360_000);
+            assertThat(response.previousUnpaidAmount()).isEqualTo(50_000);
             assertThat(response.confirmRequestedAt()).isNull();
             assertThat(response.account()).isEqualTo(
                     new ParentInvoiceResponse.Account("004", "국민은행", "12345678901492", "한서윤"));
@@ -224,7 +230,7 @@ class ParentInvoiceServiceTest {
     class RequestConfirm {
 
         @Test
-        @DisplayName("입금 대기 청구를 잠가서 확인 대기로 바꾸고 누른 학부모 · 시각을 남긴다. 초대 수락은 하지 않는다")
+        @DisplayName("입금 대기 청구를 잠가서 확인 대기로 바꾸고 누른 학부모 · 시각을 남긴 뒤 선생님께 푸시를 보낸다. 초대 수락은 하지 않는다")
         void 입금_대기를_확인_대기로() {
             // given
             given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
@@ -241,6 +247,7 @@ class ParentInvoiceServiceTest {
             assertThat(response.confirmRequestedAt()).isEqualTo(NOW);
             then(participantLinkService).should(never()).acceptInvite(any());
             then(invoiceRepository).should(never()).findById(anyLong());
+            then(pushNotificationService).should().paymentConfirmRequested(1L, "윤서아");
         }
 
         @Test
@@ -260,7 +267,7 @@ class ParentInvoiceServiceTest {
         }
 
         @Test
-        @DisplayName("이미 확인 대기면 INVOICE409_5이고 먼저 누른 기록은 그대로다")
+        @DisplayName("이미 확인 대기면 INVOICE409_5이고 먼저 누른 기록은 그대로이며 푸시를 보내지 않는다")
         void 이미_확인_대기() {
             // given
             Participant father = withId(Participant.createParent(tutoring, ParticipantLabel.FATHER, "01000000003"), 32L);
@@ -271,6 +278,7 @@ class ParentInvoiceServiceTest {
             // when & then
             assertErrorCode(() -> parentInvoiceService.requestConfirm(TOKEN, INVOICE_ID), "INVOICE409_5");
             assertThat(invoice.getConfirmRequestedBy()).isSameAs(father);
+            then(pushNotificationService).should(never()).paymentConfirmRequested(any(), any());
         }
 
         @Test

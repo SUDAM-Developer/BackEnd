@@ -43,6 +43,8 @@ import com.sudam.domain.share.service.message.ShareRecipientFinder;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
+import com.sudam.domain.tutoring.entity.TutoringSetting;
+import com.sudam.domain.tutoring.repository.TutoringSettingRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -103,6 +105,7 @@ class ShareServiceTest {
     @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private LinkShareRepository linkShareRepository;
+    @Mock private TutoringSettingRepository tutoringSettingRepository;
 
     private ShareService shareService;
     private Tutoring tutoring;
@@ -116,7 +119,8 @@ class ShareServiceTest {
         shareService = new ShareService(List.of(
                 new ReportShareMessageStrategy(settlementReportRepository, invoiceRepository, recipientFinder, linkFactory),
                 new InvoiceShareMessageStrategy(invoiceRepository, recipientFinder, linkFactory),
-                new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory),
+                new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory,
+                        tutoringSettingRepository, CLOCK),
                 new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory),
                 new MakeupShareMessageStrategy(makeupRequestRepository, recipientFinder, linkFactory)),
                 linkShareRepository, CLOCK);
@@ -319,7 +323,7 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("숙제는 다음 숙제만 설명으로 담아 버튼 없이 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
+        @DisplayName("숙제는 선생님 이름과 다음 숙제로 만든 설명을 버튼 없이 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
         void 숙제_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -334,8 +338,8 @@ class ShareServiceTest {
             // then
             assertThat(response).isEqualTo(new ShareResponse(703L,
                     "https://sudam.app/l/mother-token",
-                    "윤서아 학생 다음 숙제",
-                    "수학익힘 32~35쪽",
+                    "다음 숙제",
+                    "한서윤 선생님 · 수학익힘 32~35쪽 다음 수업 전까지 해오세요.",
                     null));
             assertThat(savedShare().getKind()).isEqualTo(ShareKind.HOMEWORK);
             then(linkShareRepository).should().dismissRequested(ShareKind.HOMEWORK, ShareSourceType.SESSION,
@@ -726,6 +730,128 @@ class ShareServiceTest {
         // when & then
         assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, CLOCK))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Nested
+    @DisplayName("학생 받는 사람 (#167)")
+    class StudentRecipient {
+
+        private static final Long STUDENT_ID = 32L;
+
+        private Participant student;
+
+        @BeforeEach
+        void setUpStudent() {
+            student = withId(Participant.createStudent(tutoring, "01000000003"), STUDENT_ID);
+            student.issueLinkToken("student-token", NOW.minusDays(30));
+        }
+
+        @Test
+        @DisplayName("학생에게 초대하면 학생 링크(/s/{token})와 학생용 문구 · '수업 보기' 버튼을 돌려준다")
+        void 학생_초대() {
+            // given
+            given(participantRepository.findById(STUDENT_ID)).willReturn(Optional.of(student));
+            givenSavedShareId(901L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE, null, STUDENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(901L,
+                    "https://sudam.app/s/student-token",
+                    "과외 초대",
+                    "한서윤 선생님이 윤서아 학생 과외에 초대했습니다. 다음 수업 일정을 여기서 확인하세요.",
+                    "수업 보기"));
+        }
+
+        @Test
+        @DisplayName("숙제 알림이 켜져 있고 동의가 필요 없는 학년이면 학생에게 숙제를 학생 링크로 보낸다")
+        void 학생_숙제() {
+            // given
+            givenHomeworkRecord();
+            givenHomeworkNotify(true);
+            givenSavedShareId(902L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, STUDENT_ID));
+
+            // then
+            assertThat(response).isEqualTo(new ShareResponse(902L,
+                    "https://sudam.app/s/student-token",
+                    "다음 숙제",
+                    "한서윤 선생님 · 수학익힘 32~35쪽 다음 수업 전까지 해오세요.",
+                    null));
+        }
+
+        @Test
+        @DisplayName("학생 숙제 알림이 꺼져 있으면 SHARE409_5이고 공유 기록을 남기지 않는다")
+        void 학생_숙제_알림_꺼짐() {
+            // given
+            givenHomeworkRecord();
+            givenHomeworkNotify(false);
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, STUDENT_ID)), "SHARE409_5");
+            then(linkShareRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("중2 이하 학생인데 보호자 동의가 없으면 SHARE409_5")
+        void 학생_숙제_동의_없음() {
+            // given
+            ReflectionTestUtils.setField(tutoring, "gradeLevel", 8);
+            givenHomeworkRecord();
+            givenHomeworkNotify(true);
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, STUDENT_ID)), "SHARE409_5");
+            then(linkShareRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("중2 이하 학생도 보호자 동의가 있으면 숙제를 보낸다")
+        void 학생_숙제_동의함() {
+            // given
+            ReflectionTestUtils.setField(tutoring, "gradeLevel", 8);
+            ReflectionTestUtils.setField(student, "guardianConsentAt", NOW.minusDays(1));
+            givenHomeworkRecord();
+            givenHomeworkNotify(true);
+            givenSavedShareId(903L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, STUDENT_ID));
+
+            // then
+            assertThat(response.url()).isEqualTo("https://sudam.app/s/student-token");
+        }
+
+        @Test
+        @DisplayName("학생에게 근황을 보내면 SHARE404_1 (근황은 학부모만 받는다)")
+        void 학생_근황() {
+            // given
+            givenHomeworkRecord();
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.LESSON_UPDATE, SESSION_ID, STUDENT_ID)), "SHARE404_1");
+            then(linkShareRepository).should(never()).save(any());
+        }
+
+        private void givenHomeworkRecord() {
+            given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
+                    .willReturn(Optional.of(sessionRecord(Understanding.HIGH, null, "수학익힘 32~35쪽")));
+            given(participantRepository.findById(STUDENT_ID)).willReturn(Optional.of(student));
+        }
+
+        private void givenHomeworkNotify(boolean enabled) {
+            given(tutoringSettingRepository.findById(tutoring.getId())).willReturn(Optional.of(
+                    TutoringSetting.builder().tutoring(tutoring).homeworkNotifyEnabled(enabled).build()));
+        }
     }
 
     private void givenSavedShareId(Long id) {

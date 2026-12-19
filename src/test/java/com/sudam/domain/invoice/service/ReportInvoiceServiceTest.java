@@ -63,6 +63,8 @@ class ReportInvoiceServiceTest {
     private InvoiceRepository invoiceRepository;
     @Mock
     private SettlementReportRepository settlementReportRepository;
+    @Mock
+    private PreviousUnpaidAmountReader previousUnpaidAmountReader;
 
     @InjectMocks
     private ReportInvoiceService reportInvoiceService;
@@ -72,12 +74,13 @@ class ReportInvoiceServiceTest {
     class GetReportInvoice {
 
         @Test
-        @DisplayName("리포트에 붙은 내 청구를 교육비 안내로 돌려준다")
+        @DisplayName("리포트에 붙은 내 청구를 지난 미납 잔액과 함께 교육비 안내로 돌려준다")
         void 조회_성공() {
             // given
             Invoice invoice = invoice(tutoring(TEACHER_ID), 360_000);
             given(invoiceRepository.findActiveByReportIdAndTeacherId(REPORT_ID, TEACHER_ID))
                     .willReturn(Optional.of(invoice));
+            given(previousUnpaidAmountReader.read(invoice)).willReturn(120_000);
 
             // when
             ReportInvoiceResponse response = reportInvoiceService.getReportInvoice(TEACHER_ID, REPORT_ID);
@@ -85,6 +88,7 @@ class ReportInvoiceServiceTest {
             // then
             assertThat(response.invoiceId()).isEqualTo(INVOICE_ID);
             assertThat(response.amount()).isEqualTo(360_000);
+            assertThat(response.previousUnpaidAmount()).isEqualTo(120_000);
         }
 
         @Test

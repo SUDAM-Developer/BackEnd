@@ -9,7 +9,7 @@ import java.util.Map;
  * 소개서 화면 숫자 (sudam.intro). 인기 선생님 소개서 DB 통계는 DB에 두지 않고 설정값으로 둔다.
  * DB가 바뀌면 숫자만 바꾼다 (11.2.2).
  *
- * @param referenceCount 인기 선생님 소개서 건수 N. 확정 전이면 null이고 화면은 'N'으로 보인다
+ * @param referenceCount 인기 선생님 소개서 건수 N의 대체값. 응답은 사례 DB 건수를 쓰고, 사례 파일을 못 읽었을 때만 이 값을 쓴다
  * @param typicalLength  인기 선생님 소개서의 보통 길이 범위 (11.2.4 '보통 900~2,300자')
  * @param usagePercent   칸별 사용 비율 (11.2.3 'N건 중 49%가 쓴 칸')
  */

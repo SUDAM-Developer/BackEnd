@@ -38,6 +38,7 @@ com.sudam
 - 코드 enum은 도메인 자산이다. 인증 코드(`AuthErrorCode`·`AuthSuccessCode`)도 `global/security`가 아니라 `domain/auth/exception/code/`에 있다. `global/security`에는 필터·핸들러·유틸·토큰 저장소만 남긴다.
 
 - 새 기능은 먼저 **어느 도메인인지** 정하고 `domain.<도메인>` 아래에 레이어별로 배치한다. 공통으로 두 도메인 이상이 쓰는 것만 `global`로 올린다.
+- 레이어 패키지는 평평하게 두는 것이 기본이다. 도메인 안의 **여러 하위 기능 중 하나**가 서로끼리만 쓰는 클래스 묶음을 이루면 `service/<기능>/` 하위 패키지로 모은다 (예: `share/service/message`, `report/service/draft`). 도메인 전체가 그 기능이면(`intro`, `curriculum`) 평평하게 둔다. 하위 패키지 안에서만 쓰는 순수 타입은 package-private으로 둔다.
 - 레이어를 건너뛰지 않는다: `controller → service → repository`. 컨트롤러에서 레포지토리를 직접 호출하지 않는다.
 - 엔티티를 컨트롤러 밖으로 노출하지 않는다. 경계에서는 항상 DTO를 쓴다.
 
