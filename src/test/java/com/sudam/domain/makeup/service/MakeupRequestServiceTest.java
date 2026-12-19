@@ -303,6 +303,8 @@ class MakeupRequestServiceTest {
         assertThat(request.getCandidates()).containsExactly(
                 new MakeupCandidate(CANDIDATE_DATE, LocalTime.of(20, 0), LocalTime.of(21, 30)));
         assertThat(request.getCandidatesSentAt()).isEqualTo(TODAY.atStartOfDay());
+        // 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 잠근다.
+        then(makeupRequestRepository).should().findByIdForUpdate(900L);
     }
 
     @Test

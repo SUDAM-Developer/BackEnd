@@ -1,5 +1,7 @@
 package com.sudam.domain.makeup.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
@@ -14,6 +16,13 @@ import java.util.Optional;
 public interface MakeupRequestRepository extends JpaRepository<MakeupRequest, Long> {
 
     boolean existsByCanceledSessionId(Long canceledSessionId);
+
+    // 선생님 [다시 보내기]와 학부모 답변이 겹쳐도 서로 덮어쓰지 않도록 요청 행만 잠근다 (SELECT … FOR UPDATE).
+    // 회차 · 과외는 join fetch하지 않는다. 함께 잠그면 과외 행을 잠그는 정산 · 일정 처리와 엉킬 수 있다.
+    // 잠근 뒤 findWithTutoringById로 연관을 읽는다 (같은 인스턴스라 잠근 시점의 값이다).
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from MakeupRequest m where m.id = :id")
+    Optional<MakeupRequest> findByIdForUpdate(@Param("id") Long id);
 
     @Query("""
             select m from MakeupRequest m

@@ -105,6 +105,8 @@ public class MakeupRequestService {
     @Transactional
     public void resend(Long teacherId, Long tutoringId, Long makeupRequestId, List<CandidateRequest> candidates) {
         // 1. 요청 조회: 없거나 삭제된 과외 · 다른 과외 · 남의 과외 요청이면 MAKEUP404_2.
+        //    학부모 답변 · 다른 다시 보내기와 겹쳐도 덮어쓰지 않도록 요청 행을 먼저 잠근다.
+        makeupRequestRepository.findByIdForUpdate(makeupRequestId);
         MakeupRequest request = makeupRequestRepository.findWithTutoringById(makeupRequestId)
                 .filter(found -> isOwnTutoring(found.getCanceledSession().getTutoring(), teacherId, tutoringId))
                 .orElseThrow(() -> new MakeupException(MakeupErrorCode.MAKEUP_REQUEST_NOT_FOUND));
