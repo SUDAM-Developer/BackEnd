@@ -106,6 +106,13 @@ public class RecordLessonFinder {
         }
     }
 
+    // 날짜로 고르는 기록(추가 회차 · 날짜로 열기)은 과외를 만든 날보다 앞일 수 없다. 앞이면 정산 월 · 기간이 그때로 잡힌다.
+    public void checkNotBeforeStart(Tutoring tutoring, LocalDate date) {
+        if (date.isBefore(tutoring.getCreatedAt().toLocalDate())) {
+            throw new RecordException(RecordErrorCode.BEFORE_TUTORING_START);
+        }
+    }
+
     // [그 수업으로]: 정규 회차만 예정일 ±3일 안으로 옮길 수 있다. 보강은 원래 날짜(original_date)가 없어 옮기지 않는다.
     public void checkMovable(Tutoring tutoring, LessonSlot lesson, LocalDate recordDate) {
         long days = Math.abs(ChronoUnit.DAYS.between(lesson.date(), recordDate));

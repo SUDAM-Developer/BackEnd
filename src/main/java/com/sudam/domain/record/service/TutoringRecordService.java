@@ -19,6 +19,7 @@ import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.report.service.SettlementReportGenerator;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.settlement.dto.SettlementResult;
@@ -78,8 +79,9 @@ public class TutoringRecordService {
      */
     @Transactional
     public SaveRecordResponse save(Long teacherId, Long tutoringId, SaveRecordRequest request) {
-        // 1. 과외 조회: 과외를 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
-        Tutoring tutoring = tutoringRepository.findById(tutoringId)
+        // 1. 과외 조회: 과외를 잠그고 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
+        //    저장이 연달아 와도 한 줄로 서서 같은 날 추가 회차가 두 번 생기지 않는다 (정산과 같은 잠금).
+        Tutoring tutoring = tutoringRepository.findByIdForUpdate(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
 
@@ -88,7 +90,12 @@ public class TutoringRecordService {
         LocalDate date;
         if (request.isExtra()) {
             date = request.recordDate();
+            recordLessonFinder.checkNotBeforeStart(tutoring, date);
             recordLessonFinder.checkNotSettled(tutoring, date);
+            // 같은 날 기록이 있으면 덮어쓰기(기록 수정)로 가야 한다. 인정 회차가 하나 더 생기면 정산이 일찍 돈다.
+            if (sessionRepository.existsByTutoringIdAndSessionDateAndStatus(tutoringId, date, SessionStatus.COMPLETED)) {
+                throw new RecordException(RecordErrorCode.SAME_DAY_RECORDED);
+            }
         } else {
             lesson = recordLessonFinder.find(tutoring, request.toLessonRef());
             // [그 수업으로]: 기록 날짜가 예정일과 다르면 정규 회차 · ±3일 안인지 확인한다.
