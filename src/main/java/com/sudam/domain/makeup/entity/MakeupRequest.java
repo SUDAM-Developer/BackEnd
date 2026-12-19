@@ -27,6 +27,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Getter
@@ -126,6 +127,32 @@ public class MakeupRequest extends BaseTimeEntity {
             this.status = MakeupRequestStatus.OTHER_DATE_REQUESTED;
             this.otherDateRequestedAt = requestedAt;
         }
+    }
+
+    /***
+     * 함수 기능: 학부모가 아직 고를 수 있는 후보(시작 시각이 지나지 않은 것)가 하나라도 남았는지 확인한다.
+     * @param now 서버 현재 시각
+     * @return 고를 수 있는 후보가 있으면 true
+     */
+    public boolean hasSelectableCandidateAt(LocalDateTime now) {
+        return candidates.stream().anyMatch(candidate -> !candidate.isExpiredAt(now));
+    }
+
+    /***
+     * 함수 기능: 선택 대기(SENT)인데 후보가 모두 지나 학부모가 더 고를 수 없는지 확인한다 (학부모 화면 '후보날짜 만료').
+     * @param now 서버 현재 시각
+     * @return 선택 대기이고 고를 수 있는 후보가 없으면 true
+     */
+    public boolean isExpiredAt(LocalDateTime now) {
+        return status == MakeupRequestStatus.SENT && !hasSelectableCandidateAt(now);
+    }
+
+    /***
+     * 함수 기능: 학부모가 고른 후보로 만든 보강 회차를 꺼낸다.
+     * @return 확정(SELECTED)이면 보강 회차, 아니면 빈 값
+     */
+    public Optional<Session> selectedMakeupSession() {
+        return status == MakeupRequestStatus.SELECTED ? Optional.ofNullable(makeupSession) : Optional.empty();
     }
 
     // 다른 날짜 요청 · 후보가 모두 지난 요청에만 새 후보를 보낸다. 학부모가 옛 후보 순번으로 고르는 것을 막는다.

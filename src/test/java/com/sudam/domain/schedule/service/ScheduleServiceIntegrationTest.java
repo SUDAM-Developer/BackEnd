@@ -1,12 +1,16 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.cycle.entity.Cycle;
+import com.sudam.domain.makeup.entity.MakeupCandidate;
+import com.sudam.domain.makeup.entity.MakeupRequest;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.HomeworkResult;
 import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.schedule.dto.response.DailyScheduleResponse;
 import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -74,6 +78,28 @@ class ScheduleServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("daily는 휴강 · 보강 요청 카드가 1개든 5개든 같은 수의 쿼리로 끝난다")
+    void daily_휴강_보강_쿼리_수는_과외_수와_무관하다() {
+        // given
+        Long oneTeacher = teacherWithTutorings("canceled-one", 1, true);
+        Long fiveTeacher = teacherWithTutorings("canceled-five", 5, true);
+
+        // when
+        long one = countQueries(() -> scheduleService.daily(oneTeacher, null, null));
+        DailyScheduleResponse[] five = new DailyScheduleResponse[1];
+        long fiveCount = countQueries(() -> five[0] = scheduleService.daily(fiveTeacher, null, null));
+
+        // then
+        assertThat(five[0].sessions()).hasSize(5).allSatisfy(lesson -> {
+            assertThat(lesson.cancelReason()).isEqualTo(CancelReason.TEACHER);
+            assertThat(lesson.makeup()).isNotNull();
+        });
+        assertThat(five[0].sessions()).extracting(lesson -> lesson.makeup().status())
+                .contains(MakeupRequestStatus.SENT, MakeupRequestStatus.SELECTED);
+        assertThat(fiveCount).isEqualTo(one);
+    }
+
+    @Test
     @DisplayName("monthly는 과외가 1개든 5개든 같은 수의 쿼리로 끝난다")
     void monthly_쿼리_수는_과외_수와_무관하다() {
         // given
@@ -102,8 +128,13 @@ class ScheduleServiceIntegrationTest {
         return statistics.getPrepareStatementCount();
     }
 
-    // 매일 수업하는 과외 count개. 사이클 1 진행 중, 정산 8회, 오늘 회차는 기록 완료.
     private Long teacherWithTutorings(String key, int count) {
+        return teacherWithTutorings(key, count, false);
+    }
+
+    // 매일 수업하는 과외 count개. 사이클 1 진행 중, 정산 8회, 오늘 회차는 기록 완료.
+    // canceled면 오늘 회차를 선생님 사정으로 휴강하고 보강 요청을 건다 (짝수 번째는 선택 대기, 홀수 번째는 내일 20시로 확정).
+    private Long teacherWithTutorings(String key, int count, boolean canceled) {
         LocalDate today = LocalDate.now(clock);
         User user = em.persist(User.createTeacher(Provider.KAKAO, "query-count-" + key, key + "@sudam.app"));
         TeacherProfile teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.ENGLISH), null));
@@ -124,9 +155,26 @@ class ScheduleServiceIntegrationTest {
                     .paymentTiming(PaymentTiming.POSTPAID).tuitionFee(300_000).bankName("국민")
                     .accountNumber("123-456-789012").accountHolder("한서윤").build());
             Cycle cycle = em.persist(Cycle.open(tutoring, 1, LocalDateTime.now(clock).minusDays(1)));
+            if (canceled) {
+                cancelWithMakeup(tutoring, todaySchedule, today, i % 2 == 1);
+                continue;
+            }
             Session session = em.persist(Session.completeRegular(tutoring, cycle, todaySchedule, today));
             em.persist(SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, null, null));
         }
         return user.getId();
+    }
+
+    private void cancelWithMakeup(Tutoring tutoring, TutoringSchedule schedule, LocalDate date, boolean selected) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Session canceled = em.persist(Session.cancelRegular(tutoring, null, schedule, date, CancelReason.TEACHER,
+                false, now));
+        MakeupRequest request = MakeupRequest.send(canceled, List.of(new MakeupCandidate(date.plusDays(1),
+                LocalTime.of(20, 0), LocalTime.of(20, 50))), now);
+        if (selected) {
+            request.select(null, em.persist(Session.scheduleMakeup(tutoring, date.plusDays(1), LocalTime.of(20, 0),
+                    LocalTime.of(20, 50))), now);
+        }
+        em.persist(request);
     }
 }
