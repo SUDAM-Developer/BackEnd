@@ -15,6 +15,7 @@ import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.share.service.message.ShareDraft;
 import com.sudam.domain.share.service.message.ShareMessageStrategy;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,7 @@ import java.util.Map;
  * 공유 기록(link_shares)을 REQUESTED로 남긴다. 보낸 것은 원인 데이터의 확인 API(LinkShareRecorder)
  * 또는 [보냈어요](markSent)가 SENT로 바꾼다.
  */
+@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class ShareService {
@@ -78,6 +80,8 @@ public class ShareService {
         // ShareKind에 맞는 메시지를 생성한다.
         ShareDraft draft = strategy.create(teacherId, request);
         LinkShare share = replaceRequested(draft.recipient(), request.kind(), draft.sourceType(), draft.sourceId());
+        // 메시지 문구 · 링크(토큰 포함)는 남기지 않는다. 이후 [보냈어요] · 웹훅 로그와 shareId로 이어 본다.
+        log.info("[공유 생성] shareId={}, kind={}, sourceId={}", share.getId(), request.kind(), draft.sourceId());
 
         return ShareResponse.builder()
                 .shareId(share.getId())
@@ -104,6 +108,7 @@ public class ShareService {
             invoiceRepository.findByIdForUpdate(share.getSourceId())
                     .ifPresent(invoice -> invoice.markNotified(share.getSentAt()));
         }
+        log.info("[공유 보냄] shareId={}, kind={}", shareId, share.getKind());
         return ShareSentResponse.from(share);
     }
 

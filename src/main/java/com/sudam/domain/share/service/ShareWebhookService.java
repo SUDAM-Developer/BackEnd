@@ -45,7 +45,11 @@ public class ShareWebhookService {
             return;
         }
         linkShareRepository.findById(request.shareId())
-                .ifPresentOrElse(share -> share.markSentByWebhook(request.chatType(), request.hashChatId(), LocalDateTime.now(clock)),
+                .ifPresentOrElse(share -> {
+                            share.markSentByWebhook(request.chatType(), request.hashChatId(), LocalDateTime.now(clock));
+                            // 카카오가 부르는 요청이라 userId가 없어 shareId가 유일한 단서다. 채팅방 해시값은 남기지 않는다.
+                            log.info("[카카오 공유 웹훅] 발송 확인 shareId={}, chatType={}", request.shareId(), request.chatType());
+                        },
                 () -> log.warn("[카카오 공유 웹훅] 없는 공유 기록, shareId={}", request.shareId()));
     }
 
