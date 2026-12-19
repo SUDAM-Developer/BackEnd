@@ -172,6 +172,13 @@ public class InvoiceService {
                 .toList();
     }
 
+    // 미입금 알림 스케줄러(#163)가 푸시를 보낸 뒤 부른다. 스케줄러는 트랜잭션이 없어 청구마다 여기서 연다.
+    @Transactional
+    public void markReminderSent(Long invoiceId) {
+        invoiceRepository.findById(invoiceId)
+                .ifPresent(invoice -> invoice.markReminderSent(LocalDateTime.now(clock)));
+    }
+
     // 같은 과외에서 이 청구보다 먼저 만든(ID가 작은) 취소 안 된 청구들의 잔액 합.
     // 잔액이 남을 수 있는 청구는 모두 unsettled에 있으므로 그 안에서만 더하면 된다.
     private int previousUnpaidAmount(Invoice invoice, Collection<Invoice> unsettled) {

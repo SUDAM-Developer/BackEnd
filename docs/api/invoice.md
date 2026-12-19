@@ -42,7 +42,7 @@
 | 2 | `PARTIAL_PAID` | PARTIAL | 마지막 유효 입금 확인 시각 |
 | 3 | `NONE` | PAID | `null` |
 | 4 | `RESENT` | `renotified_at` 있음 | 다시 보낸 시각 |
-| 5 | `REMINDER_SCHEDULED` | 미입금 알림 켜짐 + `reminder_sent_at` 없음 + PENDING | `null` |
+| 5 | `REMINDER_SCHEDULED` | 미입금 알림 켜짐 + `reminder_sent_at` 없음 + PENDING (수업 전날 09:00 알림을 보내면 `reminder_sent_at`이 채워져 이 줄에서 빠진다, #163) | `null` |
 | 6 | `NOT_SENT` | `notified_at` 없음 | `null` |
 | 7 | `NONE` | 그 외 | `null` |
 

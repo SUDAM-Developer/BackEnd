@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,9 +43,26 @@ public interface SettlementReportRepository extends JpaRepository<SettlementRepo
             """)
     long countOfTeacherByStatus(@Param("teacherId") Long teacherId, @Param("status") ReportStatus status);
 
+    // 삭제되지 않은 과외(종료 포함)에서 [from, to)에 만든 이 상태의 리포트. 리포트 미발송 재알림 스케줄러(#163)가 쓴다.
+    @Query("""
+            select r from SettlementReport r join fetch r.tutoring t
+            where r.status = :status
+              and r.createdAt >= :from and r.createdAt < :to
+              and t.deletedAt is null
+            """)
+    List<SettlementReport> findCreatedBetween(@Param("status") ReportStatus status,
+                                              @Param("from") LocalDateTime from,
+                                              @Param("to") LocalDateTime to);
+
     // 코멘트 저장과 발송 확인이 동시에 들어와도 서로 덮어쓰지 않도록 리포트 행을 잠근다 (SELECT … FOR UPDATE).
     // 과외는 join fetch하지 않는다. 함께 잠그면 과외 행을 잠그는 정산 · 사이클 처리와 엉킬 수 있다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from SettlementReport r where r.id = :reportId")
     Optional<SettlementReport> findByIdForUpdate(@Param("reportId") Long reportId);
+
+    // 기록 수정이 발송 전 리포트를 다시 계산할 때 잠근다. 잠그지 않으면 전체 컬럼 UPDATE가 발송 확인 · AI 초안을 되돌린다.
+    // findByIdForUpdate와 같은 이유로 과외는 join fetch하지 않는다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SettlementReport r where r.cycle.id = :cycleId")
+    Optional<SettlementReport> findByCycleIdForUpdate(@Param("cycleId") Long cycleId);
 }

@@ -8,7 +8,7 @@
 
 링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 학생은 호칭이 없어 '{학생} 학생이 초대를 수락했어요 · 링크로 보는 중'(가안)이다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
 
 ### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
 
@@ -192,7 +192,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 
 본문 없음. 청구 행을 잠그고(`SELECT … FOR UPDATE`) `PENDING` · `PARTIAL`이면 `CONFIRM_REQUESTED`로 바꾸고 `confirm_requested_by`(누른 학부모) · `confirm_requested_at`을 남긴다. 두 학부모가 동시에 눌러도 먼저 누른 한 명만 남고 나중 요청은 409다. 응답은 교육비 안내 열기와 같은 형식(요청 후 상태)이다. 초대 수락은 처리하지 않는다.
 
-- 선생님 입금 현황(`GET /invoices`)의 `statusLine`이 `PARENT_CONFIRMED`('학부모님이 [입금했어요]를 눌렀어요 · 날짜')가 된다. 선생님 푸시 알림은 알림 기능이 생기면 붙인다.
+- 선생님 입금 현황(`GET /invoices`)의 `statusLine`이 `PARENT_CONFIRMED`('학부모님이 [입금했어요]를 눌렀어요 · 날짜')가 된다. 선생님께 웹 푸시 '{학생} 학부모님이 [입금했어요]를 눌렀어요 · 통장 확인 후 체크해 주세요'를 보낸다 (#162).
 - 선생님이 [아직 안 들어옴]으로 되돌리면 다시 누를 수 있다.
 
 | 상황 | HTTP | code |
@@ -242,8 +242,8 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | `choice` | String | O | `CANDIDATE`(후보 확정) · `OTHER_DATE`(다른 날짜 요청) |
 | `candidateIndex` | Integer | `CANDIDATE`일 때 O | 고른 후보 순번 (0~2). `OTHER_DATE`면 무시 |
 
-- `CANDIDATE`: 고른 후보로 보강 예정 회차(`session_type = MAKEUP`, `status = SCHEDULED`, `schedule_id` NULL, 후보의 날짜 · 시작 · 종료 시각)를 만들고 요청을 `SELECTED`(`selected_by` · `selected_at` · `makeup_session_id`)로 바꾼다. 이 회차는 일정 daily에 보강으로 보인다.
-- `OTHER_DATE`: 요청을 `OTHER_DATE_REQUESTED`(`other_date_requested_at`)로 바꾼다. 후보가 모두 만료돼도 보낼 수 있고, 이미 `OTHER_DATE_REQUESTED`면 처음 요청 시각을 그대로 두고 성공한다.
+- `CANDIDATE`: 고른 후보로 보강 예정 회차(`session_type = MAKEUP`, `status = SCHEDULED`, `schedule_id` NULL, 후보의 날짜 · 시작 · 종료 시각)를 만들고 요청을 `SELECTED`(`selected_by` · `selected_at` · `makeup_session_id`)로 바꾼다. 이 회차는 일정 daily에 보강으로 보인다. 선생님께 웹 푸시 '{학생} 학부모님이 {M월 d일 (요일) HH:mm} 보강을 골랐어요 · 일정에 넣었어요'를 보낸다 (#162).
+- `OTHER_DATE`: 요청을 `OTHER_DATE_REQUESTED`(`other_date_requested_at`)로 바꾼다. 후보가 모두 만료돼도 보낼 수 있고, 이미 `OTHER_DATE_REQUESTED`면 처음 요청 시각을 그대로 두고 성공한다. 처음 요청할 때만 선생님께 웹 푸시 '{학생} 학부모님이 다른 날짜를 요청했어요'를 보낸다 (#162).
 - 이미 확정(`SELECTED`)이면 어느 답변이든, 다른 날짜를 요청한 뒤 후보 확정이면 `MAKEUP409_4`. 실패하면 보강 회차도 남지 않는다.
 - 이미 확정된 요청에 지난 후보로 답하면 후보 검사가 먼저라 `MAKEUP400_4`가 나간다.
 - 두 학부모의 동시 선택은 아직 막지 않는다 (ERD `makeup_requests` 구현 메모).
@@ -262,7 +262,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 
 학생이 카카오톡 초대 · 숙제 메시지의 링크(`/s/{token}`)로 여는 화면용 API (#167). **로그인 없이** 경로의 학생 참여자 링크 토큰으로 본인을 확인한다 (`SecurityConfig.allowUris`의 `/api/v1/student-links/**`). `Authorization` 헤더를 보내지 않는다.
 
-링크 확인: 열림 기준은 학부모 링크와 같다(삭제된 참여자 · 삭제된 과외 · 만료면 404). 학생이 아니면(학부모 토큰) `PARTICIPANT404_1`이고, 반대로 학부모 링크 API에 학생 토큰을 넣어도 `PARTICIPANT404_1`이다. 처음 열면 학부모와 같은 '첫 입장 초대 수락'을 처리해 학생 상세의 받는 사람 상태가 '초대 대기'에서 넘어간다.
+링크 확인: 열림 기준은 학부모 링크와 같다(삭제된 참여자 · 삭제된 과외 · 만료면 404). 학생이 아니면(학부모 토큰) `PARTICIPANT404_1`이고, 반대로 학부모 링크 API에 학생 토큰을 넣어도 `PARTICIPANT404_1`이다. 처음 열면 학부모와 같은 '첫 입장 초대 수락'을 처리해 학생 상세의 받는 사람 상태가 '초대 대기'에서 넘어가고, 선생님께 학생 문구로 수락 푸시를 보낸다.
 
 ### 학생 링크 열기 — `GET /api/v1/student-links/{token}` (`200`, `TUTORING200_9`)
 
