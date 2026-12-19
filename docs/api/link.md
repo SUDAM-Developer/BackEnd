@@ -84,7 +84,7 @@ L-07의 '숙제 알림 동의' 체크 (#125). 만 14세 미만(초1~중2) 학생
 | `agreed` | Boolean | 항상 `true` |
 | `agreedAt` | DateTime | 처음 동의한 시각 |
 
-- 학생 참여자 행에 `guardian_consent_at`(동의 시각) · `guardian_consent_by`(이 학부모)를 남긴다. 이미 동의했으면 바꾸지 않고 처음 값을 돌려준다 (멱등).
+- 학생 참여자 행에 `guardian_consent_at`(동의 시각) · `guardian_consent_by`(이 학부모)를 남긴다. 이미 동의했으면 바꾸지 않고 처음 값을 돌려준다 (멱등). 학생 행을 잠근 뒤(`SELECT … FOR UPDATE`) 읽어서 두 학부모가 동시에 눌러도 처음 동의만 남는다.
 - 동의할 수 있는 조건은 위 `homeworkConsent.visible`과 같다 (현재 학년 초1~중2 + 번호 있는 학생 참여자).
 - 행동 API라 초대 수락(#77)은 처리하지 않는다. 동의 철회는 없다.
 - 동의하면 L-07의 `homeworkConsent.agreed`가 `true`, 학생 상세의 학생 `receiveStatus`가 '자녀 동의 대기'에서 바뀌고, 학생에게 숙제 카톡(`HOMEWORK`)을 보낼 수 있다 ([share.md](./share.md) '학생 숙제 조건').
