@@ -41,7 +41,7 @@ class HomeControllerTest {
     private HomeTodoService homeTodoService;
 
     @Test
-    @DisplayName("홈 할 일은 200 · HOME200_1이고 네 건수와 가장 오래된 안 보낸 카톡을 내려준다")
+    @DisplayName("홈 할 일은 200 · HOME200_1이고 다섯 건수와 가장 오래된 안 보낸 카톡 · 보강 답변 확인 건을 내려준다")
     void 홈_할_일_조회() throws Exception {
         // given
         given(homeTodoService.findTodos(TEACHER_ID)).willReturn(HomeTodoResponse.builder()
@@ -50,6 +50,8 @@ class HomeControllerTest {
                 .oldestUnsentShare(new HomeTodoResponse.UnsentShare(501L, ShareKind.LESSON_UPDATE, 88L, 12L))
                 .reportToSendCount(0)
                 .unpaidInvoiceCount(3)
+                .makeupReplyCount(2)
+                .oldestMakeupReply(new HomeTodoResponse.MakeupReply(900L, 10L))
                 .build());
 
         // when & then
@@ -64,7 +66,10 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.result.oldestUnsentShare.sourceId").value(88))
                 .andExpect(jsonPath("$.result.oldestUnsentShare.participantId").value(12))
                 .andExpect(jsonPath("$.result.reportToSendCount").value(0))
-                .andExpect(jsonPath("$.result.unpaidInvoiceCount").value(3));
+                .andExpect(jsonPath("$.result.unpaidInvoiceCount").value(3))
+                .andExpect(jsonPath("$.result.makeupReplyCount").value(2))
+                .andExpect(jsonPath("$.result.oldestMakeupReply.makeupRequestId").value(900))
+                .andExpect(jsonPath("$.result.oldestMakeupReply.tutoringId").value(10));
     }
 
     @Test
@@ -78,7 +83,9 @@ class HomeControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("HOME200_1"))
                 .andExpect(jsonPath("$.result.unsentShareCount").value(0))
-                .andExpect(jsonPath("$.result.oldestUnsentShare").isEmpty());
+                .andExpect(jsonPath("$.result.oldestUnsentShare").isEmpty())
+                .andExpect(jsonPath("$.result.makeupReplyCount").value(0))
+                .andExpect(jsonPath("$.result.oldestMakeupReply").isEmpty());
     }
 
     private static RequestPostProcessor teacher() {
