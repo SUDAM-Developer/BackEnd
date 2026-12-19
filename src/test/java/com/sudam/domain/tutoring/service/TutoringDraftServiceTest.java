@@ -244,4 +244,67 @@ class TutoringDraftServiceTest {
         // when & then
         assertThat(service.current(TEACHER_ID)).isNull();
     }
+
+    @Test
+    @DisplayName("내 저장본을 지우면 행을 지운다 (구독 결제 요청은 건드리지 않는다)")
+    void 저장본_삭제() {
+        // given
+        TutoringDraft draft = TutoringDraft.save(teacher, request("박도윤", null));
+        ReflectionTestUtils.setField(draft, "id", 7L);
+        given(draftRepository.findById(7L)).willReturn(Optional.of(draft));
+
+        // when
+        service.delete(TEACHER_ID, 7L);
+
+        // then
+        then(draftRepository).should().delete(draft);
+        then(paymentRequestService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("남의 저장본이면 지우지 않고 TUTORING404_3이다")
+    void 남의_저장본_삭제() {
+        // given
+        TeacherProfile other = TeacherProfile.create(User.createTeacher(Provider.KAKAO, "kakao-2", "o@sudam.app"),
+                "김선생", List.of(Subject.MATH), null);
+        ReflectionTestUtils.setField(other, "id", 2L);
+        TutoringDraft draft = TutoringDraft.save(other, request("박도윤", null));
+        given(draftRepository.findById(7L)).willReturn(Optional.of(draft));
+
+        // when & then
+        assertThatThrownBy(() -> service.delete(TEACHER_ID, 7L))
+                .isInstanceOf(TutoringException.class)
+                .extracting(e -> ((TutoringException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING404_3");
+        then(draftRepository).should(never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("이미 과외를 만든(사용한) 저장본이면 TUTORING404_3이다")
+    void 사용한_저장본_삭제() {
+        // given
+        TutoringDraft draft = TutoringDraft.save(teacher, request("박도윤", null));
+        draft.markUsed(null, NOW);
+        given(draftRepository.findById(7L)).willReturn(Optional.of(draft));
+
+        // when & then
+        assertThatThrownBy(() -> service.delete(TEACHER_ID, 7L))
+                .isInstanceOf(TutoringException.class)
+                .extracting(e -> ((TutoringException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING404_3");
+        then(draftRepository).should(never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("없는 저장본이면 TUTORING404_3이다")
+    void 없는_저장본_삭제() {
+        // given
+        given(draftRepository.findById(7L)).willReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> service.delete(TEACHER_ID, 7L))
+                .isInstanceOf(TutoringException.class)
+                .extracting(e -> ((TutoringException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING404_3");
+    }
 }

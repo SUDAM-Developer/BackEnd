@@ -416,3 +416,19 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 - `paymentRequestId`: 가장 최근 구독 결제 요청 (입금 확인 화면 T-32로 갈 때).
 - `payload`의 시각은 `HH:mm:ss`로 내려간다. 그대로 다시 보내도 된다.
 
+### 저장해 둔 과외 지우기 — `DELETE /api/v1/tutoring-drafts/{draftId}` (`200`, `TUTORING200_11`)
+
+학생 탭 '저장해 둔 과외' 카드의 [지우기] → 토스트 '저장한 과외 정보를 지웠어요' (피그마 S22, 7.1.1). 요청 본문 · `result` 없음.
+
+- 저장본 행을 지운다. 학부모 연락처가 들어 있어서 상태만 바꾸지 않고 지운다 (탈퇴 처리와 같은 방식).
+- 카드 상태(`PENDING` · `APPROVED` · `REJECTED` · `PAYMENT_REQUIRED`)와 관계없이 지울 수 있다.
+- **구독 결제 요청은 그대로 남는다.** `payment_requests.tutoring_draft_id`만 FK `ON DELETE SET NULL`로 비워진다.
+  - 승인 대기 중에 지워도 입금은 운영자가 그대로 처리한다.
+  - 승인되면 구독만 시작되고, 카드는 다시 생기지 않는다.
+- 지운 뒤 `GET /tutoring-drafts/current`의 `result`는 `null`이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| `draftId`가 숫자가 아님 | 400 | `COMMON400` |
+| 저장본이 없음 · 남의 저장본 · 이미 사용함(과외를 만듦) | 404 | `TUTORING404_3` |
+

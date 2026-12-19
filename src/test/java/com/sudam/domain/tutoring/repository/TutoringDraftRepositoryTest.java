@@ -1,6 +1,8 @@
 package com.sudam.domain.tutoring.repository;
 
 import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.payment.entity.PaymentRequest;
+import com.sudam.domain.payment.enums.PaymentProduct;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Account;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Invite;
@@ -31,6 +33,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -113,5 +116,27 @@ class TutoringDraftRepositoryTest {
         // then
         assertThat(deleted).isEqualTo(1);
         assertThat(repository.findByTeacherIdAndStatus(teacher.getId(), TutoringDraftStatus.SAVED)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("저장본을 지우면 구독 결제 요청은 남고 저장본 연결(tutoring_draft_id)만 NULL이 된다")
+    void 저장본_삭제_결제_요청_유지() {
+        // given
+        TutoringDraft draft = repository.saveAndFlush(TutoringDraft.save(teacher, request("박도윤")));
+        PaymentRequest paymentRequest = PaymentRequest.request(teacher, PaymentProduct.SUBSCRIPTION, 4900, "한서윤",
+                LocalDateTime.of(2026, 12, 19, 10, 0));
+        paymentRequest.linkTutoringDraft(draft.getId());
+        Long paymentRequestId = em.persistAndFlush(paymentRequest).getId();
+
+        // when
+        repository.delete(draft);
+        em.flush();
+        em.clear();
+
+        // then
+        assertThat(repository.findById(draft.getId())).isEmpty();
+        PaymentRequest kept = em.find(PaymentRequest.class, paymentRequestId);
+        assertThat(kept).isNotNull();
+        assertThat(kept.getTutoringDraftId()).isNull();
     }
 }

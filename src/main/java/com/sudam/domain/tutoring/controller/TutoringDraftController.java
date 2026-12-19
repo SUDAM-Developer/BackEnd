@@ -13,7 +13,9 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,5 +47,15 @@ public class TutoringDraftController {
     @GetMapping("/current")
     public ApiResponse<TutoringDraftResponse> current(@AuthenticationPrincipal CustomOAuth2User principal) {
         return ApiResponse.onSuccess(TutoringSuccessCode.DRAFT_FOUND, tutoringDraftService.current(principal.getUserId()));
+    }
+
+    @Operation(summary = "저장해 둔 과외 지우기",
+            description = "학생 탭 '저장해 둔 과외' 카드의 [지우기]. 저장본만 지우고 구독 결제 요청은 남긴다(승인되면 구독만 시작). "
+                    + "없거나 남의 것 · 이미 사용한 저장본이면 TUTORING404_3.")
+    @DeleteMapping("/{draftId}")
+    public ApiResponse<Void> delete(@AuthenticationPrincipal CustomOAuth2User principal,
+                                    @PathVariable Long draftId) {
+        tutoringDraftService.delete(principal.getUserId(), draftId);
+        return ApiResponse.onSuccess(TutoringSuccessCode.DRAFT_DELETED);
     }
 }
