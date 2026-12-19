@@ -18,6 +18,7 @@ import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
 import com.sudam.global.util.SchoolYear;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,7 @@ import java.time.LocalDate;
  * 첫 과외 준비 ② '학생 정보 넣기' (11.3.1 T-26). [커리큘럼 초안 받기]는 이 저장(이미 있으면 수정) 뒤에 커리큘럼 초안을 부른다.
  * 커리큘럼 생성 · 이용권은 curriculum 도메인이 맡는다. 응답의 curriculumId는 한 번이라도 생성에 성공한 커리큘럼이다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -52,6 +54,7 @@ public class ConsultStudentService {
         TeacherProfile teacher = teacherProfileRepository.findById(teacherId)
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.TEACHER_PROFILE_NOT_FOUND));
         ConsultStudent saved = consultStudentRepository.saveAndFlush(ConsultStudent.create(teacher, values(request)));
+        log.info("[상담 학생 등록] consultStudentId={}", saved.getId());
         return toSaveResponse(saved);
     }
 

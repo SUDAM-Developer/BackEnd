@@ -39,6 +39,7 @@ import com.sudam.domain.user.repository.TermsRepository;
 import com.sudam.domain.user.repository.UserRepository;
 import com.sudam.domain.user.repository.UserTermsAgreementRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +58,7 @@ import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -118,6 +120,7 @@ public class UserService {
         calendarSubscriptionRepository.revokeAllByTeacherId(userId);
         // 과외 · 수업 기록 · 학부모 · 학생 연락처를 파기하고 학부모 링크 · 피드를 바로 닫는다 (T-39).
         withdrawalDataPurger.purge(userId);
+        log.info("[회원 탈퇴]");
     }
 
     /***
@@ -206,6 +209,7 @@ public class UserService {
             agreements.add(agreement);
         }
 
+        log.info("[약관 동의] termsCodes={}", requested);
         return TermsAgreementResponse.from(agreements);
     }
 
@@ -223,6 +227,8 @@ public class UserService {
         TeacherProfile profile = teacherProfileRepository.save(
                 TeacherProfile.create(user, request.name(), request.subjects(), subjectOtherOf(request)));
 
+        // 이름 · 과목은 남기지 않는다.
+        log.info("[프로필 등록]");
         return new ProfileCreateResponse(profile.getCreatedAt());
     }
 

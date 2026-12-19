@@ -75,6 +75,7 @@ public class CurriculumGenerationService {
             store.fail(curriculumId);
             throw e;
         }
+        log.info("[커리큘럼 생성] consultStudentId={}, curriculumId={}", consultStudentId, curriculumId);
         return curriculumService.get(teacherId, curriculumId);
     }
 }

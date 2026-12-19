@@ -54,6 +54,7 @@ public class ReportCommentGenerationService {
     public ReportCommentResponse regenerate(Long teacherId, Long reportId) {
         Optional<ReportCommentInput> input = store.startRegenerate(teacherId, reportId);
         input.ifPresent(reportCommentInput -> store.completeRegenerate(reportId, draftOf(reportCommentInput)));
+        log.info("[리포트 코멘트 다시 만들기] reportId={}, regenerated={}", reportId, input.isPresent());
         return reportCommentService.get(teacherId, reportId);
     }
 

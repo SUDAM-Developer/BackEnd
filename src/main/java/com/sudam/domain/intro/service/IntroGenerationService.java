@@ -59,6 +59,7 @@ public class IntroGenerationService {
         }
 
         store.complete(teacherId, bodies);
+        log.info("[소개서 생성]");
         return introService.get(teacherId);
     }
 }
