@@ -5,8 +5,10 @@ import com.sudam.domain.curriculum.dto.response.CurriculumResponse;
 import com.sudam.domain.curriculum.exception.CurriculumException;
 import com.sudam.domain.curriculum.exception.code.CurriculumErrorCode;
 import com.sudam.global.ai.AiClient;
+import com.sudam.global.ai.AiRetry;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,9 +53,11 @@ class CurriculumGenerationServiceTest {
         private String response;
         private RuntimeException failure;
         private String lastUserPrompt;
+        private int calls;
 
         @Override
         public String generate(String systemPrompt, String userPrompt) {
+            this.calls++;
             this.lastUserPrompt = userPrompt;
             if (failure != null) {
                 throw failure;
@@ -61,12 +68,19 @@ class CurriculumGenerationServiceTest {
 
     private RecordingAiClient aiClient;
     private CurriculumGenerationService service;
+    private final AiRetry aiRetry = new AiRetry(Clock.systemUTC());
 
     @BeforeEach
     void setUp() {
         aiClient = new RecordingAiClient();
         service = new CurriculumGenerationService(store, aiClient,
-                new CurriculumDraftParser(JsonMapper.builder().build()), curriculumService);
+                new CurriculumDraftParser(JsonMapper.builder().build()), curriculumService,
+                new CurriculumReferenceCatalog(List.of()), aiRetry);
+    }
+
+    @AfterEach
+    void tearDown() {
+        aiRetry.destroy();
     }
 
     private void started() {
@@ -95,6 +109,25 @@ class CurriculumGenerationServiceTest {
         then(store).should(never()).fail(anyLong());
     }
 
+
+    @Test
+    @DisplayName("교재가 기본표 · 교재 후보 밖이면 한 번 다시 만들고, 그래도 밖이면 기본표 교재로 바꿔 저장한다 (실패 아님)")
+    void 교재_허용_목록_밖() {
+        // given
+        started();
+        aiClient.response = GOOD.replace("\"RPM 중2\"", "\"지어낸 교재 😀\"");
+        given(curriculumService.get(TEACHER_ID, CURRICULUM_ID)).willReturn(mock(CurriculumResponse.class));
+
+        // when
+        service.generate(TEACHER_ID, CONSULT_ID);
+
+        // then
+        assertThat(aiClient.calls).isEqualTo(2);
+        assertThat(aiClient.lastUserPrompt).contains("교재 '지어낸 교재 😀'는 교재 후보 · 기본표에 없음");
+        then(store).should().complete(eq(TEACHER_ID), eq(CURRICULUM_ID), any(),
+                argThat(draft -> draft.mainTextbooks().equals(List.of("개념원리 중2", "RPM 중2"))), eq("박도윤"));
+        then(store).should(never()).fail(anyLong());
+    }
     @Test
     @DisplayName("AI가 실패하면 FAILED로 남기고 AI503_1을 던지며 끝내기(이용권 사용)는 하지 않는다")
     void AI_실패() {

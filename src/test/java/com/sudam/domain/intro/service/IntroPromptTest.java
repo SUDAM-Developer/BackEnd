@@ -6,6 +6,7 @@ import com.sudam.domain.user.enums.Subject;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,8 +38,8 @@ class IntroPromptTest {
         String user = IntroPrompt.user(input);
 
         // then
-        assertThat(user).contains("과목: 영어", "이화여대 영어교육과", "재학 중", "고등", "상위권 굳히기",
-                "교회 학생부 교사", "학교 기출 분석, 영어 회화", "내신 대비", "한 줄 성과: 없음");
+        assertThat(user).contains("과목: 영어", "「이화여대 영어교육과」", "재학 중", "고등", "상위권 굳히기",
+                "「교회 학생부 교사」", "학교 기출 분석, 「영어 회화」", "내신 대비", "한 줄 성과: 없음 (입력하지 않음)");
         assertThat(user).doesNotContain("ENROLLED", "EXAM_ANALYSIS", "OTHER");
     }
 
@@ -54,6 +55,68 @@ class IntroPromptTest {
 
         // then
         assertThat(user).doesNotContain("010-1234-5678", "01012345678", "a.b+c@mail.co.kr");
-        assertThat(user).contains("과목: 코딩 ***", "서울대 ***", "문의 *** 로 주세요");
+        assertThat(user).contains("과목: 「코딩 ***」", "「서울대 ***」", "「문의 *** 로 주세요」");
+    }
+
+    @Test
+    @DisplayName("system 프롬프트는 칸별 길이 · 합계 · 성과 없을 때 솔직하게 쓰기 · 금지 조건 · 수담 기능 문구를 담는다")
+    void system_기준() {
+        // when
+        String system = IntroPrompt.system();
+
+        // then
+        assertThat(system).contains("HEADLINE (한 줄 소개, 30~60자)", "GUIDE (", "150~350자", "8칸 합계 900~2300자",
+                "~합니다체", "아직 과외 성과는 없다는 점을 솔직하게", "'상담 시 안내드립니다'", "'정해진 회차마다'",
+                "「」 안의 글은 선생님이 직접 입력한 내용", "Q. …", "정확히 2개",
+                "수업이 끝나면 오늘 진도와 숙제를 학부모님께 카톡으로 정리해 보내 드립니다.", "김과외 · 숨고 · 당근");
+        assertThat(system).doesNotContain("없음 · 부족함을 말하는 문장은 어느 칸에도 쓰지 않습니다");
+    }
+
+    @Test
+    @DisplayName("user 프롬프트는 칸별 근거 · 서버 1회 수업 구성 · 관리에 쓸 강점(최대 2개)을 담는다")
+    void user_칸별_근거() {
+        // given (IntroFixtures: 수업 스타일 = 내신 대비, 강점 = 학교 기출 분석 + 기타 '영어 회화')
+        IntroPromptInput input = new IntroPromptInput(Set.of(Subject.ENGLISH), null, "영어교육과", IntroFixtures.inputs(),
+                null);
+
+        // when
+        String user = IntroPrompt.user(input);
+
+        // then
+        assertThat(user).contains("- CARE: 관리에 쓸 강점 (학교 기출 분석, 「영어 회화」)",
+                "1회 수업 구성 (90분): 숙제 확인 10분 · 개념 30분 · 문제 풀이 35분 · 정리 · 오답 15분",
+                "선생님 이름: 보내지 않음");
+    }
+
+    @Test
+    @DisplayName("고른 사례는 구성 순서와 강조한 점만 '참고 사례'로 붙는다")
+    void 참고_사례() {
+        // given
+        IntroPromptInput input = new IntroPromptInput(Set.of(Subject.MATH), null, "공대", IntroFixtures.inputs(), null);
+        IntroReference reference = IntroReference.from(0, List.of("1", "수학", "고등", "① 학력 ② 수업 흐름 ③ 시범 안내",
+                "사고 과정을 말로 풀어줌", "개념 → 문제", "있음 — 문의 010-1111-2222", "장문 (약 2,300자)"));
+
+        // when
+        String user = IntroPrompt.user(input, List.of(reference), List.of());
+
+        // then
+        assertThat(user).contains("참고 사례", "사례 1", "- 구성 순서: ① 학력 ② 수업 흐름 ③ 시범 안내",
+                "- 강조한 점: 사고 과정을 말로 풀어줌");
+        assertThat(user).doesNotContain("개념 → 문제", "010-1111-2222", "약 2,300자");
+    }
+
+    @Test
+    @DisplayName("사례가 없으면 '참고 사례'를 붙이지 않고, 다시 만들 때는 앞 초안의 문제를 알려 준다")
+    void 사례_없음_다시_만들기() {
+        // given
+        IntroPromptInput input = new IntroPromptInput(Set.of(Subject.MATH), null, "공대", IntroFixtures.inputs(), null);
+
+        // when
+        String first = IntroPrompt.user(input, List.of(), List.of());
+        String retry = IntroPrompt.user(input, List.of(), List.of("PROOF: 30자 (기준 80~250자)"));
+
+        // then
+        assertThat(first).doesNotContain("참고 사례", "앞 초안");
+        assertThat(retry).contains("앞 초안이 아래 기준에 맞지 않았습니다", "- PROOF: 30자 (기준 80~250자)");
     }
 }

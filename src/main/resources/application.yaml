@@ -71,7 +71,7 @@ sudam:
       account-holder: ${PAYMENT_ACCOUNT_HOLDER:}
   # 소개서 화면 숫자 (11.2). 인기 선생님 소개서 DB 통계라 DB가 바뀌면 숫자만 바꾼다. 지금 값은 HI-FI 예시 값이다
   intro:
-    # reference-count: 인기 선생님 소개서 건수 N. DB가 확정되면 적는다 (비우면 null → 화면은 'N')
+    reference-count: 500 # 인기 선생님 소개서 건수 N. 응답은 읽은 사례 DB(reference/intro-references.csv) 건수를 쓰고, 파일을 못 읽었을 때만 이 값을 쓴다
     typical-length: # '보통 900~2,300자' (11.2.4)
       min: 900
       max: 2300

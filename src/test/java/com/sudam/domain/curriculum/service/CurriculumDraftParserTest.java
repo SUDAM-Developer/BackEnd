@@ -4,6 +4,8 @@ import com.sudam.domain.curriculum.CurriculumFixtures;
 import com.sudam.global.ai.exception.AiException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +53,33 @@ class CurriculumDraftParserTest {
         assertThat(draft.mainTextbooks().get(0)).hasSizeLessThanOrEqualTo(20);
         assertThat(draft.mainTextbooks().get(1)).isEqualTo("개념원리 중2");
         assertThat(draft.subTextbook()).isEqualTo("쎈 중2");
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', value = {
+            "진단 테스트,개념 정리|진단 테스트, 개념 정리",
+            "진단, 개념|진단, 개념",
+            "수업료 1,000원|수업료 1,000원",
+            "쎈,RPM|쎈, RPM",
+            "끝,|끝,",
+    })
+    @DisplayName("쉼표 뒤가 붙어 있으면 한 칸 띄우고, 이미 띄웠거나 숫자(1,000)면 그대로 둔다")
+    void 쉼표_띄어쓰기(String raw, String expected) {
+        // when & then
+        assertThat(CurriculumDraftParser.spaceAfterComma(raw)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("AI 단계 내용 · 진도의 붙어 쓴 쉼표는 띄워서 저장한다")
+    void 쉼표_띄어쓰기_적용() {
+        // given
+        String stagesJson = stages(4).replace("\"content\":\"내용1\"", "\"content\":\"진단 테스트,약한 단원 찾기\"");
+
+        // when
+        CurriculumDraft draft = parser.parse("{\"stages\":" + stagesJson + "}", plan);
+
+        // then
+        assertThat(draft.stages().get(0).content()).isEqualTo("진단 테스트, 약한 단원 찾기");
     }
 
     @Test

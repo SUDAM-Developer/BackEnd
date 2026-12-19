@@ -84,10 +84,10 @@ com.sudam
 │   │   ├── event                       # PaymentRequestProcessedEvent (push/listener/PaymentPushListener가 AFTER_COMMIT으로 받아 승인 푸시)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
 │   ├── curriculum                      # 커리큘럼 AI 초안 · 보기 · 고치기 (POST /consult-students/{id}/curriculum, /curricula/{id})
-│   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser, CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
+│   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser(쉼표 띄어쓰기 보정) · CurriculumReferenceCatalog(커리큘럼 사례 500건 → 참고 사례 3건), CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
 │   │   └── entity                      # Curriculum(상담 학생당 1개, JSON 수업 구성 · 일정 제안 · 메모 반영), CurriculumStage, CurriculumTextbook
 │   ├── intro                           # 첫 과외 소개서 (입력 · AI 생성 · 조회 · 고치기 · 복사, /api/v1/intros/me)
-│   │   ├── service                     # IntroService(AI 아닌 부분), IntroGenerationService(트랜잭션 없음: 시작 → AI 호출 → 끝/실패) → IntroGenerationStore(짧은 트랜잭션 3개), IntroPrompt · IntroFillRule(순수 함수), IntroDraftParser(응답 JSON → 8칸)
+│   │   ├── service                     # IntroService(AI 아닌 부분), IntroGenerationService(트랜잭션 없음: 시작 → AI 호출 → 끝/실패) → IntroGenerationStore(짧은 트랜잭션 3개), IntroPrompt · IntroFillRule(순수 함수), IntroDraftParser(응답 JSON → 8칸), IntroReferenceCatalog(소개서 사례 500건 → 참고 사례 3건 · N건)
 │   │   ├── entity                      # TeacherIntro(선생님당 1개, 입력 JSON · ai_status · 진단 시각), TeacherIntroSection(8칸)
 │   │   └── config/IntroProperties      # sudam.intro.* (사례 건수 N · 보통 길이 · 칸별 사용 비율)
 │   ├── share                           # 카카오톡 공유 기록(link_shares). POST /shares가 메시지를 만들고 REQUESTED를 남긴다
@@ -113,10 +113,11 @@ com.sudam
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
     ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor), SchedulingConfig(@EnableScheduling)
     ├── kakao/KakaoUnlinkClient         # 카카오 연결 끊기(어드민 키, 연결 3초 · 응답 5초). 탈퇴 커밋 뒤 UserWithdrawnListener가 부르고 실패는 warn 로그만
-    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다
+    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
+    ├── reference                       # 인기 선생님 사례 DB 공통: CsvParser(RFC 4180) · ReferenceCsv(classpath 읽기, 깨진 줄은 경고 후 건너뜀) · GradeBand · ReferenceSubject · ReferenceSelector(과목 · 학년대가 같은 사례만 결정적 선택, 모자라면 없음). 데이터는 resources/reference/*.csv, 카탈로그는 intro · curriculum 도메인의 *ReferenceCatalog
     ├── idempotency                     # @Idempotent POST의 Idempotency-Key 처리: IdempotencyFilter(요청 · 응답 래핑) → IdempotencyInterceptor → RedisIdempotencyStore(idem:{userId}:{key})
     │   └── exception                   # IdempotencyException, code/IdempotencyErrorCode (IDEMPOTENCY400_1 · 409_1 · 422_1)
     └── security                        # 인증 인프라 (코드 enum은 domain/auth에 둔다)

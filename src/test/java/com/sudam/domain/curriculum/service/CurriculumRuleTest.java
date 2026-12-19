@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
@@ -94,13 +95,42 @@ class CurriculumRuleTest {
 
         // then
         assertThat(plan.memoReflections()).containsExactly(
-                "계산 실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검",
+                "실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검",
                 "학원 숙제가 많아 그만뒀다고 하셨어요 → 숙제는 30분 안에 끝나는 양으로",
                 "장문 독해가 오래 걸린다고 하셨어요 → 매 수업 시간을 재고 지문 읽기",
                 "목표 2등급 → 기출 유형 비중을 높였어요");
         assertThat(plan.lessonStructure().get(3).part()).isEqualTo("실수 점검");
         assertThat(CurriculumRule.plan(input(12, 2, ConsultGoal.SUNEUNG, Subject.ENGLISH, "독해가 약해요", null), 45000)
                 .lessonStructure().get(3).part()).isEqualTo("시간 재고 독해");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Subject.class, names = "MATH", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("수학이 아니면 메모에 '계산 실수'가 있어도 반영 문구에 '계산'을 쓰지 않는다")
+    void 수학_아니면_계산_실수_문구_없음(Subject subject) {
+        // when
+        CurriculumPlan plan = CurriculumRule.plan(input(12, 2, ConsultGoal.SCHOOL_EXAM, subject, "계산 실수가 많아요", null),
+                45000);
+
+        // then
+        assertThat(plan.memoReflections()).contains("실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
+        assertThat(plan.memoReflections()).noneMatch(note -> note.contains("계산"));
+    }
+
+    @Test
+    @DisplayName("수학이고 메모에 '계산'이 있으면 '계산 실수' 문구, 없으면 '실수' 문구")
+    void 수학_계산_실수_문구() {
+        // when
+        CurriculumPlan calculation = CurriculumRule.plan(input(12, 2, ConsultGoal.SCHOOL_EXAM, Subject.MATH,
+                "계산 실수가 많아요", null), 45000);
+        CurriculumPlan careless = CurriculumRule.plan(input(12, 2, ConsultGoal.SCHOOL_EXAM, Subject.MATH,
+                "문제를 잘못 읽는 실수가 많아요", null), 45000);
+
+        // then
+        assertThat(calculation.memoReflections()).first()
+                .isEqualTo("계산 실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
+        assertThat(careless.memoReflections()).first()
+                .isEqualTo("실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
     }
 
     @Test

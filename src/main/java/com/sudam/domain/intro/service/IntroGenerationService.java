@@ -3,12 +3,14 @@ package com.sudam.domain.intro.service;
 import com.sudam.domain.intro.dto.response.IntroResponse;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.global.ai.AiClient;
+import com.sudam.global.ai.AiRetry;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,6 +27,8 @@ public class IntroGenerationService {
     private final AiClient aiClient;
     private final IntroDraftParser parser;
     private final IntroService introService;
+    private final IntroReferenceCatalog referenceCatalog;
+    private final AiRetry aiRetry;
 
     /***
      * 함수 기능: 저장된 입력으로 8칸을 새로 만든다. 고친 내용은 사라진다.
@@ -38,8 +42,12 @@ public class IntroGenerationService {
 
         Map<IntroSectionKey, String> bodies;
         try {
-            String raw = aiClient.generate(IntroPrompt.system(), IntroPrompt.user(input));
-            bodies = parser.parse(raw);
+            String system = IntroPrompt.system();
+            List<IntroReference> references = referenceCatalog.select(input);
+            // 생성 뒤 칸별 길이 · 금지어를 검사하고, 어긋나면 한 번 다시 만든다 (AiRetry). 모두 트랜잭션 밖이다.
+            bodies = aiRetry.generate("소개서",
+                    problems -> parser.parse(aiClient.generate(system, IntroPrompt.user(input, references, problems))),
+                    IntroDraftCheck::problems, IntroDraftCheck::repair);
         } catch (AiException e) {
             store.fail(teacherId);
             throw e;
