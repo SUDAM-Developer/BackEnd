@@ -70,7 +70,7 @@
 - 첫 과외 준비: 과외 임시 저장 · 소개서(칸 포함) · 커리큘럼(단계 · 교재 포함) · 상담 학생 행 삭제.
 - 과외: 모든 과외(진행 중 · 종료)를 논리 삭제(`deleted_at`)하고 학생 이름을 `NULL`로 파기 (#174).
 - 학부모 · 학생: 모든 참여자를 논리 삭제(`removed_at`)하고 연락처(`phone`) · 링크 토큰을 `NULL`로 파기. 수업 종료처럼 30일 보기 기간을 두지 않고 **바로 닫힌다** — 이후 `/api/v1/links/{token}/…`는 `PARTICIPANT404_1`, 학부모 캘린더 피드는 `SCHEDULE404_4`.
-- 수업 기록: 회차 기록(`session_records`: 관찰 메모 · 다음 숙제 · 이해도) · 진도(`session_progress`) 행 삭제. 리포트 코멘트는 `NULL`, 선생님 일정은 논리 삭제 + 메모 `NULL`.
+- 수업 기록: 회차 기록(`session_records`: 관찰 메모 · 다음 숙제 · 이해도) · 진도(`session_progress`) 행 삭제. 리포트 코멘트 · AI 초안 원본 · 부드럽게 바꾼 문장은 `NULL`, 선생님 일정은 논리 삭제 + 메모 `NULL`.
 - 캘린더 구독: 선생님 · 학부모 구독 주소 모두 폐기.
 - 남기는 것: 회차 · 사이클 · 청구 · 입금 · 리포트 숫자 · 공유 기록 · 결제 요청 · 이용권 행. 개인을 알아볼 글이 없고, 과외 행을 FK로 가리켜 논리 삭제한 과외 밑에 그대로 둔다(어느 화면에서도 조회되지 않는다). 청구 · 과외 정책의 선생님 계좌(암호화)도 남는다.
 - 카카오 연결 끊기: 커밋 뒤 `POST https://kapi.kakao.com/v1/user/unlink`(`Authorization: KakaoAK {sudam.kakao.admin-key}`, form `target_id_type=user_id&target_id={탈퇴 전 provider_id}`). 탈퇴 트랜잭션이 회원번호를 비우기 전에 `UserWithdrawnEvent`에 담고 `UserWithdrawnListener`(`@TransactionalEventListener(AFTER_COMMIT)`)가 부른다. 연결 3초 · 응답 5초. 키가 비었거나 카카오가 실패해도 탈퇴 응답은 성공(`USER200_1`)이고 warn 로그만 남긴다.

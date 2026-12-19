@@ -68,4 +68,13 @@ public class SessionRecord extends BaseTimeEntity {
                                        String nextHomework, String observationMemo) {
         return new SessionRecord(session, understanding, previousHomeworkResult, nextHomework, observationMemo);
     }
+
+    // 회차 기록 수정
+    public void update(Understanding understanding, HomeworkResult previousHomeworkResult,
+                       String nextHomework, String observationMemo) {
+        this.understanding = understanding;
+        this.previousHomeworkResult = previousHomeworkResult;
+        this.nextHomework = nextHomework;
+        this.observationMemo = observationMemo;
+    }
 }

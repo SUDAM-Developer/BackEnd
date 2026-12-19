@@ -55,7 +55,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("MakeupRequestService 보강 요청 생성")
+@DisplayName("MakeupRequestService 보강 요청 생성 · 후보 다시 보내기")
 class MakeupRequestServiceTest {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
@@ -284,6 +284,69 @@ class MakeupRequestServiceTest {
 
         // then
         assertThat(response.canceledSessionId()).isEqualTo(SESSION_ID);
+    }
+
+    @Test
+    @DisplayName("후보 다시 보내기는 휴강한 회차의 수업 길이로 종료 시각을 계산해 후보를 바꾸고 SENT로 돌린다")
+    void 다시_보내기() {
+        // given
+        MakeupRequest request = givenOtherDateRequest();
+        given(lessonCalendar.findLesson(tutoring, STORED_REF))
+                .willReturn(Optional.of(stored(SessionStatus.CANCELED, false)));
+        givenNoOtherLessons();
+
+        // when
+        makeupRequestService.resend(TEACHER_ID, TUTORING_ID, 900L, List.of(CANDIDATE));
+
+        // then
+        assertThat(request.getStatus()).isEqualTo(MakeupRequestStatus.SENT);
+        assertThat(request.getCandidates()).containsExactly(
+                new MakeupCandidate(CANDIDATE_DATE, LocalTime.of(20, 0), LocalTime.of(21, 30)));
+        assertThat(request.getCandidatesSentAt()).isEqualTo(TODAY.atStartOfDay());
+        // 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 잠근다.
+        then(makeupRequestRepository).should().findByIdForUpdate(900L);
+    }
+
+    @Test
+    @DisplayName("경로의 과외와 요청의 과외가 다르면 MAKEUP404_2")
+    void 다시_보내기_다른_과외() {
+        // given
+        givenOtherDateRequest();
+
+        // when & then
+        assertThatThrownBy(() -> makeupRequestService.resend(TEACHER_ID, 99L, 900L, List.of(CANDIDATE)))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("MAKEUP404_2");
+    }
+
+    @Test
+    @DisplayName("다시 보낼 후보가 검사에 걸리면 그 에러이고 후보를 바꾸지 않는다")
+    void 다시_보내기_후보_검사() {
+        // given
+        MakeupRequest request = givenOtherDateRequest();
+        given(lessonCalendar.findLesson(tutoring, STORED_REF))
+                .willReturn(Optional.of(stored(SessionStatus.CANCELED, false)));
+        CandidateRequest past = new CandidateRequest(TODAY, LocalTime.of(20, 0));
+
+        // when & then
+        assertThatThrownBy(() -> makeupRequestService.resend(TEACHER_ID, TUTORING_ID, 900L, List.of(past)))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("MAKEUP400_1");
+        assertThat(request.getStatus()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
+    }
+
+    // 휴강 회차(SESSION_ID)의 보강 요청(900)에 학부모가 다른 날짜를 요청한 상태
+    private MakeupRequest givenOtherDateRequest() {
+        Session canceled = withId(Session.cancelRegular(tutoring, null, null, LESSON_DATE, CancelReason.TEACHER,
+                false, TODAY.minusDays(1).atStartOfDay()), SESSION_ID);
+        MakeupRequest request = withId(MakeupRequest.send(canceled, List.of(new MakeupCandidate(
+                LocalDate.of(2026, 10, 9), LocalTime.of(20, 0), LocalTime.of(21, 30))),
+                TODAY.minusDays(2).atStartOfDay()), 900L);
+        request.requestOtherDate(TODAY.minusDays(1).atStartOfDay());
+        given(makeupRequestRepository.findWithTutoringById(900L)).willReturn(Optional.of(request));
+        return request;
     }
 
     private void assertError(LessonRef ref, List<CandidateRequest> candidates, String code) {

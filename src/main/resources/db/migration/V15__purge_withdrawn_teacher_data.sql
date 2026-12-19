@@ -26,13 +26,15 @@ FROM session_records sr
     JOIN users u ON u.id = t.teacher_id
 WHERE u.withdrawn_at IS NOT NULL;
 
--- 3. 리포트 코멘트 파기 (리포트 행은 청구가 가리켜 남긴다)
+-- 3. 리포트 코멘트 파기 (리포트 행은 청구가 가리켜 남긴다). AI 초안 원본 · 부드럽게 바꾼 문장(V13)도 같은 이야기라 함께 비운다
 UPDATE settlement_reports r
     JOIN tutorings t ON t.id = r.tutoring_id
     JOIN users u ON u.id = t.teacher_id
-SET r.comment = NULL
+SET r.comment               = NULL,
+    r.ai_draft_comment      = NULL,
+    r.ai_softened_sentences = NULL
 WHERE u.withdrawn_at IS NOT NULL
-  AND r.comment IS NOT NULL;
+  AND (r.comment IS NOT NULL OR r.ai_draft_comment IS NOT NULL OR r.ai_softened_sentences IS NOT NULL);
 
 -- 4. 선생님 일정 논리 삭제 + 메모 파기 (이미 지운 일정은 삭제 시각을 그대로 둔다)
 UPDATE teacher_events e

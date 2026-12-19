@@ -7,6 +7,7 @@ import com.sudam.domain.record.entity.SessionProgress;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.entity.SoftenedSentence;
 import com.sudam.domain.schedule.entity.CalendarSubscription;
 import com.sudam.domain.schedule.entity.TeacherEvent;
 import com.sudam.domain.schedule.enums.EventCategory;
@@ -44,10 +45,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * V15(이전에 탈퇴한 선생님 데이터 정리) SQL을 실제 MySQL에서 실행해 확인한다. 롤백되어 데이터를 남기지 않는다.
  *
- * <p>Flyway 대상 버전을 12로 묶어 로컬 DB에 V15를 적용하지 않는다. V13 · V14(다른 PR)가 dev에 들어오기 전에
- * V15가 먼저 적용되면 이후 Flyway 검증이 실패하기 때문이다. 대신 같은 SQL 파일을 테스트 트랜잭션 안에서 직접 실행한다.
+ * <p>Flyway 대상 버전을 14로 묶어 로컬 DB에 V15를 적용하지 않고, 같은 SQL 파일을 테스트 트랜잭션 안에서 직접 실행한다.
+ * V15가 V13(리포트 AI 초안 열)을 비우므로 대상은 V13 · V14가 들어간 14다.
  */
-@DataJpaTest(properties = "spring.flyway.target=12")
+@DataJpaTest(properties = "spring.flyway.target=14")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(JpaConfig.class)
 @DisplayName("V15 탈퇴 선생님 데이터 정리 SQL (MySQL)")
@@ -78,7 +79,10 @@ class WithdrawnTeacherDataMigrationTest {
         assertThat(em.find(SessionRecord.class, withdrawn.record().getId())).isNull();
         assertThat(em.find(SessionProgress.class, withdrawn.progress().getId())).isNull();
         assertThat(em.find(Session.class, withdrawn.session().getId())).isNotNull();
-        assertThat(em.find(SettlementReport.class, withdrawn.report().getId()).getComment()).isNull();
+        SettlementReport withdrawnReport = em.find(SettlementReport.class, withdrawn.report().getId());
+        assertThat(withdrawnReport.getComment()).isNull();
+        assertThat(withdrawnReport.getAiDraftComment()).isNull();
+        assertThat(withdrawnReport.getAiSoftenedSentences()).isNull();
         TeacherEvent event = em.find(TeacherEvent.class, withdrawn.event().getId());
         assertThat(event.getMemo()).isNull();
         assertThat(event.isDeleted()).isTrue();
@@ -134,7 +138,7 @@ class WithdrawnTeacherDataMigrationTest {
         SessionProgress progress = em.persist(SessionProgress.create(session, textbook, 1, 10));
         SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).completedCount(8)
                 .targetCount(8).canceledCount(0).understandingHigh(8).build();
-        report.draftComment("서아가 늘었어요.");
+        report.applyAiDraft("서아가 늘었어요.", List.of(new SoftenedSentence("단어를 자꾸 까먹음", "서아가 늘었어요.")), NOW);
         em.persist(report);
         TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY,
                 DAY.plusDays(5), "서아 생일", false));

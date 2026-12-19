@@ -7,6 +7,7 @@ import com.sudam.domain.cycle.service.CycleOpener;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.service.FirstInvoiceIssuer;
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.payment.enums.SubscriptionAccess;
 import com.sudam.domain.payment.service.SubscriptionAccessReader;
 import com.sudam.domain.participant.service.ParentContact;
@@ -145,7 +146,8 @@ public class TutoringCreateService {
                 curriculum.isPresent(),
                 firstInvoice.map(invoice -> toFirstInvoice(invoice, request.policy().settlementSessionCount()))
                         .orElse(null),
-                false);
+                // 학생 번호를 넣었으면 학생 참여자 · 초대 링크가 만들어져 프론트가 학생 초대 카톡을 이어서 보낸다 (#167).
+                participants.stream().anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT));
     }
 
     /***
@@ -379,7 +381,7 @@ public class TutoringCreateService {
 
     private TutoringCreateResponse.ParticipantItem toParticipantItem(Participant participant) {
         return new TutoringCreateResponse.ParticipantItem(participant.getId(), participant.getRole(),
-                participant.getLabel(), shareLinkFactory.rootUrl(participant.getLinkToken()));
+                participant.getLabel(), shareLinkFactory.rootUrl(participant));
     }
 
     private TutoringCreateResponse.FirstInvoice toFirstInvoice(Invoice invoice, int settlementSessionCount) {

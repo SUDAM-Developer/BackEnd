@@ -1,5 +1,6 @@
 package com.sudam.domain.schedule.service;
 
+import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
 import com.sudam.domain.schedule.entity.TeacherEvent;
@@ -11,9 +12,12 @@ import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
 import com.sudam.domain.schedule.enums.LessonAction;
 import com.sudam.domain.schedule.exception.ScheduleException;
 import com.sudam.domain.schedule.exception.code.ScheduleErrorCode;
+import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.entity.SessionTimeChange;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.TimeChangeStatus;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.repository.SessionTimeChangeRepository;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
@@ -45,7 +49,7 @@ import java.util.stream.Stream;
 
 /**
  * 일정 탭 조회 (5.1.1). 회차는 모두 공통 예정 회차 계산기({@link LessonCalendar})로 만들고 여기서는 화면 모양으로 조립만 한다.
- * 과외 수와 상관없이 쿼리 수가 일정하다 — 계산기가 과외 id IN으로 묶어 읽고, 기록 여부도 회차 id IN 한 번으로 확인한다.
+ * 과외 수와 상관없이 쿼리 수가 일정하다 — 계산기가 과외 id IN으로 묶어 읽고, 기록 여부 · 휴강 사유 · 보강 요청도 회차 id IN으로 확인한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -68,6 +72,8 @@ public class ScheduleService {
     private final TeacherEventRepository eventRepository;
     private final ParticipantRepository participantRepository;
     private final SessionTimeChangeRepository timeChangeRepository;
+    private final SessionRepository sessionRepository;
+    private final MakeupRequestRepository makeupRequestRepository;
     private final Clock clock;
 
     /***
@@ -149,10 +155,11 @@ public class ScheduleService {
         // 반영 전 시간 바꾸기 요청 ('시간 바꾸기 요청 중'). 과외 수와 상관없이 한 번에 읽는다.
         List<SessionTimeChange> pendingChanges = tutorings.isEmpty() ? List.of() : timeChangeRepository
                 .findByStatusIn(tutoringById.keySet(), TimeChangeStatus.REQUESTED, target, until);
+        CanceledDetails canceled = canceledDetailsOf(Stream.concat(daySlots.stream(), upcomingSlots.stream()), now);
         Function<LessonSlot, DailyScheduleResponse.Lesson> toLesson = slot -> toLesson(slot,
                 tutoringById.get(slot.tutoringId()), timelines.get(slot.tutoringId()), recorded,
                 schedules.getOrDefault(slot.tutoringId(), List.of()), today,
-                pendingChanges.stream().anyMatch(change -> change.isFor(slot)));
+                pendingChanges.stream().anyMatch(change -> change.isFor(slot)), canceled);
 
         List<TeacherEventResponse> events = eventRepository.findActiveIn(teacherId, target, target, tutoringId)
                 .stream().map(TeacherEventResponse::from).toList();
@@ -178,7 +185,8 @@ public class ScheduleService {
 
     private DailyScheduleResponse.Lesson toLesson(LessonSlot slot, Tutoring tutoring, CycleTimeline timeline,
                                                   Set<Long> recorded, List<TutoringSchedule> schedules,
-                                                  LocalDate today, boolean pendingTimeChange) {
+                                                  LocalDate today, boolean pendingTimeChange,
+                                                  CanceledDetails canceled) {
         boolean hasRecord = slot.isStored() && recorded.contains(slot.sessionId());
         // 다가오는 수업은 몇 주 뒤일 수 있어서, 학년 · 정규 일정은 고른 날짜가 아니라 그 카드의 날짜로 정한다.
         List<DailyScheduleResponse.RegularSchedule> regularSchedules = schedules.stream()
@@ -186,7 +194,49 @@ public class ScheduleService {
                 .map(DailyScheduleResponse.RegularSchedule::from)
                 .toList();
         return DailyScheduleResponse.Lesson.of(slot, tutoring, timeline.cycleOf(slot), regularSchedules, hasRecord,
-                actionOf(slot, hasRecord, today), pendingTimeChange);
+                actionOf(slot, hasRecord, today), pendingTimeChange,
+                canceled.reasonOf(slot), canceled.makeupOf(slot));
+    }
+
+    /***
+     * 함수 기능: 카드에 나오는 저장된 휴강 회차의 사유와 보강 요청을 회차 id로 묶어 읽는다.
+     *          휴강 회차 수와 상관없이 회차 · 보강 요청을 한 번씩 읽고, 휴강 카드가 없으면 읽지 않는다.
+     * @param slots 카드에 나오는 회차
+     * @param now   서버 현재 시각 (보강 후보 만료 판단)
+     * @return 휴강 회차 id → 사유, 휴강 회차 id → 보강 표시
+     */
+    private CanceledDetails canceledDetailsOf(Stream<LessonSlot> slots, LocalDateTime now) {
+        Set<Long> canceledIds = slots
+                .filter(slot -> slot.isStored() && slot.status() == SessionStatus.CANCELED)
+                .map(LessonSlot::sessionId)
+                .collect(Collectors.toSet());
+        if (canceledIds.isEmpty()) {
+            return CanceledDetails.EMPTY;
+        }
+        // toMap은 null 값을 받지 않아 사유가 없는 행(사유 컬럼 전에 저장한 휴강)은 뺀다.
+        Map<Long, CancelReason> reasons = sessionRepository.findAllById(canceledIds).stream()
+                .filter(session -> session.getCancelReason() != null)
+                .collect(Collectors.toMap(Session::getId, Session::getCancelReason));
+        Map<Long, DailyScheduleResponse.Makeup> makeups = makeupRequestRepository
+                .findAllByCanceledSessionIdIn(canceledIds).stream()
+                .collect(Collectors.toMap(request -> request.getCanceledSession().getId(),
+                        request -> DailyScheduleResponse.Makeup.of(request, now)));
+        return new CanceledDetails(reasons, makeups);
+    }
+
+    // 휴강 카드의 사유 · 보강 표시. 휴강 회차 id로 찾는다.
+    private record CanceledDetails(Map<Long, CancelReason> reasons, Map<Long, DailyScheduleResponse.Makeup> makeups) {
+
+        private static final CanceledDetails EMPTY = new CanceledDetails(Map.of(), Map.of());
+
+        // 저장 전 회차는 sessionId가 null이라 찾지 않는다 (Map.of는 null 키 조회를 허용하지 않는다).
+        CancelReason reasonOf(LessonSlot slot) {
+            return slot.isStored() ? reasons.get(slot.sessionId()) : null;
+        }
+
+        DailyScheduleResponse.Makeup makeupOf(LessonSlot slot) {
+            return slot.isStored() ? makeups.get(slot.sessionId()) : null;
+        }
     }
 
     // 카드에 나오는 과외의 조회 기간 정규 일정을 한 번에 읽어 과외별로 묶는다 (요일 → 시작 시각순). 카드가 없으면 읽지 않는다.

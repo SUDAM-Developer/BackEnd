@@ -10,6 +10,7 @@ import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.entity.SoftenedSentence;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.schedule.entity.TeacherEvent;
 import com.sudam.domain.schedule.enums.EventCategory;
@@ -88,6 +89,8 @@ class WithdrawalPurgeRepositoryTest {
         assertThat(em.find(Session.class, withdrawing.session().getId())).isNotNull();
         SettlementReport report = settlementReportRepository.findById(withdrawing.report().getId()).orElseThrow();
         assertThat(report.getComment()).isNull();
+        assertThat(report.getAiDraftComment()).isNull();
+        assertThat(report.getAiSoftenedSentences()).isNull();
         TeacherEvent event = teacherEventRepository.findById(withdrawing.event().getId()).orElseThrow();
         assertThat(event.getMemo()).isNull();
         assertThat(event.getDeletedAt()).isEqualTo(NOW);
@@ -121,7 +124,8 @@ class WithdrawalPurgeRepositoryTest {
         SessionProgress progress = em.persist(SessionProgress.create(session, textbook, 1, 10));
         SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).completedCount(8)
                 .targetCount(8).canceledCount(0).understandingHigh(8).build();
-        report.draftComment("서아가 이번 달 많이 늘었어요.");
+        report.applyAiDraft("서아가 이번 달 많이 늘었어요.",
+                List.of(new SoftenedSentence("단어를 자꾸 까먹음", "서아가 이번 달 많이 늘었어요.")), NOW);
         em.persist(report);
         TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY,
                 DAY.plusDays(5), "서아 생일", false));

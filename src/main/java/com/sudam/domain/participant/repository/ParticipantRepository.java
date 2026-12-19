@@ -70,6 +70,12 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
     @Query("select p from Participant p where p.id = :id")
     Optional<Participant> findByIdForUpdate(@Param("id") Long id);
 
+    // 과외의 이 역할 참여자를 잠그고 읽는다 (보호자 동의). 먼저 잠가야 동시에 온 두 번째 요청이 최신 값을 본다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Participant p where p.tutoring.id = :tutoringId and p.role = :role and p.removedAt is null")
+    Optional<Participant> findActiveByTutoringIdAndRoleForUpdate(@Param("tutoringId") Long tutoringId,
+                                                                @Param("role") ParticipantRole role);
+
     // 초대 수락: PENDING일 때만 AGREED로 바꾼다. 벌크 UPDATE
     @Modifying
     @Query("""

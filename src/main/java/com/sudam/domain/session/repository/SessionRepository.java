@@ -15,6 +15,9 @@ import java.util.Optional;
 
 public interface SessionRepository extends JpaRepository<Session, Long> {
 
+    // 그날 기록한 회차가 있는지. 추가 회차를 같은 날 두 번 저장하지 않게 막는다 (#170).
+    boolean existsByTutoringIdAndSessionDateAndStatus(Long tutoringId, LocalDate sessionDate, SessionStatus status);
+
     // 반복 일정 회차의 저장 행 (UNIQUE(schedule_id, original_date)라 최대 1개)
     Optional<Session> findByScheduleIdAndOriginalDate(Long scheduleId, LocalDate originalDate);
 
@@ -63,14 +66,14 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     @Query("select min(s.sessionDate) from Session s where s.cycle.id = :cycleId and s.isRecognized = true")
     Optional<LocalDate> findFirstRecognizedDate(@Param("cycleId") Long cycleId);
 
-    // 여러 사이클의 인정 회차 첫 날짜를 한 쿼리로 모은다 (리포트 목록의 정산 월). 인정 회차가 없는 사이클은 결과에 없다.
+    // 여러 사이클의 인정 회차 첫 · 마지막 날짜를 한 쿼리로 모은다 (리포트 목록의 정산 월 · 기간). 인정 회차가 없는 사이클은 결과에 없다.
     @Query("""
-            select new com.sudam.domain.session.repository.CycleFirstRecognizedDate(s.cycle.id, min(s.sessionDate))
+            select new com.sudam.domain.session.repository.CycleRecognizedPeriod(s.cycle.id, min(s.sessionDate), max(s.sessionDate))
             from Session s
             where s.cycle.id in :cycleIds and s.isRecognized = true
             group by s.cycle.id
             """)
-    List<CycleFirstRecognizedDate> findFirstRecognizedDates(@Param("cycleIds") Collection<Long> cycleIds);
+    List<CycleRecognizedPeriod> findRecognizedPeriods(@Param("cycleIds") Collection<Long> cycleIds);
 
     // 사이클 인정 회차의 마지막 날짜. 인정 회차가 없으면 빈 값
     @Query("select max(s.sessionDate) from Session s where s.cycle.id = :cycleId and s.isRecognized = true")

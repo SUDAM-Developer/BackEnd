@@ -17,7 +17,7 @@ import com.sudam.domain.report.repository.SettlementReportProgressRepository;
 import com.sudam.domain.report.repository.ReportFirstViewedAt;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.report.repository.SettlementReportViewRepository;
-import com.sudam.domain.session.repository.CycleFirstRecognizedDate;
+import com.sudam.domain.session.repository.CycleRecognizedPeriod;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
@@ -120,19 +120,43 @@ class ReportServiceTest {
     }
 
     @Test
-    @DisplayName("리포트 목록은 레포지토리 순서대로 과외 · 학생 이름 · 정산 월 · 발송 상태를 담는다")
+    @DisplayName("리포트 목록은 레포지토리 순서대로 과외 · 학생 이름 · 정산 월 · 기간 · 발송 상태를 담는다")
     void 리포트_목록_조회() {
         // given
         given(settlementReportRepository.findAllOfTeacher(TEACHER_ID)).willReturn(List.of(report));
-        given(sessionRepository.findFirstRecognizedDates(List.of(CYCLE_ID)))
-                .willReturn(List.of(new CycleFirstRecognizedDate(CYCLE_ID, LocalDate.of(2026, 9, 14))));
+        given(sessionRepository.findRecognizedPeriods(List.of(CYCLE_ID))).willReturn(List.of(
+                new CycleRecognizedPeriod(CYCLE_ID, LocalDate.of(2026, 9, 14), LocalDate.of(2026, 9, 30))));
 
         // when
         ReportDeliveryListResponse response = reportService.listDeliveries(TEACHER_ID);
 
         // then
         assertThat(response.items()).containsExactly(new ReportDeliveryListResponse.Item(
-                REPORT_ID, 10L, "윤서아", YearMonth.of(2026, 9), ReportStatus.GENERATED, null, null, null));
+                REPORT_ID, 10L, "윤서아", YearMonth.of(2026, 9),
+                new ReportResponse.Period(LocalDate.of(2026, 9, 14), LocalDate.of(2026, 9, 30)),
+                ReportStatus.GENERATED, null, null, null));
+    }
+
+    @Test
+    @DisplayName("리포트가 여러 개여도 기간은 사이클 ID를 모아 한 번만 조회하고 리포트마다 자기 사이클 기간을 담는다")
+    void 리포트_목록_기간_한_번에_조회() {
+        // given
+        SettlementReport otherReport = reportOfCycleStartedAt(LocalDateTime.of(2026, 10, 1, 0, 0));
+        given(settlementReportRepository.findAllOfTeacher(TEACHER_ID)).willReturn(List.of(otherReport, report));
+        given(sessionRepository.findRecognizedPeriods(List.of(OTHER_CYCLE_ID, CYCLE_ID))).willReturn(List.of(
+                new CycleRecognizedPeriod(CYCLE_ID, LocalDate.of(2026, 9, 14), LocalDate.of(2026, 9, 30)),
+                new CycleRecognizedPeriod(OTHER_CYCLE_ID, LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 28))));
+
+        // when
+        ReportDeliveryListResponse response = reportService.listDeliveries(TEACHER_ID);
+
+        // then
+        assertThat(response.items()).extracting(ReportDeliveryListResponse.Item::period).containsExactly(
+                new ReportResponse.Period(LocalDate.of(2026, 10, 2), LocalDate.of(2026, 10, 28)),
+                new ReportResponse.Period(LocalDate.of(2026, 9, 14), LocalDate.of(2026, 9, 30)));
+        // 리포트마다 단건 조회(findFirst/LastRecognizedDate)를 하지 않는다
+        then(sessionRepository).should().findRecognizedPeriods(List.of(OTHER_CYCLE_ID, CYCLE_ID));
+        then(sessionRepository).shouldHaveNoMoreInteractions();
     }
 
     @Test
@@ -159,8 +183,8 @@ class ReportServiceTest {
         // given
         SettlementReport monthEndReport = reportOfCycleStartedAt(LocalDateTime.of(2026, 8, 31, 23, 59));
         given(settlementReportRepository.findAllOfTeacher(TEACHER_ID)).willReturn(List.of(monthEndReport));
-        given(sessionRepository.findFirstRecognizedDates(List.of(OTHER_CYCLE_ID)))
-                .willReturn(List.of(new CycleFirstRecognizedDate(OTHER_CYCLE_ID, LocalDate.of(2026, 9, 1))));
+        given(sessionRepository.findRecognizedPeriods(List.of(OTHER_CYCLE_ID))).willReturn(List.of(
+                new CycleRecognizedPeriod(OTHER_CYCLE_ID, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 28))));
 
         // when
         ReportDeliveryListResponse response = reportService.listDeliveries(TEACHER_ID);
@@ -171,19 +195,20 @@ class ReportServiceTest {
     }
 
     @Test
-    @DisplayName("인정 회차가 없는 사이클의 정산 월은 사이클 시작월이다")
+    @DisplayName("인정 회차가 없는 사이클의 리포트는 정산 월이 사이클 시작월이고 기간은 null이다")
     void 정산_월_인정_회차_없음() {
         // given
         SettlementReport noSessionReport = reportOfCycleStartedAt(LocalDateTime.of(2026, 8, 31, 23, 59));
         given(settlementReportRepository.findAllOfTeacher(TEACHER_ID)).willReturn(List.of(noSessionReport));
-        given(sessionRepository.findFirstRecognizedDates(List.of(OTHER_CYCLE_ID))).willReturn(List.of());
+        given(sessionRepository.findRecognizedPeriods(List.of(OTHER_CYCLE_ID))).willReturn(List.of());
 
         // when
         ReportDeliveryListResponse response = reportService.listDeliveries(TEACHER_ID);
 
         // then
-        assertThat(response.items()).extracting(ReportDeliveryListResponse.Item::settlementMonth)
-                .containsExactly(YearMonth.of(2026, 8));
+        assertThat(response.items()).extracting(ReportDeliveryListResponse.Item::settlementMonth,
+                        ReportDeliveryListResponse.Item::period)
+                .containsExactly(tuple(YearMonth.of(2026, 8), null));
     }
 
     @Test
@@ -197,7 +222,7 @@ class ReportServiceTest {
 
         // then
         assertThat(response.items()).isEmpty();
-        then(sessionRepository).should(never()).findFirstRecognizedDates(any());
+        then(sessionRepository).should(never()).findRecognizedPeriods(any());
         then(settlementReportViewRepository).should(never()).findFirstViewedAts(any());
     }
 

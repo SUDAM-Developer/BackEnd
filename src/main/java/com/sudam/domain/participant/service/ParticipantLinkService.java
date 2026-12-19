@@ -5,6 +5,7 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class ParticipantLinkService {
 
     private final ParticipantRepository participantRepository;
     private final LinkShareRepository linkShareRepository;
+    private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
     /***
@@ -43,26 +45,52 @@ public class ParticipantLinkService {
      * @return 삭제 안 됨 · 과외 삭제 안 됨 · 선생님 탈퇴 안 함 · 만료 전 · 학부모면 true
      */
     public boolean isOpenParentLink(Participant participant, LocalDateTime now) {
+        return isOpenLink(participant, now) && participant.getRole() == ParticipantRole.PARENT;
+    }
+
+    // 학생 링크 토큰으로 학생 참여자를 찾는다. 열림 기준은 학부모와 같고 역할만 다르다 (#167).
+    public Participant resolveStudent(String linkToken) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        return participantRepository.findWithTutoringByLinkToken(linkToken)
+                .filter(participant -> isOpenLink(participant, now)
+                        && participant.getRole() == ParticipantRole.STUDENT)
+                .orElseThrow(() -> new ParticipantException(ParticipantErrorCode.LINK_NOT_FOUND));
+    }
+
+    // 역할과 상관없는 링크 열림 기준: 참여자 · 과외 삭제 안 됨, 만료 전.
+    private boolean isOpenLink(Participant participant, LocalDateTime now) {
         return participant.getRemovedAt() == null
                 && !participant.getTutoring().isDeleted()
                 // 탈퇴 처리가 참여자 · 과외를 함께 지우지만, 그 전에 탈퇴한 선생님의 링크도 닫는다.
                 && !participant.getTutoring().getTeacher().getUser().isWithdrawn()
                 // 진행 중인 과외는 만료가 없고(NULL), 수업을 마치면 종료일 + 30일까지만 열린다.
-                && (participant.getLinkExpiresAt() == null || participant.getLinkExpiresAt().isAfter(now))
-                && participant.getRole() == ParticipantRole.PARENT;
+                && (participant.getLinkExpiresAt() == null || participant.getLinkExpiresAt().isAfter(now));
     }
 
     /***
-     * 함수 기능: 학부모가 링크를 처음 열면 초대 수락(AGREED)으로 바꾸고 발송 기록에 '초대 수락'을 남긴다.
-     *          링크 조회 API가 resolveParent 다음에 호출한다. 이미 수락했거나 거부(REJECTED)면 아무것도 하지 않는다.
-     * @param parent resolveParent로 찾은 학부모
+     * 함수 기능: 학부모 · 학생이 링크를 처음 열면 초대 수락(AGREED)으로 바꾸고 발송 기록에 '초대 수락'을 남긴다.
+     *          링크 조회 API가 resolveParent · resolveStudent 다음에 호출한다. 이미 수락했거나 거부(REJECTED)면 아무것도 하지 않는다.
+     * @param participant resolveParent · resolveStudent로 찾은 참여자
      */
     @Transactional
-    public void acceptInvite(Participant parent) {
+    public void acceptInvite(Participant participant) {
         LocalDateTime now = LocalDateTime.now(clock);
         // 바뀐 행이 있을 때만 첫 수락이다. 동시에 열려도 한 요청만 1행을 바꾸므로 기록은 1건만 남는다.
-        if (participantRepository.acceptInvite(parent.getId(), now) == 1) {
-            linkShareRepository.save(LinkShare.inviteAccepted(parent, now));
+        if (participantRepository.acceptInvite(participant.getId(), now) == 1) {
+            linkShareRepository.save(LinkShare.inviteAccepted(participant, now));
+            // 첫 수락일 때만 선생님께 알린다 (같은 링크를 다시 열면 바뀐 행이 0이라 보내지 않는다).
+            notifyInviteAccepted(participant);
         }
+    }
+
+    // 학생은 호칭(label)이 없어 학부모 문구에 넣으면 NPE가 나므로 학생 문구로 보낸다.
+    private void notifyInviteAccepted(Participant participant) {
+        Long teacherId = participant.getTutoring().getTeacher().getId();
+        String studentName = participant.getTutoring().getStudentName();
+        if (participant.getRole() == ParticipantRole.STUDENT) {
+            pushNotificationService.studentInviteAccepted(teacherId, studentName);
+            return;
+        }
+        pushNotificationService.inviteAccepted(teacherId, studentName, participant.getLabel());
     }
 }

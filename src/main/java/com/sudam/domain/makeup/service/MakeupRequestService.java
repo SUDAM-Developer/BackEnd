@@ -94,14 +94,47 @@ public class MakeupRequestService {
                 : sessionCancelService.cancel(teacherId, tutoringId, ref, CancelReason.TEACHER).sessionId();
 
         // 7. 저장: 후보마다 휴강한 회차의 수업 길이로 종료 시각을 정한다.
-        Duration length = Duration.between(lesson.startTime(), lesson.endTime());
-        List<MakeupCandidate> saved = candidates.stream()
-                .map(candidate -> MakeupCandidate.of(candidate.date(), candidate.startTime(), length))
-                .toList();
         MakeupRequest request = makeupRequestRepository.save(MakeupRequest.send(
-                sessionRepository.getReferenceById(canceledSessionId), saved, LocalDateTime.now(clock)));
+                sessionRepository.getReferenceById(canceledSessionId), toCandidates(lesson, candidates),
+                LocalDateTime.now(clock)));
 
         return new CreateMakeupResponse(request.getId(), canceledSessionId);
+    }
+
+    // 다른 날짜 요청 · 후보가 모두 지난 보강 요청에 새 후보를 보낸다. 카톡 공유는 같은 요청 ID로 다시 부른다.
+    @Transactional
+    public void resend(Long teacherId, Long tutoringId, Long makeupRequestId, List<CandidateRequest> candidates) {
+        // 1. 요청 조회: 없거나 삭제된 과외 · 다른 과외 · 남의 과외 요청이면 MAKEUP404_2.
+        //    학부모 답변 · 다른 다시 보내기와 겹쳐도 덮어쓰지 않도록 요청 행을 먼저 잠근다.
+        makeupRequestRepository.findByIdForUpdate(makeupRequestId);
+        MakeupRequest request = makeupRequestRepository.findWithTutoringById(makeupRequestId)
+                .filter(found -> isOwnTutoring(found.getCanceledSession().getTutoring(), teacherId, tutoringId))
+                .orElseThrow(() -> new MakeupException(MakeupErrorCode.MAKEUP_REQUEST_NOT_FOUND));
+
+        // 2. 휴강 회차: 종료한 과외는 회차를 찾지 않으므로 MAKEUP404_1.
+        LessonSlot lesson = lessonCalendar.findLesson(request.getCanceledSession().getTutoring(),
+                        LessonRef.ofSession(request.getCanceledSession().getId()))
+                .orElseThrow(() -> new MakeupException(MakeupErrorCode.LESSON_NOT_FOUND));
+
+        // 3. 후보 검사: 보강 요청 보내기와 같은 규칙.
+        LocalDateTime now = LocalDateTime.now(clock);
+        validateCandidates(teacherId, lesson, candidates, now.toLocalDate());
+
+        // 4. 교체: 다시 보낼 수 있는 상태인지는 엔티티가 검사한다.
+        request.resend(toCandidates(lesson, candidates), now);
+    }
+
+    // 후보마다 휴강한 회차의 수업 길이로 종료 시각을 정한다.
+    private static List<MakeupCandidate> toCandidates(LessonSlot lesson, List<CandidateRequest> candidates) {
+        Duration length = Duration.between(lesson.startTime(), lesson.endTime());
+        return candidates.stream()
+                .map(candidate -> MakeupCandidate.of(candidate.date(), candidate.startTime(), length))
+                .toList();
+    }
+
+    private static boolean isOwnTutoring(Tutoring tutoring, Long teacherId, Long tutoringId) {
+        return !tutoring.isDeleted() && tutoring.getId().equals(tutoringId)
+                && tutoring.getTeacher().getId().equals(teacherId);
     }
 
     // 휴강한 회차는 미인정이고 요청이 없을 때만, 휴강 전 회차는 기록 전이고 오늘 이후일 때만 받는다.

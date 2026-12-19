@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,15 @@ public interface SessionRecordRepository extends JpaRepository<SessionRecord, Lo
             """)
     Optional<String> findPreviousHomework(@Param("tutoringId") Long tutoringId,
                                           @Param("date") LocalDate date);
+
+    // 회차의 기록. 기록 화면 수정 모드가 저장된 값을 채울 때 쓴다.
+    Optional<SessionRecord> findBySessionId(Long sessionId);
+
+    // 기록 행의 수정 시각을 갱신한다. 진도(session_progress)만 고치면 기록 행이 그대로라 updated_at이 바뀌지 않으므로,
+    // '기록이 바뀌었어요'(recordChanged) 비교에 잡히도록 기록 수정 때 항상 부른다.
+    @Modifying
+    @Query("update SessionRecord r set r.updatedAt = :now where r.id = :id")
+    void touchUpdatedAt(@Param("id") Long id, @Param("now") LocalDateTime now);
 
     // 사이클 인정 회차의 기록. 리포트 통계(숙제 수행률 · 이해도)에 쓴다.
     @Query("""
