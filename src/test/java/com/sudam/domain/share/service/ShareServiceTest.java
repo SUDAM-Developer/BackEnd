@@ -80,6 +80,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
@@ -123,7 +124,7 @@ class ShareServiceTest {
                         tutoringSettingRepository, CLOCK),
                 new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory),
                 new MakeupShareMessageStrategy(makeupRequestRepository, recipientFinder, linkFactory)),
-                linkShareRepository, CLOCK);
+                linkShareRepository, invoiceRepository, CLOCK);
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
                 "한서윤", List.of(Subject.ENGLISH), null), TEACHER_ID);
@@ -635,6 +636,25 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareSentResponse(SHARE_ID, ShareStatus.SENT, NOW));
+            // 첫 교육비 안내가 아니면 청구를 건드리지 않는다.
+            then(invoiceRepository).shouldHaveNoInteractions();
+        }
+
+        @Test
+        @DisplayName("첫 교육비 안내(FIRST_INVOICE)를 보냄 처리하면 그 청구에 보낸 시각으로 첫 안내 시각을 남긴다")
+        void 첫_교육비_안내_보냄_처리() {
+            // given
+            LinkShare share = withId(LinkShare.request(parent, ShareKind.FIRST_INVOICE, ShareSourceType.INVOICE,
+                    INVOICE_ID, NOW.minusMinutes(5)), SHARE_ID);
+            Invoice invoice = mock(Invoice.class);
+            given(linkShareRepository.findByIdAndTeacherId(SHARE_ID, TEACHER_ID)).willReturn(Optional.of(share));
+            given(invoiceRepository.findByIdForUpdate(INVOICE_ID)).willReturn(Optional.of(invoice));
+
+            // when
+            shareService.markSent(TEACHER_ID, SHARE_ID);
+
+            // then
+            then(invoice).should().markNotified(NOW);
         }
 
         @Test
@@ -728,7 +748,8 @@ class ShareServiceTest {
                 new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"));
 
         // when & then
-        assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, CLOCK))
+        assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, invoiceRepository,
+                CLOCK))
                 .isInstanceOf(IllegalStateException.class);
     }
 

@@ -1,5 +1,6 @@
 package com.sudam.domain.share.service;
 
+import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.dto.response.ShareHistoryResponse;
@@ -37,9 +38,11 @@ public class ShareService {
 
     private final Map<ShareKind, ShareMessageStrategy> strategies = new EnumMap<>(ShareKind.class);
     private final LinkShareRepository linkShareRepository;
+    private final InvoiceRepository invoiceRepository;
     private final Clock clock;
 
-    public ShareService(List<ShareMessageStrategy> strategies, LinkShareRepository linkShareRepository, Clock clock) {
+    public ShareService(List<ShareMessageStrategy> strategies, LinkShareRepository linkShareRepository,
+                        InvoiceRepository invoiceRepository, Clock clock) {
         // ShareKind 하나가 두 개 이상의 ShareMessageStrategy 구현체를 담당하면 에러 발생
         for (ShareMessageStrategy strategy : strategies) {
             for (ShareKind kind : strategy.kinds()) {
@@ -49,6 +52,7 @@ public class ShareService {
             }
         }
         this.linkShareRepository = linkShareRepository;
+        this.invoiceRepository = invoiceRepository;
         this.clock = clock;
     }
 
@@ -95,6 +99,11 @@ public class ShareService {
         LinkShare share = linkShareRepository.findByIdAndTeacherId(shareId, teacherId)
                 .orElseThrow(() -> new ShareException(ShareErrorCode.SHARE_NOT_FOUND));
         share.markSentByTeacher(LocalDateTime.now(clock));
+        // 첫 교육비 안내는 [보냈어요]가 청구 안내의 유일한 증거라 그 청구에 첫 안내 시각을 남긴다.
+        if (share.getKind() == ShareKind.FIRST_INVOICE) {
+            invoiceRepository.findByIdForUpdate(share.getSourceId())
+                    .ifPresent(invoice -> invoice.markNotified(share.getSentAt()));
+        }
         return ShareSentResponse.from(share);
     }
 

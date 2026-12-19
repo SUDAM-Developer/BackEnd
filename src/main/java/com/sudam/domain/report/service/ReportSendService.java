@@ -1,5 +1,6 @@
 package com.sudam.domain.report.service;
 
+import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.report.dto.response.ReportSendResponse;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.exception.ReportException;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 public class ReportSendService {
 
     private final SettlementReportRepository settlementReportRepository;
+    private final InvoiceRepository invoiceRepository;
     private final LinkShareRecorder linkShareRecorder;
     private final Clock clock;
 
@@ -44,6 +46,8 @@ public class ReportSendService {
                 .orElseThrow(() -> new ReportException(ReportErrorCode.REPORT_NOT_FOUND));
         LocalDateTime now = LocalDateTime.now(clock);
         report.markSent(now);
+        // 리포트와 함께 교육비 안내도 나간 것이므로 붙은 청구에 첫 안내 시각을 남긴다 (입금 현황 '이번 달' · 안내 전 판단 기준).
+        invoiceRepository.findActiveByReportIdForUpdate(reportId).ifPresent(invoice -> invoice.markNotified(now));
         // 공유 정보를 만들 때 남긴 REQUESTED 공유도 보낸 것으로 바꾼다 (웹훅 전에는 이 확인이 발송 증거다).
         linkShareRecorder.markSentByTeacher(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, reportId, now);
         return ReportSendResponse.from(report);
