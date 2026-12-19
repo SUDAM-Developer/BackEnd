@@ -58,6 +58,10 @@ sudam:
     enabled: ${SUDAM_SEED_ENABLED:false}
     teacher-kakao-id: ${SUDAM_SEED_TEACHER_KAKAO_ID:} # 비우면 seed-teacher-1 (가짜 계정, 토큰을 콘솔에 출력)
     reset: ${SUDAM_SEED_RESET:false} # enabled와 함께 true면 시드 선생님의 과외를 지우고 다시 만든다. 리셋 후 다시 끈다
+  # QA 테스트 로그인 (GET /api/v1/qa-auth/login). 카카오 없이 qa- 계정으로 로그인한다. 운영 서버에서는 켜지 않는다
+  qa-login:
+    enabled: ${SUDAM_QA_LOGIN_ENABLED:false}
+    key: ${SUDAM_QA_LOGIN_KEY:} # enabled가 true면 16자 이상 필수. 비우거나 짧으면 기동 실패
   # 결제 (11.5 · 1.2.2). 가격은 예시 가격이다. 결제 요청에는 요청 시점 금액을 복사해 둔다
   payment:
     prices:

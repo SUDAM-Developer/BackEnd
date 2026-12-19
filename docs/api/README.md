@@ -28,7 +28,7 @@
 ## 공통
 
 - Base URL(로컬) `http://localhost:8080`, prefix `/api/v1`, `application/json;charset=UTF-8`
-- 인증 불필요 경로: `/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/links/**`(학부모 링크, 토큰이 열쇠), `/api/v1/student-links/**`(학생 링크, 토큰이 열쇠), `/cal/**`(캘린더 구독 ICS 피드, 토큰이 열쇠), Swagger(`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). 그 외는 `Authorization: Bearer {AT}` 필요.
+- 인증 불필요 경로: `/oauth2/**`, `/login/**`, `/api/v1/auth/reissue`, `/api/v1/qa-auth/**`(QA 테스트 로그인, 켠 서버에서만 열림), `/api/v1/links/**`(학부모 링크, 토큰이 열쇠), `/api/v1/student-links/**`(학생 링크, 토큰이 열쇠), `/cal/**`(캘린더 구독 ICS 피드, 토큰이 열쇠), Swagger(`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). 그 외는 `Authorization: Bearer {AT}` 필요.
 - Swagger는 요약 · 시험 호출용이고, 에러 코드 · 쿠키 · 헤더 규칙은 이 문서가 기준이다.
 
 ### 응답 형식
@@ -141,12 +141,14 @@
 | code | HTTP | message |
 | --- | --- | --- |
 | `AUTH400_1` | 400 | 지원하지 않는 소셜 로그인입니다. |
+| `AUTH400_2` | 400 | QA 계정은 qa-로 시작하고 소문자 · 숫자 · 하이픈만 쓸 수 있습니다 (qa- 뒤 40자 이내). |
 | `AUTH401_1` | 401 | 필수 동의 항목에 동의해야 로그인할 수 있습니다. |
 | `AUTH401_2` | 401 | 소셜 로그인에 실패했습니다. |
 | `AUTH401_3` | 401 | 유효하지 않은 토큰입니다. |
 | `AUTH401_4` | 401 | 로그아웃된 토큰입니다. 다시 로그인해 주세요. |
 | `AUTH401_5` | 401 | 다시 로그인해 주세요. (저장된 RT 없음) |
 | `AUTH401_6` | 401 | 다시 로그인해 주세요. (RT 불일치 — 탈취 의심) |
+| `AUTH401_7` | 401 | QA 로그인 키가 올바르지 않습니다. |
 | `USER400_1` | 400 | 필수 약관에 모두 동의해야 합니다. |
 | `USER400_2` | 400 | 기타 과목명을 입력해 주세요. |
 | `USER404_1` | 404 | 해당 회원을 찾을 수 없습니다. |

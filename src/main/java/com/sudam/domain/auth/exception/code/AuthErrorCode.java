@@ -17,6 +17,9 @@ public enum AuthErrorCode implements BaseErrorCode {
     // 탈취 의심 여부를 응답으로 알리지 않도록 아래 둘은 메시지를 같게 두고 코드로만 구분한다.
     REFRESH_TOKEN_NOT_FOUND(HttpStatus.UNAUTHORIZED, "AUTH401_5", "다시 로그인해 주세요."),
     REFRESH_TOKEN_MISMATCH(HttpStatus.UNAUTHORIZED, "AUTH401_6", "다시 로그인해 주세요."),
+    // QA 테스트 로그인 (sudam.qa-login.enabled일 때만 열린다)
+    INVALID_QA_ACCOUNT(HttpStatus.BAD_REQUEST, "AUTH400_2", "QA 계정은 qa-로 시작하고 소문자 · 숫자 · 하이픈만 쓸 수 있습니다 (qa- 뒤 40자 이내)."),
+    QA_LOGIN_KEY_MISMATCH(HttpStatus.UNAUTHORIZED, "AUTH401_7", "QA 로그인 키가 올바르지 않습니다."),
     ;
 
     private final HttpStatus status;
