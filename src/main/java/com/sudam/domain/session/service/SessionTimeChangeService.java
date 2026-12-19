@@ -20,6 +20,7 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +40,7 @@ import java.util.Objects;
  * <p>흐름 (ERD session_time_changes): 요청하면 REQUESTED만 남고 회차는 그대로다. 선생님이 카톡 공유 창으로 보낸 뒤
  * '보냈어요'(반영 API)를 받으면 검사를 다시 하고 회차에 반영한다(APPLIED). 공유 창을 닫으면 아무것도 바뀌지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -104,6 +106,7 @@ public class SessionTimeChangeService {
                 lesson.isStored() ? null : tutoringScheduleRepository.getReferenceById(lesson.scheduleId()),
                 lesson.isStored() ? sessionRepository.getReferenceById(lesson.sessionId()) : null,
                 startTime, endTime));
+        log.info("[시간 변경 요청] tutoringId={}, timeChangeId={}", tutoringId, change.getId());
         return TimeChangeResponse.from(change);
     }
 
@@ -145,6 +148,7 @@ public class SessionTimeChangeService {
         }
         change.apply(session, now);
         linkShareRecorder.markSentByTeacher(ShareKind.TIME_CHANGE, ShareSourceType.TIME_CHANGE, change.getId(), now);
+        log.info("[시간 변경 적용] timeChangeId={}", timeChangeId);
         return TimeChangeResponse.from(change);
     }
 

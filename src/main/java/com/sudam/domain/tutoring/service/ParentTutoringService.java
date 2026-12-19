@@ -35,6 +35,7 @@ import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import com.sudam.global.exception.ProjectException;
 import com.sudam.global.exception.code.GeneralErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +53,7 @@ import java.util.stream.Stream;
  * 학부모가 초대 카카오톡 링크(/l/{token})로 수업 계획서 · 과외 안내(L-07)를 연다.
  * 학부모가 처음 여는 링크라 여기서 초대 수락도 처리한다. 커리큘럼으로 만든 과외면 수업 계획서(plan)도 채운다 (#153).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -202,6 +204,7 @@ public class ParentTutoringService {
 
         Participant consented = student.get();
         consented.agreeGuardianConsent(parent, LocalDateTime.now(clock));
+        log.info("[보호자 동의] tutoringId={}, participantId={}", tutoring.getId(), parent.getId());
         return GuardianConsentResponse.builder()
                 .agreed(true)
                 .agreedAt(consented.getGuardianConsentAt())

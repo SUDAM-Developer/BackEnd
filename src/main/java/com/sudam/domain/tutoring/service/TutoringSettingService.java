@@ -14,12 +14,14 @@ import com.sudam.domain.tutoring.repository.TutoringSettingRepository;
 import com.sudam.global.exception.ProjectException;
 import com.sudam.global.exception.code.GeneralErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 공유 설정 수정 (7.2.2). 근황 빈도 · 학생 숙제 알림 · 미입금 알림 중 보낸 값만 바꾼다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -58,6 +60,7 @@ public class TutoringSettingService {
                         : setting.isUnpaidReminderEnabled());
         // 응답의 updatedAt이 바뀐 시각이 되도록 먼저 반영한다.
         tutoringSettingRepository.flush();
+        log.info("[과외 설정 변경] tutoringId={}", tutoringId);
         return TutoringSettingsResponse.from(setting);
     }
 

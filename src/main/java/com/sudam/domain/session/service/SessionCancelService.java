@@ -24,6 +24,7 @@ import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -115,6 +117,7 @@ public class SessionCancelService {
 
         // 타임라인은 저장 전에 만들었으므로 인정 휴강이면 1을 더한다. 정산했어도 방금 닫은 사이클 기준이다.
         int recognizedCount = timeline.recognizedCount() + (recognized ? 1 : 0);
+        log.info("[휴강] tutoringId={}, sessionId={}, reason={}, recognized={}", tutoringId, session.getId(), reason, recognized);
         return CancelSessionResponse.builder()
                 .sessionId(session.getId())
                 .cancelReason(reason)
