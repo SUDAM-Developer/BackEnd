@@ -4,6 +4,11 @@ server:
   # 없으면 Swagger가 서버 주소를 http로 만들어 HTTPS 페이지에서 호출이 차단된다. 앱은 루프백으로만 열려 있어 헤더를 신뢰해도 된다.
   forward-headers-strategy: native
 
+logging:
+  structured:
+    format:
+      console: logstash
+
 spring:
   jpa:
     hibernate:
