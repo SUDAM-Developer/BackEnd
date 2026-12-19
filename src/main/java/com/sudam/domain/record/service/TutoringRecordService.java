@@ -157,7 +157,8 @@ public class TutoringRecordService {
         Map<Long, Textbook> textbooks = findTextbooks(session.getTutoring().getId(), request.progress());
 
         // 4. 리포트 조회: 진행 중 사이클이거나 리포트 없이 종료한 사이클이면 없다.
-        Optional<SettlementReport> report = settlementReportRepository.findByCycleId(session.getCycle().getId());
+        //    발송 확인 · AI 초안 · 코멘트 저장이 잠그고 바꾼 값을 옛 값으로 덮어쓰지 않도록 잠근 뒤 상태를 본다.
+        Optional<SettlementReport> report = settlementReportRepository.findByCycleIdForUpdate(session.getCycle().getId());
 
         // 5. 기록 수정: 기록 값을 바꾸고, 진도는 지운 뒤 요청대로 다시 저장한다.
         //    진도만 고쳐도 recordChanged 비교에 잡히도록 기록 행의 수정 시각은 항상 갱신한다.

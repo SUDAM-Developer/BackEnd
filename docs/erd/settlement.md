@@ -48,7 +48,7 @@
 정산 리포트 구현 메모 (#27, 위 표보다 우선)
 
 - 지금 만든 컬럼은 요약 · 진도 표와 코멘트 · 발송 확인이에요. `settlement_reports`는 id · tutoring_id · cycle_id(UNIQUE) · 회차 수 3종 · 수행률 2종 · 이해도 3종 · status · comment · comment_source · comment_reviewed_at · delivery_method · sent_at · created_at / updated_at이에요. AI 컬럼(`ai_draft_comment` · `ai_softened_sentences` · `ai_status` · `ai_generated_at`)은 #146(V13)에서 추가했어요. `scheduled_at`과 INDEX(status, scheduled_at)는 예약 발송 기능과 함께 추가해요.
-- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_reviewed_at = 지금 (comment_source 규칙은 아래 #146). 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
+- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_reviewed_at = 지금 (comment_source 규칙은 아래 #146). 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인 · 기록 수정(#95)은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
 - AI 코멘트 초안 (#146, V13)
     - 생성: 리포트를 만들 때(`SettlementReportGenerator`) 관찰 메모 0건 + 진도 표 없음이면 ai_status = SKIPPED, 아니면 PENDING으로 두고 `SettlementReportCreatedEvent`를 발행해요. 기록 저장이 커밋된 뒤 `ReportCommentDraftListener`(AFTER_COMMIT + @Async)가 AI로 초안을 만들어요. 롤백되면 만들지 않아요.
     - 결과: 성공하면 comment = ai_draft_comment = 초안, comment_source = AI_DRAFT, comment_reviewed_at = NULL, ai_status = DONE, ai_softened_sentences · ai_generated_at을 채워요. 실패하면 FAILED. 생성 중 선생님이 코멘트를 먼저 저장했거나 보냈으면 결과를 버려요(PENDING인 채로 남음).

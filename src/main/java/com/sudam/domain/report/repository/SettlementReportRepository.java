@@ -47,4 +47,10 @@ public interface SettlementReportRepository extends JpaRepository<SettlementRepo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from SettlementReport r where r.id = :reportId")
     Optional<SettlementReport> findByIdForUpdate(@Param("reportId") Long reportId);
+
+    // 기록 수정이 발송 전 리포트를 다시 계산할 때 잠근다. 잠그지 않으면 전체 컬럼 UPDATE가 발송 확인 · AI 초안을 되돌린다.
+    // findByIdForUpdate와 같은 이유로 과외는 join fetch하지 않는다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SettlementReport r where r.cycle.id = :cycleId")
+    Optional<SettlementReport> findByCycleIdForUpdate(@Param("cycleId") Long cycleId);
 }

@@ -282,7 +282,7 @@ class TutoringRecordServiceTest {
         givenTextbook();
         SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
         report.reviewComment("이번 달도 잘 따라왔어요.", LocalDateTime.of(2026, 9, 30, 20, 0));
-        given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
 
         // when
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
@@ -310,7 +310,7 @@ class TutoringRecordServiceTest {
         LocalDateTime sentAt = LocalDateTime.of(2026, 9, 30, 20, 0);
         report.reviewComment("이번 달도 잘 따라왔어요.", sentAt);
         report.markSent(sentAt);
-        given(settlementReportRepository.findByCycleId(88L)).willReturn(Optional.of(report));
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
 
         // when
         UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
