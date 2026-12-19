@@ -69,7 +69,7 @@
 
 - `INVITE` · `INVITE_RESEND` · `FIRST_INVOICE` · `LESSON_UPDATE` · `HOMEWORK` · `MAKEUP` · `LESSON_PLAN`만 처리한다. 정산 리포트 · 입금 안내 다시 · 시간 변경은 각자의 확인 API를 쓴다.
 - `REQUESTED`면 `SENT` · `sent_via = MANUAL` · `sent_at = 지금`. 이미 `SENT`면 아무것도 바꾸지 않고 처음 보낸 시각을 돌려준다 (멱등).
-- 후속 처리는 하지 않는다 (`FIRST_INVOICE`의 `invoices.notified_at`은 이번 범위 밖).
+- 후속 처리: `FIRST_INVOICE`면 그 청구 행을 잠그고 `invoices.notified_at`에 공유를 처음 보낸 시각(`sent_at`)을 남긴다. 이미 있으면 덮어쓰지 않는다. 다른 종류는 후속 처리 없음.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |

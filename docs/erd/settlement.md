@@ -101,7 +101,7 @@
 | `status` | ENUM(‘PENDING’,‘CONFIRM_REQUESTED’,‘PARTIAL’,‘PAID’,‘CANCELED’) | NOT NULL | 입금 대기 / 확인 대기 / 일부 입금 / 입금 완료 / 취소 |
 | `confirm_requested_by` | BIGINT UNSIGNED | NULL, FK → participants | [입금했어요]를 누른 학부모 |
 | `confirm_requested_at` | DATETIME | NULL |  |
-| `notified_at` | DATETIME | NULL | 교육비 안내를 처음 보낸 시각 (웹훅). ‘이번 달’ 판단 기준 |
+| `notified_at` | DATETIME | NULL | 교육비 안내를 처음 보낸 시각 (리포트 발송 확인 · 첫 교육비 안내 [보냈어요], #188). ‘이번 달’ 판단 기준 |
 | `renotified_at` | DATETIME | NULL | [카톡으로 입금 안내 다시 보내기] 마지막 시각 (‘카톡으로 입금 안내를 다시 보냈어요’) |
 | `reminder_sent_at` | DATETIME | NULL | 선생님 미입금 알림 1회 (6.3.2) |
 | `canceled_at` | DATETIME | NULL | 취소 시각 |

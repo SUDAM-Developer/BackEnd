@@ -134,7 +134,7 @@ T-14 [초안 다시 만들기]. 지금 기록으로 AI 초안을 새로 만들�
 
 ### 발송 확인 — `POST /api/v1/reports/{reportId}/send` (`200`, `REPORT200_4`)
 
-프론트가 카카오톡 공유 창을 띄운 **뒤** 호출한다. 리포트를 `SENT`로 바꾸고 발송 방법은 `KAKAO_SHARE`로 남긴다. 요청 본문 없음. 같은 리포트로 만든 REQUESTED 공유(`POST /shares`, `SETTLEMENT_REPORT`)도 함께 `SENT`(`sent_via: MANUAL`)로 바꾼다. 카카오 웹훅은 UT 이후.
+프론트가 카카오톡 공유 창을 띄운 **뒤** 호출한다. 리포트를 `SENT`로 바꾸고 발송 방법은 `KAKAO_SHARE`로 남긴다. 요청 본문 없음. 같은 리포트로 만든 REQUESTED 공유(`POST /shares`, `SETTLEMENT_REPORT`)도 함께 `SENT`(`sent_via: MANUAL`)로 바꾼다. 리포트에 붙은 취소 안 된 청구가 있으면 그 청구 행을 잠그고 `notified_at`(첫 안내 시각)을 남긴다(이미 있으면 유지). 카카오 웹훅은 UT 이후.
 
 ```json
 { "reportId": 21, "status": "SENT", "sentAt": "2026-10-01T09:20:00" }
