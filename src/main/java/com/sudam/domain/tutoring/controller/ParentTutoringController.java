@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.controller;
 
+import com.sudam.domain.tutoring.dto.response.GuardianConsentResponse;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.exception.code.TutoringSuccessCode;
 import com.sudam.domain.tutoring.service.ParentTutoringService;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,5 +29,15 @@ public class ParentTutoringController {
     @GetMapping("/{token}")
     public ApiResponse<ParentTutoringResponse> get(@PathVariable String token) {
         return ApiResponse.onSuccess(TutoringSuccessCode.PARENT_TUTORING_FOUND, parentTutoringService.get(token));
+    }
+
+    @Operation(summary = "학부모 자녀 알림 동의",
+            description = "L-07 '숙제 알림 동의' 체크. 학생 행에 동의 시각 · 동의한 학부모를 남긴다. 이미 동의했으면 처음 동의 시각을 돌려준다. "
+                    + "동의 칸이 보이지 않는 과외(학년 초1~중2 밖 · 학생 번호 없음)면 TUTORING409_3, "
+                    + "링크가 없거나 만료 · 폐기됐거나 학부모가 아니면 PARTICIPANT404_1.")
+    @PostMapping("/{token}/guardian-consent")
+    public ApiResponse<GuardianConsentResponse> agreeGuardianConsent(@PathVariable String token) {
+        return ApiResponse.onSuccess(TutoringSuccessCode.GUARDIAN_CONSENT_AGREED,
+                parentTutoringService.agreeGuardianConsent(token));
     }
 }

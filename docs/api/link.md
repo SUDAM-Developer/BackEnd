@@ -1,4 +1,4 @@
-# API — 학부모 링크
+# API — 학부모 링크 · 학생 링크
 
 > 공통 규칙 · 응답 형식 · 성공/에러 코드: [README](./README.md)
 
@@ -6,9 +6,9 @@
 
 학부모가 카카오톡 메시지의 링크로 여는 화면용 API. **로그인 없이** 경로의 참여자 링크 토큰(`participants.link_token`)으로 본인을 확인한다 (`SecurityConfig.allowUris`의 `/api/v1/links/**`). `Authorization` 헤더를 보내지 않는다.
 
-링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
+링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 탈퇴한 선생님의 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남긴다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 학생은 호칭이 없어 '{학생} 학생이 초대를 수락했어요 · 링크로 보는 중'(가안)이다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
 
 ### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
 
@@ -65,11 +65,34 @@
 - `upcoming` 수업: 오늘부터 8주 안에서 **지금 시각 이후** 첫 예정 회차(휴강 제외, 오늘 이미 시작한 수업 제외). 그 회차가 과외의 맨 첫 회차(생성일부터 휴강을 뺀 첫 회차)면 `FIRST_LESSON`, 아니면 `NEXT_LESSON`.
 - `upcoming` 공유 일정(#137, 9.2.5): 이 과외의 선생님 일정 중 '학부모님 링크에도 보이기'(`share_with_parent`)를 켠 · 지우지 않은 것, 오늘부터 8주 안. **종류 · 날짜만** 담고 메모는 넣지 않는다.
 - 정렬은 날짜 순, 같은 날이면 수업이 먼저다. 종료한 과외는 수업 · 공유 일정 모두 없이 `[]`.
-- `homeworkConsent.visible`: 현재 학년(학년도 기준 계산)이 초1~중2(1~8)이고 번호가 있는 학생 참여자가 있을 때만 true. 학년 '기타'는 나이를 알 수 없어 false. 동의 저장 API는 다음 PR.
+- `homeworkConsent.visible`: 현재 학년(학년도 기준 계산)이 초1~중2(1~8)이고 번호가 있는 학생 참여자가 있을 때만 true. 학년 '기타'는 나이를 알 수 없어 false. 동의 저장은 아래 '학부모 자녀 알림 동의'.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+
+### 학부모 자녀 알림 동의 — `POST /api/v1/links/{token}/guardian-consent` (`200`, `TUTORING200_10`)
+
+L-07의 '숙제 알림 동의' 체크 (#125). 만 14세 미만(초1~중2) 학생에게 숙제 카톡을 보내려면 보호자 동의가 필요하다. 요청 본문은 없다.
+
+```json
+{ "agreed": true, "agreedAt": "2026-12-18T15:00:00" }
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `agreed` | Boolean | 항상 `true` |
+| `agreedAt` | DateTime | 처음 동의한 시각 |
+
+- 학생 참여자 행에 `guardian_consent_at`(동의 시각) · `guardian_consent_by`(이 학부모)를 남긴다. 이미 동의했으면 바꾸지 않고 처음 값을 돌려준다 (멱등). 학생 행을 잠근 뒤(`SELECT … FOR UPDATE`) 읽어서 두 학부모가 동시에 눌러도 처음 동의만 남는다.
+- 동의할 수 있는 조건은 위 `homeworkConsent.visible`과 같다 (현재 학년 초1~중2 + 번호 있는 학생 참여자).
+- 행동 API라 초대 수락(#77)은 처리하지 않는다. 동의 철회는 없다.
+- 동의하면 L-07의 `homeworkConsent.agreed`가 `true`, 학생 상세의 학생 `receiveStatus`가 '자녀 동의 대기'에서 바뀌고, 학생에게 숙제 카톡(`HOMEWORK`)을 보낼 수 있다 ([share.md](./share.md) '학생 숙제 조건').
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 동의가 필요 없는 과외 (학년 초1~중2 밖 · 학생 번호 없음 · 학생 참여자 없음) | 409 | `TUTORING409_3` |
 
 ### 학부모 캘린더 구독 주소 — `POST /api/v1/links/{token}/calendar-subscription` (`200`, `SCHEDULE200_7`)
 
@@ -91,7 +114,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
   - 범위는 오늘 기준 과거 4주 ~ 미래 8주다. 그 과외 하나의 수업 · 휴강(`[휴강] …`) · 보강(`[보강] …`) · 시간 변경과 공유 일정(종일, 제목은 종류만 '학교 시험')을 담는다.
   - 수업 제목은 과목만 넣는다: `영어 수업 (수담)`. **학생 이름 · 금액 · 메모는 넣지 않는다.**
   - 종료한 과외는 지금 이후 수업 · 일정을 뺀다.
-  - 링크가 닫히면(참여자 삭제 · 과외 삭제 · 종료 + 30일 만료) 피드도 404 `SCHEDULE404_4`다.
+  - 링크가 닫히면(참여자 삭제 · 과외 삭제 · 선생님 탈퇴 · 종료 + 30일 만료) 피드도 404 `SCHEDULE404_4`다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -169,7 +192,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 
 본문 없음. 청구 행을 잠그고(`SELECT … FOR UPDATE`) `PENDING` · `PARTIAL`이면 `CONFIRM_REQUESTED`로 바꾸고 `confirm_requested_by`(누른 학부모) · `confirm_requested_at`을 남긴다. 두 학부모가 동시에 눌러도 먼저 누른 한 명만 남고 나중 요청은 409다. 응답은 교육비 안내 열기와 같은 형식(요청 후 상태)이다. 초대 수락은 처리하지 않는다.
 
-- 선생님 입금 현황(`GET /invoices`)의 `statusLine`이 `PARENT_CONFIRMED`('학부모님이 [입금했어요]를 눌렀어요 · 날짜')가 된다. 선생님 푸시 알림은 알림 기능이 생기면 붙인다.
+- 선생님 입금 현황(`GET /invoices`)의 `statusLine`이 `PARENT_CONFIRMED`('학부모님이 [입금했어요]를 눌렀어요 · 날짜')가 된다. 선생님께 웹 푸시 '{학생} 학부모님이 [입금했어요]를 눌렀어요 · 통장 확인 후 체크해 주세요'를 보낸다 (#162).
 - 선생님이 [아직 안 들어옴]으로 되돌리면 다시 누를 수 있다.
 
 | 상황 | HTTP | code |
@@ -219,11 +242,11 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | `choice` | String | O | `CANDIDATE`(후보 확정) · `OTHER_DATE`(다른 날짜 요청) |
 | `candidateIndex` | Integer | `CANDIDATE`일 때 O | 고른 후보 순번 (0~2). `OTHER_DATE`면 무시 |
 
-- `CANDIDATE`: 고른 후보로 보강 예정 회차(`session_type = MAKEUP`, `status = SCHEDULED`, `schedule_id` NULL, 후보의 날짜 · 시작 · 종료 시각)를 만들고 요청을 `SELECTED`(`selected_by` · `selected_at` · `makeup_session_id`)로 바꾼다. 이 회차는 일정 daily에 보강으로 보인다.
-- `OTHER_DATE`: 요청을 `OTHER_DATE_REQUESTED`(`other_date_requested_at`)로 바꾼다. 후보가 모두 만료돼도 보낼 수 있고, 이미 `OTHER_DATE_REQUESTED`면 처음 요청 시각을 그대로 두고 성공한다.
+- `CANDIDATE`: 고른 후보로 보강 예정 회차(`session_type = MAKEUP`, `status = SCHEDULED`, `schedule_id` NULL, 후보의 날짜 · 시작 · 종료 시각)를 만들고 요청을 `SELECTED`(`selected_by` · `selected_at` · `makeup_session_id`)로 바꾼다. 이 회차는 일정 daily에 보강으로 보인다. 선생님께 웹 푸시 '{학생} 학부모님이 {M월 d일 (요일) HH:mm} 보강을 골랐어요 · 일정에 넣었어요'를 보낸다 (#162).
+- `OTHER_DATE`: 요청을 `OTHER_DATE_REQUESTED`(`other_date_requested_at`)로 바꾼다. 후보가 모두 만료돼도 보낼 수 있고, 이미 `OTHER_DATE_REQUESTED`면 처음 요청 시각을 그대로 두고 성공한다. 처음 요청할 때만 선생님께 웹 푸시 '{학생} 학부모님이 다른 날짜를 요청했어요'를 보낸다 (#162).
 - 이미 확정(`SELECTED`)이면 어느 답변이든, 다른 날짜를 요청한 뒤 후보 확정이면 `MAKEUP409_4`. 실패하면 보강 회차도 남지 않는다.
 - 이미 확정된 요청에 지난 후보로 답하면 후보 검사가 먼저라 `MAKEUP400_4`가 나간다.
-- 두 학부모의 동시 선택은 아직 막지 않는다 (ERD `makeup_requests` 구현 메모).
+- 요청 행을 잠근 뒤(`SELECT … FOR UPDATE`) 답해서, 두 학부모가 동시에 고르면 먼저 고른 한 명만 남고 나중 요청은 `MAKEUP409_4`다. 선생님 [다시 보내기]와 겹쳐도 서로 덮어쓰지 않는다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -234,3 +257,35 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | 이미 답한 요청 (확정 뒤 어느 답변이든, 다른 날짜 요청 뒤 확정) | 409 | `MAKEUP409_4` |
 
 ---
+
+## 학생 링크
+
+학생이 카카오톡 초대 · 숙제 메시지의 링크(`/s/{token}`)로 여는 화면용 API (#167). **로그인 없이** 경로의 학생 참여자 링크 토큰으로 본인을 확인한다 (`SecurityConfig.allowUris`의 `/api/v1/student-links/**`). `Authorization` 헤더를 보내지 않는다.
+
+링크 확인: 열림 기준은 학부모 링크와 같다(삭제된 참여자 · 삭제된 과외 · 만료면 404). 학생이 아니면(학부모 토큰) `PARTICIPANT404_1`이고, 반대로 학부모 링크 API에 학생 토큰을 넣어도 `PARTICIPANT404_1`이다. 처음 열면 학부모와 같은 '첫 입장 초대 수락'을 처리해 학생 상세의 받는 사람 상태가 '초대 대기'에서 넘어가고, 선생님께 학생 문구로 수락 푸시를 보낸다.
+
+### 학생 링크 열기 — `GET /api/v1/student-links/{token}` (`200`, `TUTORING200_9`)
+
+학생 초대 카톡의 [수업 보기]와 숙제 카톡의 링크로 여는 화면. 피그마 학생 화면(L-06 학생 홈)은 데모데이 이후라, 선생님 · 과목 · 학생과 다가오는 수업만 준다.
+
+```json
+{
+  "tutoringStatus": "ACTIVE",
+  "header": { "teacherName": "한서윤", "subjects": "영어", "studentName": "윤서아" },
+  "upcoming": [
+    { "type": "NEXT_LESSON", "date": "2026-12-21", "startTime": "18:00", "category": null }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `tutoringStatus` | String | `ACTIVE` · `ENDED`. 종료 과외도 링크 만료(종료 + 30일) 전까지 열린다 |
+| `header` | Object | 학부모 수업 계획서 · 과외 안내의 `header`와 같다 |
+| `upcoming[]` | Array | 학부모 수업 계획서 · 과외 안내의 `upcoming[]`과 같은 값 · 규칙 (다가오는 수업 0~1건 + 공유 일정) |
+
+- **금액 · 계좌 · 연락처 · 정산 정보 · 수업 계획서 · 숙제 동의 칸을 담지 않는다.**
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학생이 아님 | 404 | `PARTICIPANT404_1` |

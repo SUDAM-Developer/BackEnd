@@ -1,6 +1,7 @@
 package com.sudam.domain.share.service.message;
 
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.share.dto.request.CreateShareRequest;
 import com.sudam.domain.share.enums.ShareKind;
@@ -13,13 +14,14 @@ import org.springframework.stereotype.Component;
 
 import java.util.Set;
 
-// 과외 초대(INVITE) · 초대 다시(INVITE_RESEND): 링크 루트(L-07 수업 계획서 · 과외 안내)로 보낸다.
+// 과외 초대(INVITE) · 초대 다시(INVITE_RESEND): 링크 루트(L-07 수업 계획서 · 과외 안내)로 보낸다. 학생에게도 보낼 수 있다.
 // 원인 데이터가 없어 sourceId를 받지 않는다 (보내도 무시).
 @Component
 @RequiredArgsConstructor
 public class InviteShareMessageStrategy implements ShareMessageStrategy {
 
     private static final String INVITE_BUTTON = "수업계획서 보기";
+    private static final String STUDENT_INVITE_BUTTON = "수업 보기";
 
     private final ParticipantRepository participantRepository;
     private final ShareRecipientFinder recipientFinder;
@@ -42,15 +44,20 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
                 .map(Participant::getTutoring)
                 .filter(found -> ShareRecipientFinder.isOwnedBy(found, teacherId))
                 .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
-        Participant recipient = recipientFinder.find(tutoring, request.participantId());
+        Participant recipient = recipientFinder.find(tutoring, request.participantId(),
+                Set.of(ParticipantRole.PARENT, ParticipantRole.STUDENT));
+        boolean student = recipient.getRole() == ParticipantRole.STUDENT;
 
+        String invited = tutoring.getTeacher().getName() + " 선생님이 " + tutoring.getStudentName() + " 학생 과외에 초대했습니다. ";
         return ShareDraft.builder()
                 .recipient(recipient)
-                .url(shareLinkFactory.rootUrl(recipient.getLinkToken()))
+                .url(shareLinkFactory.rootUrl(recipient))
                 .title("과외 초대")
-                .description(tutoring.getTeacher().getName() + " 선생님이 " + tutoring.getStudentName()
-                        + " 학생 과외에 초대했습니다. 첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.")
-                .buttonTitle(INVITE_BUTTON)
+                // 학생 링크에는 금액 · 수업 계획서가 없어 학생에게는 다음 수업만 안내한다 (피그마에 학생 예시 없음, #167 가안).
+                .description(student
+                        ? invited + "다음 수업 일정을 여기서 확인하세요."
+                        : invited + "첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.")
+                .buttonTitle(student ? STUDENT_INVITE_BUTTON : INVITE_BUTTON)
                 .build();
     }
 }

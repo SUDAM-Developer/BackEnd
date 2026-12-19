@@ -63,7 +63,24 @@
 - `action`: 기록됨 · 휴강 · 보강 = `NONE`, 오늘 · 지난 미기록 정규 = `RECORD`, 앞으로의 정규 예정 = `ADJUST`. 정산이 끝난 날짜의 미기록 회차는 만들지 않는다.
 - `events`: 그날 선생님 일정(등록순). 카드는 `categoryName` + `studentName`, 시각 '종일', 아래 `memo`다. `tutoringId`로 거르면 그 과외의 일정만 준다('학생 없이' 일정은 빠짐).
 - `timeChanged`: 시간을 바꾼 회차('· 시간 변경'). `pendingTimeChange`: 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 부름). [수업 시간 바꾸기](./record.md#수업-시간-바꾸기-524)
-- 아직 고정값: `cancelReason` = `null`(휴강 사유 컬럼 전), `makeup` = `null`(보강 전).
+- `cancelReason`: 저장된 휴강(`CANCELED`) 회차의 사유 `STUDENT_SAME_DAY` · `STUDENT_ADVANCE` · `TEACHER` · `HOLIDAY` ([휴강](./record.md#휴강)과 같은 값). 휴강이 아니면 `null`.
+- `makeup`: 그 휴강 회차에 걸린 보강 요청(휴강 1건당 최대 1건). 휴강이 아니거나 요청이 없으면 `null` → 카드는 '휴강'만.
+
+  ```json
+  "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00", "isExpired": false }
+  ```
+
+  | 값 | 카드 (T-11 '휴강 · 보강 …') |
+  | --- | --- |
+  | `SELECTED` | 학부모가 고른 날짜 · 시각 `selectedDate` · `selectedStartTime` |
+  | `SENT`, `isExpired: false` | 선택 대기 |
+  | `SENT`, `isExpired: true` | 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료') |
+  | `OTHER_DATE_REQUESTED` | 학부모가 다른 날짜를 요청함 |
+
+  - `SELECTED`가 아니면 `selectedDate` · `selectedStartTime`은 `null`. `isExpired`는 `SENT`일 때만 true가 될 수 있다(서버 시각 기준).
+  - 학생 상세 `upcoming.makeup`([tutoring.md](./tutoring.md))과 같은 모양 + `isExpired`다. 상세는 **진행 중인 요청 하나**만 보여 줘서 만료된 `SENT` · 지난 `SELECTED`를 빼지만, 이 카드는 **그 휴강 회차의 요청**이라 지난 보강 · 만료된 요청도 그대로 준다. 만료 · 확정 판단은 두 API가 같은 규칙(`MakeupRequest`)을 쓴다.
+  - 휴강 카드 수와 상관없이 회차 · 보강 요청을 한 번씩(회차 id IN) 읽고, 휴강 카드가 없으면 읽지 않는다.
+- `monthly`의 `lessons[]`는 점 색만 그려서 `canceled` · `makeup` 불리언 그대로다 (사유 · 보강 상태 없음).
 
 | 상황 | HTTP | code |
 | --- | --- | --- |

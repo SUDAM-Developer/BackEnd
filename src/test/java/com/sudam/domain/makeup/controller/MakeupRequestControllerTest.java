@@ -36,6 +36,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -136,6 +137,37 @@ class MakeupRequestControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON400"));
         then(makeupRequestService).should(never()).create(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("후보 다시 보내기는 200 · MAKEUP200_3이고 result가 없다")
+    void 후보_다시_보내기() throws Exception {
+        // given
+        String body = """
+                { "candidates": [ { "date": "2026-10-20", "startTime": "18:30" } ] }
+                """;
+
+        // when & then
+        mockMvc.perform(put(URL + "/900/candidates").contentType(MediaType.APPLICATION_JSON).content(body)
+                        .with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("MAKEUP200_3"))
+                .andExpect(jsonPath("$.result").doesNotExist());
+        then(makeupRequestService).should().resend(TEACHER_ID, 10L, 900L,
+                List.of(new CandidateRequest(LocalDate.of(2026, 10, 20), LocalTime.of(18, 30))));
+    }
+
+    @Test
+    @DisplayName("다시 보낼 후보가 없으면 400 · COMMON400이고 result.candidates에 메시지가 담긴다")
+    void 후보_다시_보내기_개수_오류() throws Exception {
+        // when & then
+        mockMvc.perform(put(URL + "/900/candidates").contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"candidates\": [] }").with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.candidates").value("보강 후보는 1~3개 골라 주세요."));
+        then(makeupRequestService).should(never()).resend(anyLong(), anyLong(), anyLong(), any());
     }
 
     private static RequestPostProcessor teacher() {

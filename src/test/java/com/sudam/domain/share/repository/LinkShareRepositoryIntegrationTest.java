@@ -171,6 +171,26 @@ class LinkShareRepositoryIntegrationTest {
         }
 
         @Test
+        @DisplayName("보강 후보를 다시 보내면 다른 날짜 요청 전의 공유는 확인함으로 남고, 다시 보낸 뒤의 공유는 보냄이다")
+        void 보강_다시_보내기() {
+            // given: 공유 → 다른 날짜 요청 → 후보 다시 보내기 → 다시 공유
+            MakeupRequest request = em.persist(makeupRequest(LocalDate.of(2026, 11, 20)));
+            LinkShare oldShare = sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, request.getId(),
+                    NOW.minusHours(2));
+            request.requestOtherDate(NOW.minusHours(1));
+            request.resend(List.of(new MakeupCandidate(NOW.toLocalDate().plusDays(5), LocalTime.of(20, 0),
+                    LocalTime.of(21, 30))), NOW.minusMinutes(30));
+            LinkShare newShare = sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, request.getId(), NOW);
+            em.flush();
+
+            // when & then
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(oldShare.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(newShare.getId());
+        }
+
+        @Test
         @DisplayName("열람 기록이 없는 근황 공유는 보냄에만 나온다")
         void 근황() {
             // given
