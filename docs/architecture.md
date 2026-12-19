@@ -81,7 +81,7 @@ com.sudam
 │   │   ├── controller                  # PaymentRequestController(선생님), CurriculumPassController(연장), AdminPaymentController(users.is_admin)
 │   │   ├── service                     # PaymentRequestService([입금했어요]), AdminPaymentService(승인 효과 한 트랜잭션), PaymentSummaryReader(설정 상태 계산), SubscriptionAccessReader(과외 만들기 구독 판단)
 │   │   ├── config/PaymentProperties    # sudam.payment: 가격 · 유예 일수 · 입금 계좌
-│   │   ├── event                       # PaymentRequestProcessedEvent (웹 푸시를 붙일 자리, 리스너 없음)
+│   │   ├── event                       # PaymentRequestProcessedEvent (push/listener/PaymentPushListener가 AFTER_COMMIT으로 받아 승인 푸시)
 │   │   └── exception                   # PaymentException, code/PaymentErrorCode · PaymentSuccessCode
 │   ├── curriculum                      # 커리큘럼 AI 초안 · 보기 · 고치기 (POST /consult-students/{id}/curriculum, /curricula/{id})
 │   │   ├── service                     # CurriculumGenerationService(트랜잭션 없음: 시작 → AI → 끝/실패) → CurriculumGenerationStore(상담 학생 잠금 · 이용권 사용), CurriculumRule(규칙 계산, 순수 함수) · CurriculumPrompt · CurriculumDraftParser, CurriculumService(보기 · 고치기), CurriculumHandoffService(과외로 넘기기 미리 채움), CurriculumLinker(과외 만들기 트랜잭션 안에서 잠금 · 연결, MANDATORY)
@@ -96,7 +96,8 @@ com.sudam
 │   │   ├── entity/LinkShare.java       # request(받는 사람, 종류, 원인)
 │   │   └── exception                   # ShareException, code/ShareErrorCode · ShareSuccessCode
 │   ├── push                            # 선생님 웹 푸시 토큰(push_tokens) 저장 · 해제 (POST · DELETE /push-tokens)
-│   │   └── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출)
+│   │   ├── service                     # PushTokenService(저장 · 해제 · 무효 토큰 해제 REQUIRES_NEW), PushSendService.send(userId, title, body) = 발송 진입점 (트랜잭션 없음, global/fcm 호출), PushNotificationService(이벤트 알림 문구)
+│   │   └── listener/PaymentPushListener # 결제 승인 이벤트 AFTER_COMMIT → 승인 푸시
 │   └── settlement                      # 정산 실행 (컨트롤러 없음. 기록 저장이 같은 트랜잭션에서 호출)
 │       ├── service                     # SettlementService.settleIfReached (MANDATORY), InvoiceAmountCalculator(순수 함수)
 │       ├── dto/SettlementResult        # 기록 저장 응답의 settlement { settled, cycleId, reportId, invoiceId }

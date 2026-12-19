@@ -8,6 +8,7 @@ import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -61,11 +62,13 @@ public class PushTokenService {
     }
 
     /***
-     * 함수 기능: FCM이 무효라고 답한 토큰을 해제한다. 발송(PushSendService)이 트랜잭션 밖에서 부르므로 여기서 트랜잭션을 연다.
+     * 함수 기능: FCM이 무효라고 답한 토큰을 해제한다. 항상 새 트랜잭션에서 커밋한다.
+     *          AFTER_COMMIT 리스너에서 불리면 이미 커밋된 트랜잭션에 참여해 변경이 사라지고,
+     *          알림을 부른 쪽 트랜잭션이 롤백돼도 토큰이 무효인 것은 그대로이기 때문이다.
      * @param userId 선생님 (= users.id)
      * @param tokens 무효 토큰
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void revokeInvalid(Long userId, List<String> tokens) {
         LocalDateTime now = LocalDateTime.now(clock);
         // 한 선생님의 토큰은 기기 수만큼이라 건별로 찾아 해제한다.

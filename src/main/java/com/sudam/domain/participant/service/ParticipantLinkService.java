@@ -5,6 +5,7 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class ParticipantLinkService {
 
     private final ParticipantRepository participantRepository;
     private final LinkShareRepository linkShareRepository;
+    private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
     /***
@@ -61,6 +63,9 @@ public class ParticipantLinkService {
         // 바뀐 행이 있을 때만 첫 수락이다. 동시에 열려도 한 요청만 1행을 바꾸므로 기록은 1건만 남는다.
         if (participantRepository.acceptInvite(parent.getId(), now) == 1) {
             linkShareRepository.save(LinkShare.inviteAccepted(parent, now));
+            // 첫 수락일 때만 선생님께 알린다 (같은 링크를 다시 열면 바뀐 행이 0이라 보내지 않는다).
+            pushNotificationService.inviteAccepted(parent.getTutoring().getTeacher().getId(),
+                    parent.getTutoring().getStudentName(), parent.getLabel());
         }
     }
 }
