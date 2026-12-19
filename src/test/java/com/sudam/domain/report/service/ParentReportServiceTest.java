@@ -5,6 +5,7 @@ import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.entity.InvoiceSnapshot;
 import com.sudam.domain.invoice.enums.InvoiceKind;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.invoice.service.PreviousUnpaidAmountReader;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
@@ -62,6 +63,7 @@ class ParentReportServiceTest {
     @Mock private SettlementReportRepository settlementReportRepository;
     @Mock private SettlementReportViewRepository settlementReportViewRepository;
     @Mock private InvoiceRepository invoiceRepository;
+    @Mock private PreviousUnpaidAmountReader previousUnpaidAmountReader;
     @Mock private ReportService reportService;
 
     private ParentReportService parentReportService;
@@ -72,7 +74,7 @@ class ParentReportServiceTest {
     @BeforeEach
     void setUp() {
         parentReportService = new ParentReportService(participantLinkService, settlementReportRepository,
-                settlementReportViewRepository, invoiceRepository, reportService,
+                settlementReportViewRepository, invoiceRepository, previousUnpaidAmountReader, reportService,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
 
         TeacherProfile teacher = withId(TeacherProfile.create(
@@ -99,8 +101,10 @@ class ParentReportServiceTest {
         given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
         given(settlementReportRepository.findWithTutoringById(REPORT_ID)).willReturn(Optional.of(report));
         given(reportService.toResponse(report, List.of())).willReturn(summary);
+        Invoice invoice = invoice();
         given(invoiceRepository.findActiveByReportIdAndTeacherId(REPORT_ID, TEACHER_ID))
-                .willReturn(Optional.of(invoice()));
+                .willReturn(Optional.of(invoice));
+        given(previousUnpaidAmountReader.read(invoice)).willReturn(40_000);
 
         // when
         ParentReportResponse response = parentReportService.get(TOKEN, REPORT_ID);
@@ -109,6 +113,7 @@ class ParentReportServiceTest {
         assertThat(response.report()).isSameAs(summary);
         assertThat(response.comment()).isEqualTo("이번 달 서아는 …");
         assertThat(response.invoice().amount()).isEqualTo(360_000);
+        assertThat(response.invoice().previousUnpaidAmount()).isEqualTo(40_000);
         assertThat(response.invoice().bankName()).isEqualTo("국민은행");
         assertThat(response.invoice().accountNumber()).isEqualTo("12345678901492");
         assertThat(response.invoice().accountLast4()).isEqualTo("1492");

@@ -128,7 +128,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 {
   "report": { "reportId": 21, "status": "SENT", "studentName": "윤서아", "period": { … }, "stats": { … }, "progress": [ … ], "understandingLevel": "MEDIUM", "parents": [] },
   "comment": "이번 달 서아는 …",
-  "invoice": { "invoiceId": 2, "paymentTiming": "PREPAID", "settlementSessionCnt": 8, "amount": 360000, "recognizedCount": 8,
+  "invoice": { "invoiceId": 2, "paymentTiming": "PREPAID", "settlementSessionCnt": 8, "amount": 360000, "previousUnpaidAmount": 0, "recognizedCount": 8,
                "bankCode": "004", "bankName": "국민은행", "accountNumber": "12345601401492", "accountLast4": "1492", "accountHolder": "한서윤", … },
   "teacherName": "한서윤",
   "sentAt": "2026-10-01T09:20:00"
@@ -162,6 +162,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
   "status": "PENDING",
   "paidAmount": 0,
   "balance": 315000,
+  "previousUnpaidAmount": 120000,
   "confirmRequestedAt": null,
   "account": { "bankCode": "004", "bankName": "국민은행", "accountNumber": "11053743162800", "accountHolder": "한서윤" }
 }
@@ -175,12 +176,13 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | `adjustmentReason` | String | 마지막 금액 수정 사유. 고친 적 없으면 `null` |
 | `status` | String | `PENDING`(입금 대기) · `CONFIRM_REQUESTED`(확인 대기, "선생님 확인을 기다리고 있어요") · `PARTIAL`(일부 입금) · `PAID`("✓ 선생님이 입금을 확인했어요") |
 | `paidAmount` · `balance` | Integer | 선생님이 확인한 입금 합계 · 남은 금액 |
+| `previousUnpaidAmount` | Integer | 지난 미납 잔액. 같은 과외의 앞선 청구(취소 제외) 잔액 합, 없으면 0. `amount`에 더하지 않고 교육비 아래 별도 줄로 보여 준다 (L-04 ⑤, 9.2.4) |
 | `confirmRequestedAt` | String | [입금했어요]를 누른 시각. 없으면 `null` |
 | `account.accountNumber` | String | **전체 계좌번호** (숫자만). [계좌 복사]용 (Hi-fi 댓글 11-27). 학부모 정산 리포트의 `invoice.accountNumber`도 같은 값이다 |
 
 - 정산 리포트와 함께 보낼 청구(`report_id` 있음)는 그 리포트를 보낸(SENT) 뒤에만 열린다. 보내기 전에는 선생님이 금액을 고칠 수 있어서다. 리포트 없이 만든 청구(선불 첫 청구 등)는 바로 열린다.
 - [입금했어요] 버튼은 `status`가 `PENDING` · `PARTIAL`일 때만 보인다.
-- 금액 계산 근거(회당 단가 · 인정 회차 · 휴강)와 지난 미납 잔액 줄은 아직 담지 않는다.
+- 계산 근거는 L-04 설명대로 정산 단위(`settlementSessionCount` · `paymentTiming`)와 조정 사유(`adjustmentReason`)다. 회당 단가 · 인정 회차 · 휴강은 선생님 리포트 교육비(`GET /reports/{reportId}/invoice`)와 학부모 리포트의 `invoice`에 있다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |

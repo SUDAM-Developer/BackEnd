@@ -2,6 +2,7 @@ package com.sudam.domain.report.service;
 
 import com.sudam.domain.invoice.dto.response.ReportInvoiceResponse;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
+import com.sudam.domain.invoice.service.PreviousUnpaidAmountReader;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.service.ParticipantLinkService;
@@ -33,6 +34,7 @@ public class ParentReportService {
     private final SettlementReportRepository settlementReportRepository;
     private final SettlementReportViewRepository settlementReportViewRepository;
     private final InvoiceRepository invoiceRepository;
+    private final PreviousUnpaidAmountReader previousUnpaidAmountReader;
     private final ReportService reportService;
     private final Clock clock;
 
@@ -64,7 +66,7 @@ public class ParentReportService {
         // 함께 보낸 교육비 안내(취소되지 않은 청구). 리포트 화면이라 계좌는 끝 4자리만 담는다 (ERD: 전체 번호는 교육비 화면만).
         Long teacherId = parent.getTutoring().getTeacher().getId();
         ReportInvoiceResponse invoice = invoiceRepository.findActiveByReportIdAndTeacherId(reportId, teacherId)
-                .map(ReportInvoiceResponse::from)
+                .map(found -> ReportInvoiceResponse.from(found, previousUnpaidAmountReader.read(found)))
                 .orElse(null);
 
         // 받는 사람 목록은 선생님 화면용이라 학부모에게는 내려주지 않는다.

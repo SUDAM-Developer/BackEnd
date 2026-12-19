@@ -39,6 +39,10 @@ public record ReportInvoiceResponse(
         @Schema(description = "최종 금액(원). 교육비 수정 반영", example = "375000")
         Integer amount, // 최종 금액 (교육비 수정 반영)
 
+        @Schema(description = "지난 미납 잔액(원). 같은 과외의 앞선 청구(취소 제외) 잔액 합. amount에 더하지 않고 별도 줄로 보여 준다",
+                example = "0")
+        Integer previousUnpaidAmount, // 지난 미납 잔액 (6.1.2 별도 줄). GET /invoices의 같은 이름 필드와 같은 계산
+
         @Schema(description = "인정 회차. 정산 없이 만든 선불 첫 청구(FIRST)는 null", example = "8", nullable = true)
         Integer recognizedCount, // 인정 회차 ('인정 회차 × 회당 단가' 줄). 정산 없이 만든 청구(FIRST)는 null
 
@@ -58,7 +62,13 @@ public record ReportInvoiceResponse(
         String accountHolder // 예금주 (청구 시점 스냅샷)
 ) {
 
-    public static ReportInvoiceResponse from(Invoice invoice) {
+    /***
+     * 함수 기능: 청구를 정산 리포트 교육비 안내 블록으로 바꾼다.
+     * @param invoice              리포트에 붙은 청구
+     * @param previousUnpaidAmount 지난 미납 잔액 (PreviousUnpaidAmountReader가 계산)
+     * @return 교육비 안내 블록
+     */
+    public static ReportInvoiceResponse from(Invoice invoice, int previousUnpaidAmount) {
         InvoiceSnapshot snapshot = invoice.getSnapshot();
         int fullAmount = invoice.getSettlementSessionCnt() * invoice.getUnitPrice();
         return ReportInvoiceResponse.builder()
@@ -71,6 +81,7 @@ public record ReportInvoiceResponse(
                 .deductionAmount(Math.max(0, fullAmount - invoice.getCalculatedAmount()))
                 .calculatedAmount(invoice.getCalculatedAmount())
                 .amount(invoice.getAmount())
+                .previousUnpaidAmount(previousUnpaidAmount)
                 .recognizedCount(invoice.getRecognizedCount())
                 .bankCode(invoice.getBankCode())
                 .bankName(invoice.getBankName())

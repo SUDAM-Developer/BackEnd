@@ -93,6 +93,7 @@ T-14 정산 리포트의 교육비 안내 블록. `invoices.report_id = reportId
   "deductionAmount": 0,
   "calculatedAmount": 360000,
   "amount": 360000,
+  "previousUnpaidAmount": 120000,
   "recognizedCount": 8,
   "bankCode": "004",
   "bankName": "국민은행",
@@ -105,6 +106,7 @@ T-14 정산 리포트의 교육비 안내 블록. `invoices.report_id = reportId
 - 키 이름 · 순서는 노션 명세와 같다. `settlementSessionCnt` · `paymentTiming` · `unitPrice` · `calculatedAmount` · `amount`는 청구 컬럼 값이다.
 - `recognizedCount`: '인정 회차 × 회당 단가' 줄의 회차. 정산 없이 만든 선불 첫 청구(FIRST)는 null이고, 이때 프론트는 `settlementSessionCnt`를 보여 준다.
 - 입금 계좌(`bankCode` · `bankName` · `accountNumber` · `accountLast4` · `accountHolder`)는 청구 시점 스냅샷이라 이후 과외 계좌를 바꿔도 이 청구는 그대로다. `bankCode`는 금융결제원 3자리, 목록에 없는 '기타' 은행이면 null이고 `bankName`에 직접 입력한 이름이 온다. 짧은 이름('국민') · 로고는 프론트가 `bankCode`로 찾는다. `accountNumber`는 전체 번호(숫자만)다. 학부모 정산 리포트 링크도 같은 응답을 써서 학부모가 바로 입금할 수 있게 한다(#108 리뷰 결정).
+- `previousUnpaidAmount`: 지난 미납 잔액. 같은 과외에서 이 청구보다 먼저 만든 취소 안 된 청구들의 잔액 합이고, 없으면 0. `amount`에 더하지 않고 교육비 아래 '지난 미납 잔액 OO원' 별도 줄로 보여 준다(T-14 ⑥, 6.1.2). 입금 현황의 같은 이름 필드와 같은 계산이다(#182).
 - `canceledCount`: 청구 스냅샷 휴강 내역(`canceledLessons`) 개수. `deductionAmount` · `billedCycleStartDate`는 공통 '금액 이름' 참고.
 - 예: 후불 회차 부족(인정 5 · 정산 8 · 단가 45,000 · 자동 계산 225,000) → `deductionAmount` 135,000. 단가 버림(수업료 100,000 · 3회 → 단가 33,333)은 3 × 33,333 < 100,000이어도 0.
 

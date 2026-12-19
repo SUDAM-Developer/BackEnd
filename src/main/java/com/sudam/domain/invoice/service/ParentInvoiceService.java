@@ -32,6 +32,7 @@ public class ParentInvoiceService {
     private final ParticipantLinkService participantLinkService;
     private final InvoiceRepository invoiceRepository;
     private final SettlementReportRepository settlementReportRepository;
+    private final PreviousUnpaidAmountReader previousUnpaidAmountReader;
     private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
@@ -49,7 +50,7 @@ public class ParentInvoiceService {
         Participant parent = participantLinkService.resolveParent(linkToken);
         participantLinkService.acceptInvite(parent);
         Invoice invoice = findOwn(invoiceRepository.findById(invoiceId), parent);
-        return ParentInvoiceResponse.of(invoice, parent.getTutoring());
+        return toResponse(invoice, parent);
     }
 
     /***
@@ -71,7 +72,12 @@ public class ParentInvoiceService {
         // 요청할 수 없는 상태면 위에서 INVOICE409_5가 나므로 여기까지 오면 상태가 바뀐 것이다.
         pushNotificationService.paymentConfirmRequested(parent.getTutoring().getTeacher().getId(),
                 parent.getTutoring().getStudentName());
-        return ParentInvoiceResponse.of(invoice, parent.getTutoring());
+        return toResponse(invoice, parent);
+    }
+
+    // 교육비 아래 '지난 미납 잔액' 별도 줄(L-04 ⑤)을 함께 채운다.
+    private ParentInvoiceResponse toResponse(Invoice invoice, Participant parent) {
+        return ParentInvoiceResponse.of(invoice, parent.getTutoring(), previousUnpaidAmountReader.read(invoice));
     }
 
     // 링크의 과외 청구만 연다. 다른 과외 청구 · 취소된 청구 · 보내기 전 리포트의 청구도 '없음'으로 응답한다.
