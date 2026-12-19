@@ -183,7 +183,7 @@ class DemoIncomeCardTest {
         SettlementReport report = SettlementReport.builder()
                 .completedCount(8).targetCount(8).canceledCount(0)
                 .understandingHigh(0).understandingMedium(0).understandingLow(0).build();
-        report.draftComment(card.aiDraftComment());
+        report.applyAiDraft(card.aiDraftComment(), List.of(), null);
         return report;
     }
 

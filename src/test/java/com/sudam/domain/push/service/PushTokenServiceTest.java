@@ -4,6 +4,7 @@ import com.sudam.domain.push.entity.PushToken;
 import com.sudam.domain.push.enums.PushPlatform;
 import com.sudam.domain.push.repository.PushTokenRepository;
 import com.sudam.domain.user.entity.User;
+import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -61,7 +63,7 @@ class PushTokenServiceTest {
         // given
         User user = mock(User.class);
         given(pushTokenRepository.findByUserIdAndToken(USER_ID, TOKEN)).willReturn(Optional.empty());
-        given(userRepository.getReferenceById(USER_ID)).willReturn(user);
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(user));
 
         // when
         service.register(USER_ID, TOKEN);
@@ -83,6 +85,7 @@ class PushTokenServiceTest {
         // given
         PushToken existing = tokenOf(TOKEN);
         existing.revoke(BEFORE);
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(mock(User.class)));
         given(pushTokenRepository.findByUserIdAndToken(USER_ID, TOKEN)).willReturn(Optional.of(existing));
 
         // when
@@ -91,6 +94,43 @@ class PushTokenServiceTest {
         // then
         assertThat(existing.getRevokedAt()).isNull();
         assertThat(existing.getLastSeenAt()).isEqualTo(NOW);
+        verify(pushTokenRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("같은 브라우저 토큰으로 살아 있는 다른 계정 행은 해제하고 내 행은 그대로 둔다")
+    void 다른_계정_같은_토큰_해제() {
+        // given
+        User me = mock(User.class);
+        given(me.getId()).willReturn(USER_ID);
+        User other = mock(User.class);
+        given(other.getId()).willReturn(2L);
+        PushToken mine = PushToken.create(me, TOKEN, BEFORE);
+        PushToken othersToken = PushToken.create(other, TOKEN, BEFORE);
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.of(me));
+        given(pushTokenRepository.findAllByTokenAndRevokedAtIsNull(TOKEN)).willReturn(List.of(mine, othersToken));
+        given(pushTokenRepository.findByUserIdAndToken(USER_ID, TOKEN)).willReturn(Optional.of(mine));
+
+        // when
+        service.register(USER_ID, TOKEN);
+
+        // then
+        assertThat(othersToken.getRevokedAt()).isEqualTo(NOW);
+        assertThat(mine.getRevokedAt()).isNull();
+        assertThat(mine.getLastSeenAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("회원이 없으면 USER404_1이고 토큰을 저장하지 않는다")
+    void 회원_없음() {
+        // given
+        given(userRepository.findByIdForUpdate(USER_ID)).willReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> service.register(USER_ID, TOKEN))
+                .isInstanceOf(UserException.class)
+                .extracting(e -> ((UserException) e).getErrorCode().getCode())
+                .isEqualTo("USER404_1");
         verify(pushTokenRepository, never()).save(any());
     }
 

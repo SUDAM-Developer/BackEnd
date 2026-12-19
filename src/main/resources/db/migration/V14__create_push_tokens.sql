@@ -9,6 +9,7 @@ CREATE TABLE `push_tokens` (
     `created_at` datetime(6) NOT NULL,
     `updated_at` datetime(6) NOT NULL,
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_push_tokens_user_id_token` (`user_id`, `token`),
     KEY `idx_push_tokens_user_id_revoked_at` (`user_id`, `revoked_at`),
     KEY `idx_push_tokens_token` (`token`),
     CONSTRAINT `fk_push_tokens_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)

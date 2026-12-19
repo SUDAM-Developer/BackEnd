@@ -2,6 +2,9 @@ package com.sudam.domain.push.service;
 
 import com.sudam.domain.push.entity.PushToken;
 import com.sudam.domain.push.repository.PushTokenRepository;
+import com.sudam.domain.user.entity.User;
+import com.sudam.domain.user.exception.UserException;
+import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,18 +26,27 @@ public class PushTokenService {
 
     /***
      * 함수 기능: 이 기기의 푸시 토큰을 저장한다. 이미 내 토큰이면 등록 시각만 갱신하고, 해제했던 토큰이면 다시 켠다.
+     *          같은 토큰으로 살아 있는 다른 계정 행은 해제한다.
      * @param userId 선생님 (= users.id)
      * @param token  FCM 등록 토큰
+     * @throws UserException 회원이 없으면 USER404_1
      */
     @Transactional
     public void register(Long userId, String token) {
         LocalDateTime now = LocalDateTime.now(clock);
+        // [알림 허용]이 연달아 와도 행이 둘 생기지 않도록 사용자 행으로 줄을 세운다. UNIQUE(user_id, token)는 마지막 안전망이다.
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new UserException(UserErrorCode.USER_NOT_FOUND));
+
+        // FCM 토큰은 브라우저 단위라, 같은 브라우저에서 다른 계정으로 로그인해 등록하면 이전 계정의 알림이 이 기기로 오지 않게 한다.
+        pushTokenRepository.findAllByTokenAndRevokedAtIsNull(token).stream()
+                .filter(pushToken -> !userId.equals(pushToken.getUser().getId()))
+                .forEach(pushToken -> pushToken.revoke(now));
+
         pushTokenRepository.findByUserIdAndToken(userId, token)
                 .ifPresentOrElse(
                         pushToken -> pushToken.touch(now),
-                        // 인증된 사용자라 행이 있으므로 조회 없이 FK만 채운다.
-                        () -> pushTokenRepository.save(
-                                PushToken.create(userRepository.getReferenceById(userId), token, now)));
+                        () -> pushTokenRepository.save(PushToken.create(user, token, now)));
     }
 
     /***
