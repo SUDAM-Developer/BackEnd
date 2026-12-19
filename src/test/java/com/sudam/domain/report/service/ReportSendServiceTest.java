@@ -1,5 +1,7 @@
 package com.sudam.domain.report.service;
 
+import com.sudam.domain.invoice.entity.Invoice;
+import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.report.dto.response.ReportSendResponse;
 import com.sudam.domain.report.entity.SettlementReport;
 import com.sudam.domain.report.enums.ReportStatus;
@@ -31,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ReportSendService 정산 리포트 발송 확인")
@@ -43,6 +46,7 @@ class ReportSendServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 1, 9, 20, 0);
 
     @Mock private SettlementReportRepository settlementReportRepository;
+    @Mock private InvoiceRepository invoiceRepository;
     @Mock private LinkShareRecorder linkShareRecorder;
 
     private ReportSendService reportSendService;
@@ -50,7 +54,7 @@ class ReportSendServiceTest {
 
     @BeforeEach
     void setUp() {
-        reportSendService = new ReportSendService(settlementReportRepository, linkShareRecorder,
+        reportSendService = new ReportSendService(settlementReportRepository, invoiceRepository, linkShareRecorder,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -67,7 +71,9 @@ class ReportSendServiceTest {
     void 발송_성공() {
         // given
         report.reviewComment("확인한 코멘트", NOW.minusMinutes(5));
+        Invoice invoice = mock(Invoice.class);
         given(settlementReportRepository.findByIdForUpdate(REPORT_ID)).willReturn(Optional.of(report));
+        given(invoiceRepository.findActiveByReportIdForUpdate(REPORT_ID)).willReturn(Optional.of(invoice));
 
         // when
         ReportSendResponse response = reportSendService.send(TEACHER_ID, REPORT_ID);
@@ -76,9 +82,26 @@ class ReportSendServiceTest {
         assertThat(response.reportId()).isEqualTo(REPORT_ID);
         assertThat(response.status()).isEqualTo(ReportStatus.SENT);
         assertThat(response.sentAt()).isEqualTo(NOW);
+        // 리포트에 붙은 청구에도 같은 시각으로 첫 안내 시각을 남긴다.
+        then(invoice).should().markNotified(NOW);
         // 공유 정보를 만들 때 남긴 REQUESTED 정산 리포트 공유도 같은 시각에 보낸 것으로 바뀐다.
         then(linkShareRecorder).should()
                 .markSentByTeacher(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, REPORT_ID, NOW);
+    }
+
+    @Test
+    @DisplayName("리포트에 붙은 취소 안 된 청구가 없어도 발송은 성공한다")
+    void 청구_없이_발송_성공() {
+        // given
+        report.reviewComment("확인한 코멘트", NOW.minusMinutes(5));
+        given(settlementReportRepository.findByIdForUpdate(REPORT_ID)).willReturn(Optional.of(report));
+        given(invoiceRepository.findActiveByReportIdForUpdate(REPORT_ID)).willReturn(Optional.empty());
+
+        // when
+        ReportSendResponse response = reportSendService.send(TEACHER_ID, REPORT_ID);
+
+        // then
+        assertThat(response.status()).isEqualTo(ReportStatus.SENT);
     }
 
     @Test
@@ -94,6 +117,7 @@ class ReportSendServiceTest {
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("REPORT404_1");
         assertThat(report.getStatus()).isEqualTo(ReportStatus.GENERATED);
+        then(invoiceRepository).shouldHaveNoInteractions();
         then(linkShareRecorder).shouldHaveNoInteractions();
     }
 

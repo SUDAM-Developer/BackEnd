@@ -149,7 +149,7 @@ public class Invoice extends BaseTimeEntity {
 
     private LocalDateTime confirmRequestedAt;
 
-    // 교육비 안내를 처음 보낸 시각 (웹훅). '이번 달' 판단 기준.
+    // 교육비 안내를 처음 보낸 시각 (리포트 발송 확인 · 첫 교육비 안내 [보냈어요]). '이번 달' 판단 기준.
     private LocalDateTime notifiedAt;
 
     // [카톡으로 입금 안내 다시 보내기] 마지막 시각.
@@ -338,6 +338,13 @@ public class Invoice extends BaseTimeEntity {
             throw new InvoiceException(InvoiceErrorCode.ALREADY_PAID);
         }
         this.renotifiedAt = renotifiedAt;
+    }
+
+    // 교육비 안내를 처음 보낸 시각을 남긴다. '이번 달' 판단 기준이라 이미 있으면 덮어쓰지 않는다.
+    public void markNotified(LocalDateTime notifiedAt) {
+        if (this.notifiedAt == null) {
+            this.notifiedAt = notifiedAt;
+        }
     }
 
     // 선생님께 미입금 알림(6.3.2)을 보낸 시각을 남긴다. 청구마다 한 번만 보내는 기준이다.

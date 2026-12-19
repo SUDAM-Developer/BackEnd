@@ -449,6 +449,38 @@ class InvoiceTest {
     }
 
     @Nested
+    @DisplayName("markNotified")
+    class MarkNotified {
+
+        @Test
+        @DisplayName("안내 시각이 비어 있으면 넘긴 시각을 남긴다")
+        void 안내_시각_기록() {
+            // given
+            Invoice invoice = invoice();
+
+            // when
+            invoice.markNotified(NOW);
+
+            // then
+            assertThat(invoice.getNotifiedAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("이미 안내 시각이 있으면 처음 시각을 유지한다")
+        void 처음_시각_유지() {
+            // given
+            Invoice invoice = invoice();
+            invoice.markNotified(NOW);
+
+            // when
+            invoice.markNotified(NOW.plusDays(1));
+
+            // then
+            assertThat(invoice.getNotifiedAt()).isEqualTo(NOW);
+        }
+    }
+
+    @Nested
     @DisplayName("renotify")
     class Renotify {
 

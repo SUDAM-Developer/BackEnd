@@ -34,6 +34,15 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     Optional<Invoice> findActiveByReportIdAndTeacherId(@Param("reportId") Long reportId,
                                                        @Param("teacherId") Long teacherId);
 
+    // 리포트 발송 확인 때 안내 시각을 남길 청구. 입금 반영과 겹쳐도 상태를 덮어쓰지 않도록 청구 행을 잠근다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select i from Invoice i
+            where i.reportId = :reportId
+              and i.status <> com.sudam.domain.invoice.enums.InvoiceStatus.CANCELED
+            """)
+    Optional<Invoice> findActiveByReportIdForUpdate(@Param("reportId") Long reportId);
+
     // 수입 탭 '그 달' 청구: 선생님의 삭제되지 않은 과외(종료 포함)에서 안내일(notified_at, 없으면 created_at)이 [start, end)인 취소 안 된 청구.
     // 과외는 학생 이름 때문에 함께 가져오고, 입금 목록은 default_batch_fetch_size로 한 번에 모아 온다.
     @Query("""
