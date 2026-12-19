@@ -21,6 +21,7 @@ public enum RecordErrorCode implements BaseErrorCode {
     ALREADY_CANCELED(HttpStatus.CONFLICT, "RECORD409_3", "휴강한 수업은 기록할 수 없습니다."),
     ALREADY_SETTLED(HttpStatus.CONFLICT, "RECORD409_4", "이미 정산된 날짜의 수업은 기록할 수 없습니다."),
     STORED_SESSION_REQUIRED(HttpStatus.CONFLICT, "RECORD409_5", "저장된 회차입니다. sessionId로 요청해 주세요."),
+    NOT_RECORDED(HttpStatus.CONFLICT, "RECORD409_6", "기록하지 않은 수업입니다."),
     ;
 
     private final HttpStatus status;

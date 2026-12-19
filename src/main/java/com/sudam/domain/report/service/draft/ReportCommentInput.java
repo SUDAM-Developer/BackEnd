@@ -30,7 +30,7 @@ public record ReportCommentInput(
         return tooFewRecords(progress.size(), lessons.stream().map(Lesson::memo).toList());
     }
 
-    // 정산 리포트를 만들 때(SettlementReportFactory)도 같은 기준을 쓴다
+    // 정산 리포트를 만들 때(SettlementReportGenerator)도 같은 기준을 쓴다
     public static boolean tooFewRecords(int progressCount, List<String> memos) {
         return progressCount == 0 && memos.stream().allMatch(memo -> memo == null || memo.isBlank());
     }
