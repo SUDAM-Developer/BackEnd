@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
@@ -44,6 +45,9 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
 
     // 선생님의 REQUESTED 공유
     long countByTeacherIdAndStatus(Long teacherId, ShareStatus status);
+
+    // 설정 '발송 기록 N건': 보냄 · 확인함 탭에 보이는 공유 (SENT · VIEWED)
+    long countByTeacherIdAndStatusIn(Long teacherId, Collection<ShareStatus> statuses);
 
     // 홈 할 일 '안 보낸 카톡'을 누르면 열 가장 오래된 카드.
     Optional<LinkShare> findFirstByTeacherIdAndStatusOrderByRequestedAtAsc(Long teacherId, ShareStatus status);
