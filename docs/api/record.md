@@ -4,7 +4,7 @@
 
 ## 수업 기록
 
-### 회차 기록 화면 조회 — `GET /api/v1/tutorings/{tutoringId}/record-form?sessionId=` 또는 `?scheduleId=&originalDate=` (`200`, `RECORD200_1`)
+### 회차 기록 화면 조회 — `GET /api/v1/tutorings/{tutoringId}/record-form?sessionId=` 또는 `?scheduleId=&originalDate=` 또는 `?date=` (`200`, `RECORD200_1`)
 
 기록할 회차의 기록 화면(T-10) 정보. 일정 탭(`daily`) 카드에 `sessionId`가 있으면 `sessionId`로, 없으면 (`scheduleId`, `originalDate`)로 연다. 같은 값으로 아래 `POST records`에 저장한다. 일정 탭의 '기록됨' 회차를 `sessionId`로 열면 **수정 모드**다: `record`에 저장된 값이 담기고, 고친 값은 아래 `PUT /sessions/{sessionId}/record`로 보낸다.
 
@@ -12,8 +12,9 @@
 | --- | --- | --- |
 | `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차, 또는 기록한(`COMPLETED`) 회차(수정 모드). 이 과외의 회차 |
 | `scheduleId` · `originalDate` | 조건부 | 저장 전 정규 회차. 이 과외의 반복 일정 / `yyyy-MM-dd`, 일정 요일 · 적용 기간 · 과외 기간 안. 미래 날짜도 열 수 있다 (저장 시 `RECORD400_2`) |
+| `date` | 조건부 | 선생님이 T-10 날짜 탭에서 고른 기록 날짜 (`yyyy-MM-dd`, #170). 아래 '날짜로 열기' |
 
-`sessionId` 또는 (`scheduleId`, `originalDate`) 중 하나만 보낸다.
+`sessionId` · (`scheduleId`, `originalDate`) · `date` 중 하나만 보낸다.
 
 ```json
 {
@@ -50,10 +51,31 @@
 - `record`: 기록한 회차(수정 모드)면 저장된 기록 · 진도, 기록 전 회차면 `null`. `progress`는 교재 ID 순이고 [안 함] 교재는 없다. 수정 모드여도 `textbooks[].lastPosition` · `previousHomework`는 이 회차보다 앞선 기록 기준이다.
 - `sameDayCancelRecognized`: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구("{학생} 학생의 정책은 {인정/미인정}")용이고, 실제 인정 여부는 휴강 저장 응답의 `isRecognized`를 쓴다.
 - 정산된 날짜(마지막 정산 사이클의 마지막 인정 날짜 이하)는 열 수 없다. 정규 · 저장 회차 공통이며 휴강과 같은 기준이다. 단, `sessionId`로 연 기록한 회차(수정 모드)는 정산된 날짜여도 열린다.
+- `sameDayRecordSessionId` · `nearbyLesson`: 회차 참조로 열면 항상 `null`이다 (날짜로 열 때만 채운다).
+
+**날짜로 열기** (`?date=`, #170): 피그마 T-10 ① '날짜 탭으로 지난 날짜 선택'. **추가 회차** 기준 화면에, 저장 전에 띄울 질문 두 가지의 재료를 함께 준다.
+
+```json
+{
+  "sessionId": null, "scheduleId": null, "originalDate": null,
+  "sessionDate": "2026-10-02", "startTime": null, "endTime": null,
+  "sessionType": "EXTRA", "studentName": "윤서아", "sameDayCancelRecognized": false, "noInCycle": 8,
+  "cycle": { "cycleNo": 1, "recognizedCount": 7, "settlementSessionCount": 8 },
+  "textbooks": [ ... ], "previousHomework": "6강 예습", "record": null,
+  "sameDayRecordSessionId": null,
+  "nearbyLesson": { "sessionId": null, "scheduleId": 31, "originalDate": "2026-09-30", "date": "2026-09-30" }
+}
+```
+
+- `noInCycle` · `cycle`: 추가 회차는 일정에 없어 '지금 기록하면 될 번호'(진행 중 인정 수 + 1)다.
+- `textbooks[]` · `previousHomework`: `date`보다 앞선 기록 기준 (회차로 열 때와 같은 규칙).
+- `sameDayRecordSessionId`: 그날 이미 기록한(`COMPLETED`) 회차. 있으면 저장 전에 피그마 ⑧ **[덮어쓰기]** / **[추가 회차로 저장]**을 묻는다. [덮어쓰기]는 이 ID로 `PUT /sessions/{sessionId}/record`(회차 증가 없음), [추가 회차로 저장]은 `POST records`에 `recordDate`만 보낸다.
+- `nearbyLesson`: `date` ±3일 안에서 가장 가까운 **미기록 정규 예정 회차**(보강 제외, 거리가 같으면 앞 날짜). `nearbyLesson.date`가 고른 `date`와 같으면 그 회차를 그대로 기록하면 되고(질문 없음), 다르면 "O월 O일 수업으로 기록할까요?" **[그 수업으로]**(이 회차 참조 + `recordDate`) / **[추가 회차로]**(`recordDate`만)를 묻는다. 없으면 `null`이고 추가 회차로 저장한다.
+- 미래 날짜도 열린다 (저장 시 `RECORD400_2`). 정산된 날짜는 `RECORD409_4`, 과외를 만든 날보다 앞이면 `RECORD400_5`.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
-| 회차 지정 방식 조합 오류 — 둘 다 보냄 · 둘 다 없음 · 한쪽만 (`result.lessonRef`) / 날짜 형식 · 타입 오류 (`result`에 파라미터명) | 400 | `COMMON400` |
+| 회차 지정 방식 조합 오류 — 여러 방식을 함께 보냄 · 아무것도 없음 · 한쪽만 (`result.lessonRef`) / 날짜 형식 · 타입 오류 (`result`에 파라미터명) | 400 | `COMMON400` |
 | 일정 요일 · 적용 기간 · 과외 기간 밖 | 400 | `RECORD400_1` |
 | 과외(없음 · 삭제 · 남의 과외) / 일정 없음 / 회차 없음 · 다른 과외의 회차 | 404 | `RECORD404_1` / `_2` / `_4` |
 | 이미 기록한 회차를 (`scheduleId`, `originalDate`)로 엶 (`sessionId`로 열면 수정 모드) / 진행 중 사이클 없음 / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
@@ -61,19 +83,34 @@
 
 ### 수업 기록 저장 — `POST /api/v1/tutorings/{tutoringId}/records` (`201`, `RECORD201_1`)
 
-수업 한 회차를 기록한다(`sessions` · `session_records` · `session_progress`). 저장 전 정규 회차는 `sessions` 행을 새로 만들고, 저장된 예정 회차(보강 · 시간 변경)는 **새 행 없이 그 행을** `COMPLETED` · 인정 회차 · 진행 중 사이클로 바꾼다(날짜 · 시각 · `time_changed_at`은 그대로). 인정 회차가 정산 회차에 닿으면 **같은 트랜잭션에서 정산**한다: 사이클 SETTLED · 다음 사이클 열기 → 정산 리포트 → 교육비 청구. 실패하면 전부 롤백. 추가 회차는 아직 없다.
+수업 한 회차를 기록한다(`sessions` · `session_records` · `session_progress`). 저장 전 정규 회차는 `sessions` 행을 새로 만들고, 저장된 예정 회차(보강 · 시간 변경)는 **새 행 없이 그 행을** `COMPLETED` · 인정 회차 · 진행 중 사이클로 바꾼다(날짜 · 시각 · `time_changed_at`은 그대로). 인정 회차가 정산 회차에 닿으면 **같은 트랜잭션에서 정산**한다: 사이클 SETTLED · 다음 사이클 열기 → 정산 리포트 → 교육비 청구. 실패하면 전부 롤백. `recordDate`로 추가 회차 · 날짜를 옮긴 기록도 저장한다 (#170, 아래 표).
 
 | 요청 필드 | 필수 | 제약 |
 | --- | --- | --- |
 | `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차. 실제 수업 날짜가 오늘 이전(포함) |
 | `scheduleId` · `originalDate` | 조건부 | 저장 전 정규 회차. 이 과외의 반복 일정 / `yyyy-MM-dd`, 일정 요일 · 적용 기간 · 과외 기간 안, 오늘 이전(포함) |
+| `recordDate` | X | 실제 수업한 날짜 `yyyy-MM-dd`, 오늘 이전(포함). 보내면 미래 날짜 검사는 이 날짜 기준 |
 | `progress[]` | O | 1~5개, `textbookId` 중복 불가. [안 함] 교재는 제외 |
 | `progress[].textbookId` / `startPosition` / `endPosition` | O | 이 과외의 교재 / 0 이상 / `startPosition` 이상 |
 | `understanding` | O | `HIGH` / `MEDIUM` / `LOW` |
 | `previousHomeworkResult` | X | `DONE` / `PARTIAL` / `NOT_DONE`. 지난 숙제 없으면 `null` |
 | `nextHomework`, `observationMemo` | X | 100자 이내 |
 
-`sessionId` 또는 (`scheduleId`, `originalDate`) 중 하나만 보낸다. 기록 화면 응답에 `sessionId`가 있으면 `sessionId`로 보낸다.
+`sessionId` 또는 (`scheduleId`, `originalDate`) 중 하나만 보낸다. 기록 화면 응답에 `sessionId`가 있으면 `sessionId`로 보낸다. `recordDate`와의 조합은 아래와 같다.
+
+| 보내는 값 | 동작 | sessions 행 |
+| --- | --- | --- |
+| 회차 참조만 | 예정 회차를 그 날짜로 기록 (지금까지와 같음) | |
+| 회차 참조 + `recordDate` | **[그 수업으로]**: 그 정규 회차를 `recordDate`에 한 것으로 기록. `recordDate`가 예정일과 같으면 회차 참조만 보낸 것과 같다 | 저장 전 회차는 `original_date` = 예정일, `session_date` = `recordDate`로 새 행. 시간을 바꾼 회차(저장 행)는 그 행의 `session_date`만 바뀐다(시각 그대로). 일정 탭에서는 원래 날짜의 예정 회차가 사라지고 기록 날짜에 나온다 |
+| `recordDate`만 | **[추가 회차로]**: 일정에 없는 수업을 인정 회차로 진행 중 사이클에 넣는다. 정산 회차에 닿으면 기존처럼 정산 | `session_type = EXTRA`, `schedule_id` · `original_date` · 시각 NULL |
+
+- [그 수업으로]는 **정규 회차만**, 예정일 **±3일 안**으로만 옮긴다(`RECORD400_4`). 보강은 원래 날짜가 없어 옮기지 않는다. 예정일이 오늘 이후여도(당겨서 수업) `recordDate`가 오늘 이전이면 된다.
+- 기록 날짜(`recordDate`)도 정산된 날짜면 `RECORD409_4`.
+- [추가 회차로]는 과외를 만든 날보다 앞이면 `RECORD400_5`, 그날 이미 기록한 회차가 있으면 `RECORD409_7`(덮어쓰기는 기록 수정 API로). 저장은 과외 행을 잠근 뒤 해서 두 번 눌러도 추가 회차는 하나다.
+- 기록 날짜에 그 과외의 다른 예정 수업이 있는지는 검사하지 않는다. 질문은 기록 화면 '날짜로 열기'의 `nearbyLesson`으로 프론트가 띄운다.
+
+[그 수업으로]: `{ "scheduleId": 31, "originalDate": "2026-09-30", "recordDate": "2026-10-02", "progress": [ ... ], ... }`
+추가 회차: `{ "recordDate": "2026-10-02", "progress": [ ... ], "understanding": "HIGH", ... }`
 
 ```json
 {
@@ -96,7 +133,7 @@
 }
 ```
 
-- `sessionId`: 저장 전 정규 회차면 새로 만든 행, 저장된 예정 회차면 요청한 그 행의 ID.
+- `sessionId`: 저장 전 정규 회차 · 추가 회차면 새로 만든 행, 저장된 예정 회차면 요청한 그 행의 ID.
 - `noInCycle`: 사이클 안 인정 회차 순번(1부터). 늦게 기록한 지난 수업이면 마지막 번호가 아닐 수 있다.
 - `cycle`: 기록이 들어간 사이클 현황. 정산했으면 방금 닫은 사이클 기준.
 - `settlement`: 정산하지 않았으면 `settled: false`, ID는 모두 `null`.
@@ -104,13 +141,16 @@
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 필드 검증 실패 · 회차 지정 방식 조합 오류 (`result`에 필드별 메시지, 조합 오류는 `result.lessonRef`) / 날짜 형식 · enum 오류 (`result: null`) | 400 | `COMMON400` |
-| 일정 요일 · 기간 밖 / 미래 날짜 (보강도 실제 수업 날짜 기준) / 시작 > 끝 진도 | 400 | `RECORD400_1` / `_2` / `_3` |
+| 일정 요일 · 기간 밖 / 미래 날짜 (보강도 실제 수업 날짜, `recordDate`가 있으면 그 날짜 기준) / 시작 > 끝 진도 | 400 | `RECORD400_1` / `_2` / `_3` |
+| [그 수업으로]인데 예정일과 3일 넘게 차이 남 · 보강 회차 | 400 | `RECORD400_4` |
+| [추가 회차로] 날짜가 과외를 만든 날보다 앞 | 400 | `RECORD400_5` |
 | 과외(없음 · 삭제 · 남의 과외) / 일정 / 교재 / 회차 없음 · 다른 과외의 회차 | 404 | `RECORD404_1` / `_2` / `_3` / `_4` |
 | 이미 기록 / 진행 중 사이클 없음 / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
 | (`scheduleId`, `originalDate`)로 왔는데 저장된 예정 회차(시간 변경)가 있음 → `sessionId`로 다시 요청 | 409 | `RECORD409_5` |
+| [추가 회차로] 그날 이미 기록한 회차가 있음 | 409 | `RECORD409_7` |
 | 정산할 정책 없음 (데이터 이상) | 500 | `SETTLEMENT500_1` |
 
-동시 요청은 고려하지 않는다. 같은 회차를 동시에 저장하면 늦은 요청은 유니크 제약으로 `COMMON500`.
+저장은 과외 행을 잠근 뒤(`SELECT … FOR UPDATE`, 정산과 같은 잠금) 해서 요청이 한 줄로 선다. 같은 회차를 두 번 저장하면 늦은 요청은 `RECORD409_1`, 같은 날 추가 회차는 `RECORD409_7`.
 
 ### 수업 기록 수정 — `PUT /api/v1/sessions/{sessionId}/record` (`200`, `RECORD200_2`)
 

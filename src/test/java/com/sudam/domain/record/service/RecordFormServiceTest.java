@@ -14,9 +14,11 @@ import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.record.repository.TextbookLastPosition;
+import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
@@ -77,6 +79,7 @@ class RecordFormServiceTest {
     @Mock private TextbookRepository textbookRepository;
     @Mock private SessionProgressRepository sessionProgressRepository;
     @Mock private SessionRecordRepository sessionRecordRepository;
+    @Mock private SessionRepository sessionRepository;
 
     private RecordFormService recordFormService;
     private Tutoring tutoring;
@@ -85,7 +88,7 @@ class RecordFormServiceTest {
     void setUp() {
         recordFormService = new RecordFormService(tutoringRepository, recordLessonFinder, lessonCalendar,
                 cycleRepository, tutoringPolicyRepository, textbookRepository, sessionProgressRepository,
-                sessionRecordRepository);
+                sessionRecordRepository, sessionRepository);
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -261,6 +264,74 @@ class RecordFormServiceTest {
 
         // when & then
         assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD409_2");
+    }
+
+    @Test
+    @DisplayName("날짜로 열면 추가 회차 기준 화면에 그날 기록한 회차와 ±3일 안 가장 가까운 미기록 정규 회차를 담는다")
+    void 날짜로_열기() {
+        // given: 수요일을 골랐다. 월(-2) 정규 예정, 수 기록함, 목(+1) 보강 예정, 금(+2) 정규 예정
+        givenOpenableDate(WEDNESDAY, List.of(
+                planned(WEDNESDAY.minusDays(2)),
+                new LessonSlot(TUTORING_ID, 900L, SCHEDULE_ID, WEDNESDAY, WEDNESDAY, LocalTime.of(18, 0),
+                        LocalTime.of(19, 30), SessionType.REGULAR, SessionStatus.COMPLETED, null, null, false),
+                new LessonSlot(TUTORING_ID, SESSION_ID, null, null, WEDNESDAY.plusDays(1), LocalTime.of(16, 0),
+                        LocalTime.of(17, 30), SessionType.MAKEUP, SessionStatus.SCHEDULED, null, null, false),
+                planned(WEDNESDAY.plusDays(2))));
+
+        // when
+        RecordFormResponse response = recordFormService.getRecordFormByDate(TEACHER_ID, TUTORING_ID, WEDNESDAY);
+
+        // then
+        assertThat(response.sessionId()).isNull();
+        assertThat(response.scheduleId()).isNull();
+        assertThat(response.originalDate()).isNull();
+        assertThat(response.sessionDate()).isEqualTo(WEDNESDAY);
+        assertThat(response.startTime()).isNull();
+        assertThat(response.sessionType()).isEqualTo(SessionType.EXTRA);
+        assertThat(response.sameDayCancelRecognized()).isTrue();
+        // 진행 중 사이클 인정 3회 → 지금 기록하면 4번째
+        assertThat(response.noInCycle()).isEqualTo(4);
+        assertThat(response.cycle()).isEqualTo(new RecordFormResponse.CycleSummary(2, 3, 9));
+        assertThat(response.previousHomework()).isEqualTo("6강 예습");
+        assertThat(response.record()).isNull();
+        assertThat(response.sameDayRecordSessionId()).isEqualTo(900L);
+        // 보강(목)은 빼고, 월 · 금이 같은 거리(2일)라 앞 날짜인 월요일
+        assertThat(response.nearbyLesson()).isEqualTo(new RecordFormResponse.NearbyLesson(
+                null, SCHEDULE_ID, WEDNESDAY.minusDays(2), WEDNESDAY.minusDays(2)));
+        then(lessonCalendar).should().lessonsOf(List.of(tutoring), WEDNESDAY.minusDays(3), WEDNESDAY.plusDays(3));
+        then(recordLessonFinder).should().checkNotSettled(tutoring, WEDNESDAY);
+    }
+
+    @Test
+    @DisplayName("날짜로 열었는데 ±3일 안에 수업이 없으면 sameDayRecordSessionId · nearbyLesson이 null이다")
+    void 날짜로_열기_주변_수업_없음() {
+        // given
+        givenOpenableDate(WEDNESDAY, List.of());
+
+        // when
+        RecordFormResponse response = recordFormService.getRecordFormByDate(TEACHER_ID, TUTORING_ID, WEDNESDAY);
+
+        // then
+        assertThat(response.sameDayRecordSessionId()).isNull();
+        assertThat(response.nearbyLesson()).isNull();
+    }
+
+    // 날짜로 열 때 과외 · 진행 중 사이클(인정 3회) · 정책(정산 9회) · 교재 · 숙제 · ±3일 회차를 준비한다.
+    private void givenOpenableDate(LocalDate date, List<LessonSlot> lessons) {
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        Cycle cycle = withId(Cycle.open(tutoring, 2, LocalDateTime.of(2026, 9, 1, 0, 0)), 88L);
+        given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
+                .willReturn(Optional.of(cycle));
+        given(sessionRepository.findRecognizedInCycle(88L))
+                .willReturn(List.of(mock(Session.class), mock(Session.class), mock(Session.class)));
+        TutoringPolicy policy = mock(TutoringPolicy.class);
+        given(policy.isSameDayCancelRecognized()).willReturn(true);
+        given(policy.getSettlementSessionCnt()).willReturn(9);
+        given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy));
+        given(lessonCalendar.lessonsOf(List.of(tutoring), date.minusDays(3), date.plusDays(3))).willReturn(lessons);
+        given(sessionProgressRepository.findPositionsBefore(TUTORING_ID, date)).willReturn(List.of());
+        given(textbookRepository.findAllByTutoringIdOrderById(TUTORING_ID)).willReturn(List.of());
+        given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, date)).willReturn(Optional.of("6강 예습"));
     }
 
     // 과외 · 회차 · 진행 중 사이클 · 타임라인까지 통과하는 상태. 교재 · 숙제 조회는 테스트마다 정한다.

@@ -201,6 +201,61 @@ class RecordLessonFinderTest {
                 .isEqualTo("RECORD409_3");
     }
 
+    @Test
+    @DisplayName("[그 수업으로] 정규 회차를 예정일 3일 뒤로 옮기면 통과하고, 기록 날짜의 정산 여부도 확인한다")
+    void 그_수업으로_3일_안() {
+        // given
+        givenLastSettledDate(null);
+
+        // when & then: 예외 없이 끝난다
+        recordLessonFinder.checkMovable(tutoring, planned(WEDNESDAY), WEDNESDAY.plusDays(3));
+        then(sessionRepository).should().findLastSettledDates(List.of(TUTORING_ID), CycleStatus.SETTLED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"예정일과 4일 차이", "보강 회차"})
+    @DisplayName("[그 수업으로] 예정일과 3일 넘게 차이 나거나 보강 회차면 RECORD400_4")
+    void 그_수업으로_옮길_수_없음(String situation) {
+        // given
+        LessonSlot lesson = situation.equals("보강 회차")
+                ? makeup(WEDNESDAY, SessionStatus.SCHEDULED)
+                : planned(WEDNESDAY);
+        LocalDate recordDate = situation.equals("보강 회차") ? WEDNESDAY.minusDays(1) : WEDNESDAY.minusDays(4);
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.checkMovable(tutoring, lesson, recordDate))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD400_4");
+    }
+
+    @Test
+    @DisplayName("[그 수업으로] 앞당긴 기록 날짜가 정산된 날짜면 RECORD409_4")
+    void 그_수업으로_정산된_날짜() {
+        // given: 예정일(수)은 정산 뒤지만 기록 날짜(월)는 정산 날짜다
+        givenLastSettledDate(WEDNESDAY.minusDays(2));
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.checkMovable(tutoring, planned(WEDNESDAY), WEDNESDAY.minusDays(2)))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD409_4");
+    }
+
+    @Test
+    @DisplayName("과외를 만든 날보다 앞 날짜면 RECORD400_5, 만든 날부터는 통과한다")
+    void 과외_시작_전_날짜() {
+        // given
+        ReflectionTestUtils.setField(tutoring, "createdAt", WEDNESDAY.atTime(10, 0));
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.checkNotBeforeStart(tutoring, WEDNESDAY.minusDays(1)))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD400_5");
+        recordLessonFinder.checkNotBeforeStart(tutoring, WEDNESDAY);
+    }
+
     // 정산한 사이클이 없으면(null) 집계 쿼리 결과가 비어 있다.
     private void givenLastSettledDate(LocalDate lastSettledDate) {
         List<TutoringLastSettledDate> rows = lastSettledDate == null

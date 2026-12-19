@@ -19,6 +19,7 @@ import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.report.service.SettlementReportGenerator;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.settlement.dto.SettlementResult;
@@ -73,21 +74,38 @@ public class TutoringRecordService {
      *          인정 회차가 정산 회차에 닿으면 같은 트랜잭션에서 정산(사이클 교체 · 리포트 · 청구)한다.
      * @param teacherId 로그인한 선생님 (= users.id)
      * @param tutoringId 과외 ID
-     * @param request 기록 요청. sessionId 또는 (scheduleId, originalDate) 중 하나로 회차를 가리킨다
+     * @param request 기록 요청. sessionId 또는 (scheduleId, originalDate)로 회차를 가리키거나, recordDate만 보내 추가 회차로 기록한다
      * @return 회차 ID, 사이클 안 번호, 사이클 진행 현황, 정산 결과
      */
     @Transactional
     public SaveRecordResponse save(Long teacherId, Long tutoringId, SaveRecordRequest request) {
-        // 1. 과외 조회: 과외를 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
-        Tutoring tutoring = tutoringRepository.findById(tutoringId)
+        // 1. 과외 조회: 과외를 잠그고 가져온다. 없거나 삭제됐거나 다른 선생님의 과외면 RECORD404_1.
+        //    저장이 연달아 와도 한 줄로 서서 같은 날 추가 회차가 두 번 생기지 않는다 (정산과 같은 잠금).
+        Tutoring tutoring = tutoringRepository.findByIdForUpdate(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
 
-        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다.
-        LessonSlot lesson = recordLessonFinder.find(tutoring, request.toLessonRef());
+        // 2. 회차 찾기: 기록할 수 있는 예정 회차만 돌아온다. 추가 회차는 찾을 회차가 없으니 정산 날짜만 검사한다.
+        LessonSlot lesson = null;
+        LocalDate date;
+        if (request.isExtra()) {
+            date = request.recordDate();
+            recordLessonFinder.checkNotBeforeStart(tutoring, date);
+            recordLessonFinder.checkNotSettled(tutoring, date);
+            // 같은 날 기록이 있으면 덮어쓰기(기록 수정)로 가야 한다. 인정 회차가 하나 더 생기면 정산이 일찍 돈다.
+            if (sessionRepository.existsByTutoringIdAndSessionDateAndStatus(tutoringId, date, SessionStatus.COMPLETED)) {
+                throw new RecordException(RecordErrorCode.SAME_DAY_RECORDED);
+            }
+        } else {
+            lesson = recordLessonFinder.find(tutoring, request.toLessonRef());
+            // [그 수업으로]: 기록 날짜가 예정일과 다르면 정규 회차 · ±3일 안인지 확인한다.
+            date = request.recordDate() == null ? lesson.date() : request.recordDate();
+            if (!date.equals(lesson.date())) {
+                recordLessonFinder.checkMovable(tutoring, lesson, date);
+            }
+        }
 
         // 3. 날짜 검사: 오늘보다 뒤면 아직 하지 않은 수업이다. 오늘은 통과한다. 보강 회차도 실제 수업 날짜로 본다.
-        LocalDate date = lesson.date();
         if (date.isAfter(LocalDate.now(clock))) {
             throw new RecordException(RecordErrorCode.FUTURE_SESSION_DATE);
         }
@@ -99,16 +117,18 @@ public class TutoringRecordService {
         Cycle cycle = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
                 .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
 
-        // 6. 회차 저장: 저장된 예정 회차(보강 · 시간 변경)는 새 행 없이 그 행을 완료 · 인정 회차로 바꾸고,
-        //    저장 전 정규 회차는 완료 · 인정 회차로 sessions 행을 만든다.
+        // 6. 회차 저장: 추가 회차는 EXTRA 행을 새로 만들고, 저장된 예정 회차(보강 · 시간 변경)는 새 행 없이
+        //    그 행을 완료 · 인정 회차로 바꾸고, 저장 전 정규 회차는 완료 · 인정 회차로 sessions 행을 만든다.
         Session session;
-        if (lesson.isStored()) {
+        if (lesson == null) {
+            session = sessionRepository.save(Session.completeExtra(tutoring, cycle, date));
+        } else if (lesson.isStored()) {
             session = sessionRepository.findById(lesson.sessionId())
                     .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_NOT_FOUND));
-            session.complete(cycle);
+            session.complete(cycle, date);
         } else {
             session = sessionRepository.save(Session.completeRegular(tutoring, cycle,
-                    tutoringScheduleRepository.getReferenceById(lesson.scheduleId()), date));
+                    tutoringScheduleRepository.getReferenceById(lesson.scheduleId()), lesson.originalDate(), date));
         }
 
         // 7. 기록 저장: 이해도 · 숙제 · 관찰 메모를 session_records 행 1개로 저장한다.

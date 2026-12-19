@@ -69,7 +69,7 @@ class TutoringRecordControllerTest {
                 LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, "윤서아", false, 8,
                 new RecordFormResponse.CycleSummary(1, 7, 8),
                 List.of(new RecordFormResponse.TextbookItem(11L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6)),
-                "6강 예습", null);
+                "6강 예습", null, null, null);
         given(recordFormService.getRecordForm(TEACHER_ID, 10L, LessonRef.ofSchedule(31L, WEDNESDAY))).willReturn(response);
 
         // when & then
@@ -107,7 +107,7 @@ class TutoringRecordControllerTest {
         // given
         RecordFormResponse response = new RecordFormResponse(1201L, null, null, WEDNESDAY,
                 LocalTime.of(16, 0), LocalTime.of(17, 30), SessionType.MAKEUP, "윤서아", false, 8,
-                new RecordFormResponse.CycleSummary(1, 7, 8), List.of(), null, null);
+                new RecordFormResponse.CycleSummary(1, 7, 8), List.of(), null, null, null, null);
         given(recordFormService.getRecordForm(TEACHER_ID, 10L, LessonRef.ofSession(1201L))).willReturn(response);
 
         // when & then
@@ -124,9 +124,10 @@ class TutoringRecordControllerTest {
             "scheduleId만        | scheduleId=31",
             "originalDate만      | originalDate=2026-09-30",
             "아무것도 없음        | ''",
-            "두 방식을 함께       | sessionId=1201&scheduleId=31&originalDate=2026-09-30"
+            "두 방식을 함께       | sessionId=1201&scheduleId=31&originalDate=2026-09-30",
+            "date와 회차 참조를 함께 | date=2026-09-30&scheduleId=31&originalDate=2026-09-30"
     })
-    @DisplayName("sessionId 또는 (scheduleId, originalDate) 중 하나만 오지 않으면 400 · COMMON400 · result.lessonRef이고 서비스를 부르지 않는다")
+    @DisplayName("sessionId · (scheduleId, originalDate) · date 중 하나만 오지 않으면 400 · COMMON400 · result.lessonRef이고 서비스를 부르지 않는다")
     void 회차_지정_오류(String situation, String query) throws Exception {
         // when & then
         mockMvc.perform(get("/api/v1/tutorings/10/record-form?" + query).with(teacher()))
@@ -134,6 +135,29 @@ class TutoringRecordControllerTest {
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("COMMON400"))
                 .andExpect(jsonPath("$.result.lessonRef").exists());
+        then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), any());
+        then(recordFormService).should(never()).getRecordFormByDate(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("date만 보내면 날짜로 열기를 부르고 sameDayRecordSessionId · nearbyLesson을 내려준다")
+    void 날짜로_기록_화면_조회() throws Exception {
+        // given
+        RecordFormResponse response = RecordFormResponse.ofDate(WEDNESDAY, "윤서아", false,
+                new RecordFormResponse.CycleSummary(1, 7, 8), List.of(), null, 900L,
+                new RecordFormResponse.NearbyLesson(null, 31L, WEDNESDAY.minusDays(2), WEDNESDAY.minusDays(2)));
+        given(recordFormService.getRecordFormByDate(TEACHER_ID, 10L, WEDNESDAY)).willReturn(response);
+
+        // when & then
+        mockMvc.perform(get("/api/v1/tutorings/10/record-form").param("date", "2026-09-30").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("RECORD200_1"))
+                .andExpect(jsonPath("$.result.sessionType").value("EXTRA"))
+                .andExpect(jsonPath("$.result.noInCycle").value(8))
+                .andExpect(jsonPath("$.result.sameDayRecordSessionId").value(900))
+                .andExpect(jsonPath("$.result.nearbyLesson.scheduleId").value(31))
+                .andExpect(jsonPath("$.result.nearbyLesson.originalDate").value("2026-09-28"))
+                .andExpect(jsonPath("$.result.nearbyLesson.date").value("2026-09-28"));
         then(recordFormService).should(never()).getRecordForm(anyLong(), anyLong(), any());
     }
 
@@ -211,6 +235,28 @@ class TutoringRecordControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.code").value("RECORD201_1"))
                 .andExpect(jsonPath("$.result.sessionId").value(1201));
+    }
+
+    @Test
+    @DisplayName("기록 저장은 recordDate만 보내도(추가 회차) 201 · RECORD201_1이다")
+    void 추가_회차_기록() throws Exception {
+        // given
+        given(tutoringRecordService.save(eq(TEACHER_ID), eq(10L), any()))
+                .willReturn(SaveRecordResponse.of(1202L, 8, 1, 8, 8, SettlementResult.notSettled()));
+        String body = """
+                {
+                  "recordDate": "2026-09-30",
+                  "progress": [ { "textbookId": 11, "startPosition": 7, "endPosition": 7 } ],
+                  "understanding": "HIGH"
+                }
+                """;
+
+        // when & then
+        mockMvc.perform(post("/api/v1/tutorings/10/records")
+                        .contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("RECORD201_1"))
+                .andExpect(jsonPath("$.result.sessionId").value(1202));
     }
 
     @ParameterizedTest(name = "{0}")

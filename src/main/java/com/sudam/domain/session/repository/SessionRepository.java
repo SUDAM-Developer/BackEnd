@@ -15,6 +15,9 @@ import java.util.Optional;
 
 public interface SessionRepository extends JpaRepository<Session, Long> {
 
+    // 그날 기록한 회차가 있는지. 추가 회차를 같은 날 두 번 저장하지 않게 막는다 (#170).
+    boolean existsByTutoringIdAndSessionDateAndStatus(Long tutoringId, LocalDate sessionDate, SessionStatus status);
+
     // 반복 일정 회차의 저장 행 (UNIQUE(schedule_id, original_date)라 최대 1개)
     Optional<Session> findByScheduleIdAndOriginalDate(Long scheduleId, LocalDate originalDate);
 

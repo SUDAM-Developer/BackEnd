@@ -4,6 +4,8 @@ import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.response.RecordFormResponse;
+import com.sudam.domain.record.dto.response.RecordFormResponse.CycleSummary;
+import com.sudam.domain.record.dto.response.RecordFormResponse.NearbyLesson;
 import com.sudam.domain.record.dto.response.RecordFormResponse.TextbookItem;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.exception.RecordException;
@@ -12,6 +14,8 @@ import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.record.repository.TextbookLastPosition;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.enums.SessionType;
+import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
@@ -28,6 +32,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +52,7 @@ public class RecordFormService {
     private final TextbookRepository textbookRepository;
     private final SessionProgressRepository sessionProgressRepository;
     private final SessionRecordRepository sessionRecordRepository;
+    private final SessionRepository sessionRepository;
 
     /***
      * 함수 기능: 기록할 회차의 기록 화면 정보를 조회한다.
@@ -81,6 +88,55 @@ public class RecordFormService {
         // 6. 교재 · 지난 숙제 · 저장된 기록을 모아 응답을 만든다.
         return RecordFormResponse.of(lesson, tutoring.getStudentName(), sameDayCancelRecognized, cycle,
                 textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date), recordOf(lesson));
+    }
+
+    /***
+     * 함수 기능: 고른 날짜로 기록 화면을 연다 (T-10 날짜 탭). 추가 회차 기준 화면에, [덮어쓰기] · [그 수업으로] 질문에 쓸
+     *          그날 기록한 회차와 ±3일 안 가장 가까운 미기록 정규 회차를 함께 담는다.
+     * @param teacherId 로그인한 선생님 (= users.id)
+     * @param tutoringId 과외 ID
+     * @param date 고른 기록 날짜
+     * @return 기록 화면 정보
+     */
+    public RecordFormResponse getRecordFormByDate(Long teacherId, Long tutoringId, LocalDate date) {
+
+        // 1. 과외 조회 · 과외 시작 전 날짜(RECORD400_5) · 정산 날짜 검사(RECORD409_4) · 진행 중 사이클(RECORD409_2)
+        Tutoring tutoring = tutoringRepository.findById(tutoringId)
+                .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new RecordException(RecordErrorCode.TUTORING_NOT_FOUND));
+        recordLessonFinder.checkNotBeforeStart(tutoring, date);
+        recordLessonFinder.checkNotSettled(tutoring, date);
+        Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
+                .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
+
+        // 2. 사이클 현황: 추가 회차는 일정에 없어 계산기 번호가 없으므로 진행 중 사이클의 인정 수로 센다.
+        TutoringPolicy policy = TutoringPolicies.applicableTo(
+                        tutoringPolicyRepository.findAllByTutoringId(tutoringId), inProgress.getCycleNo())
+                .orElseThrow(() -> new IllegalStateException("적용할 과외 정책이 없습니다. tutoringId=" + tutoringId));
+        CycleSummary cycle = CycleSummary.builder()
+                .cycleNo(inProgress.getCycleNo())
+                .recognizedCount(sessionRepository.findRecognizedInCycle(inProgress.getId()).size())
+                .settlementSessionCount(policy.getSettlementSessionCnt())
+                .build();
+
+        // 3. 질문에 쓸 회차: ±3일 회차를 한 번에 펼쳐 그날 기록한 회차와 가장 가까운 미기록 정규 회차를 고른다.
+        //    펼친 목록이 날짜순이라, 거리가 같으면 min이 앞 날짜를 남긴다.
+        List<LessonSlot> lessons = lessonCalendar.lessonsOf(List.of(tutoring),
+                date.minusDays(RecordLessonFinder.MAX_MOVE_DAYS), date.plusDays(RecordLessonFinder.MAX_MOVE_DAYS));
+        Long sameDayRecordSessionId = lessons.stream()
+                .filter(lesson -> lesson.date().equals(date) && lesson.status() == SessionStatus.COMPLETED)
+                .map(LessonSlot::sessionId)
+                .findFirst()
+                .orElse(null);
+        NearbyLesson nearbyLesson = lessons.stream()
+                .filter(lesson -> lesson.status() == SessionStatus.SCHEDULED && lesson.sessionType() == SessionType.REGULAR)
+                .min(Comparator.comparingLong(lesson -> Math.abs(ChronoUnit.DAYS.between(date, lesson.date()))))
+                .map(NearbyLesson::from)
+                .orElse(null);
+
+        return RecordFormResponse.ofDate(date, tutoring.getStudentName(), policy.isSameDayCancelRecognized(), cycle,
+                textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date),
+                sameDayRecordSessionId, nearbyLesson);
     }
 
     /***
