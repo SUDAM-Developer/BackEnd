@@ -289,6 +289,20 @@ INSERT INTO terms (code, version, title, is_required, effective_at) VALUES
 
 테이블이 늘면 `DemoSeedResetter.STATEMENTS`에 FK 순서대로 추가한다 (예: 리포트 열람 테이블은 `SettlementReport` 삭제 앞).
 
+### QA 테스트 로그인
+
+프론트 · 백엔드 QA에서 카카오 계정 없이 여러 계정으로 로그인하기 위한 경로다 (`QaAuthController` · `QaLoginService`). 시드처럼 프로파일이 아니라 설정값으로 켜고 끈다. 운영 서버에서는 켜지 않는다.
+
+| 키 | 기본값 | 설명 |
+| --- | --- | --- |
+| `SUDAM_QA_LOGIN_ENABLED` | `false` | `true`일 때만 컨트롤러 · 서비스 빈이 생긴다 (`sudam.qa-login.enabled`). 꺼져 있으면 경로가 없어 404 |
+| `SUDAM_QA_LOGIN_KEY` | 빈 값 | 로그인 키 (`sudam.qa-login.key`). 켰는데 비었거나 16자보다 짧으면 기동 실패 |
+
+- 계정은 `provider=KAKAO`, `provider_id=qa-…`로 만든다. 실제 카카오 회원번호는 숫자라 겹치지 않고, `qa-` 형식이 아닌 계정으로는 로그인할 수 없다 (실제 회원 사칭 방지). 이메일은 `{계정}@sudam.test`.
+- 토큰 발급 · RT 저장 · 쿠키 · 리다이렉트는 카카오 로그인 성공과 같다. 재발급 · 로그아웃 · 탈퇴가 그대로 동작하고, 탈퇴하면 `provider_id`가 비워져 같은 계정 이름으로 다시 로그인하면 새 회원이 된다. 사용법은 `docs/api/auth.md`의 'QA 테스트 로그인'.
+- 계정 이름별 시작 상태는 `QaAccountPreset`, 채우는 일은 `QaAccountPreparer`가 맡는다. 온보딩은 실제 API와 같은 서비스(`UserService.agreeTerms` · `createProfile`, `OnboardingService.chooseStage`)를 불러 채우고, `qa-seed`는 `DemoSeedService.seed(계정, false)`를 쓴다.
+- 그래서 `DemoSeedService` · `DemoSeedResetter` · `DemoTutoringBackdater`는 시드나 QA 로그인 중 하나라도 켜지면 빈이 생긴다 (`SeedOrQaLoginEnabledCondition`). 부팅 때 시드를 만드는 `DemoSeedRunner`는 여전히 `sudam.seed.enabled`일 때만 생긴다.
+
 **데이터**
 
 - 선생님 한서윤: 프로필(영어) + 현재 시행 중인 필수 약관 동의 → `GET /users/me`의 status = `ACTIVE`.
