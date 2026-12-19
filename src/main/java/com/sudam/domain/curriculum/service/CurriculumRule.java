@@ -185,11 +185,16 @@ public final class CurriculumRule {
                 new LessonPart(last, 15));
     }
 
-    // 상담 메모 반영 문구 (11.4.1, 데모 문구).
+    /***
+     * 함수 기능: 상담 메모 반영 문구 (11.4.1). 키워드는 과목과 상관없이 같지만, 과목 전용 말은 그 과목일 때만 쓴다.
+     *          '계산 실수'는 수학이고 메모에 '계산'이 있을 때만 쓰고, 그 밖에는 '실수가 많다고 하셨어요'로 쓴다
+     *          (국어 커리큘럼에 '계산 실수'가 나오던 문제).
+     */
     static List<String> memoReflections(CurriculumInput input, String memo) {
         List<String> notes = new ArrayList<>();
         if (memo.contains("실수")) {
-            notes.add("계산 실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
+            String mistake = input.subject() == Subject.MATH && memo.contains("계산") ? "계산 실수" : "실수";
+            notes.add(mistake + "가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
         }
         if (memo.contains("숙제") && memo.contains("많")) {
             notes.add("학원 숙제가 많아 그만뒀다고 하셨어요 → 숙제는 30분 안에 끝나는 양으로");

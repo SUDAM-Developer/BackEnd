@@ -9,6 +9,7 @@ import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class ParentInvoiceService {
     private final InvoiceRepository invoiceRepository;
     private final SettlementReportRepository settlementReportRepository;
     private final PreviousUnpaidAmountReader previousUnpaidAmountReader;
+    private final PushNotificationService pushNotificationService;
     private final Clock clock;
 
     /***
@@ -67,6 +69,9 @@ public class ParentInvoiceService {
         Participant parent = participantLinkService.resolveParent(linkToken);
         Invoice invoice = findOwn(invoiceRepository.findByIdForUpdate(invoiceId), parent);
         invoice.requestConfirm(parent, LocalDateTime.now(clock));
+        // 요청할 수 없는 상태면 위에서 INVOICE409_5가 나므로 여기까지 오면 상태가 바뀐 것이다.
+        pushNotificationService.paymentConfirmRequested(parent.getTutoring().getTeacher().getId(),
+                parent.getTutoring().getStudentName());
         return toResponse(invoice, parent);
     }
 

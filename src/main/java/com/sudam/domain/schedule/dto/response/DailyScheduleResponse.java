@@ -2,7 +2,11 @@ package com.sudam.domain.schedule.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.sudam.domain.makeup.entity.MakeupRequest;
+import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.schedule.enums.LessonAction;
+import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.LessonSlot;
@@ -14,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -48,11 +53,11 @@ public record DailyScheduleResponse(
             String subjectName,                     // 과목 표시 이름 ('영어 · 수학')
             SessionType sessionType,                // REGULAR · MAKEUP · EXTRA
             SessionStatus status,                   // SCHEDULED · COMPLETED · CANCELED
-            String cancelReason,                    // 휴강 사유. 휴강 사유 컬럼이 생기기 전까지 null
+            CancelReason cancelReason,              // 휴강 사유. 저장된 휴강 회차만 값, 나머지는 null
             boolean hasRecord,                      // 수업 기록이 있으면 true ('기록됨', [기록완료])
             boolean timeChanged,                    // 시간을 바꾼 회차 ('· 시간 변경')
             boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 누름)
-            Object makeup,                          // 휴강 회차에 걸린 보강 요청. 보강 기능 전까지 null
+            Makeup makeup,                          // 휴강 회차에 걸린 보강 요청. 휴강이 아니거나 요청이 없으면 null
             @Schema(description = "카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타). 3월마다 하나씩 오르고 13 이상은 고3을 넘김(졸업)",
                     example = "8")
             int gradeLevel,                         // 카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타, 13 이상 = 졸업)
@@ -66,7 +71,7 @@ public record DailyScheduleResponse(
 
         /***
          * 함수 기능: 계산기 회차 하나와 그 과외 정보를 회차 카드로 만든다. 학년은 카드 날짜 기준으로 계산한다.
-         *          cancelReason · makeup은 휴강 사유 컬럼 · 보강 기능이 생기면 채운다.
+         *          cancelReason · makeup은 저장된 휴강 회차에만 채운다.
          * @param slot             회차
          * @param tutoring         회차의 과외
          * @param cycle            회차의 사이클 정보 (CycleTimeline#cycleOf)
@@ -74,11 +79,13 @@ public record DailyScheduleResponse(
          * @param hasRecord        수업 기록이 있는지
          * @param action           오른쪽 버튼
          * @param pendingTimeChange 반영 전 시간 바꾸기 요청이 있는지
+         * @param cancelReason     휴강 사유. 휴강 회차가 아니면 null
+         * @param makeup           휴강 회차에 걸린 보강 요청. 없으면 null
          * @return 회차 카드
          */
         public static Lesson of(LessonSlot slot, Tutoring tutoring, SlotCycle cycle,
                                 List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action,
-                                boolean pendingTimeChange) {
+                                boolean pendingTimeChange, CancelReason cancelReason, Makeup makeup) {
             int gradeLevel = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(),
                     slot.date());
             return Lesson.builder()
@@ -93,15 +100,47 @@ public record DailyScheduleResponse(
                     .subjectName(tutoring.subjectNames())
                     .sessionType(slot.sessionType())
                     .status(slot.status())
+                    .cancelReason(cancelReason)
                     .hasRecord(hasRecord)
                     .timeChanged(slot.timeChanged())
                     .pendingTimeChange(pendingTimeChange)
+                    .makeup(makeup)
                     .gradeLevel(gradeLevel)
                     .gradeLabel(GradeLabel.label(gradeLevel, tutoring.getGradeOther()))
                     .regularSchedules(regularSchedules)
                     .cycle(Cycle.from(cycle))
                     .action(action)
                     .build();
+        }
+    }
+
+    /**
+     * 휴강 회차에 걸린 보강 요청 ('휴강 · 보강 12/18 20:00' / '휴강 · 선택 대기').
+     * 학생 상세 일정 카드의 makeup과 같은 모양에 isExpired를 더했다. 상세는 진행 중인 요청 하나만 보여 주지만
+     * 이 카드는 그 휴강 회차의 요청을 그대로 보여 주므로, 지난 보강 · 후보가 모두 지난 요청도 내려 준다.
+     */
+    @Schema(name = "DailyScheduleMakeup")
+    public record Makeup(
+            Long makeupRequestId,                          // 보강 요청 ID
+            MakeupRequestStatus status,                    // SENT(선택 대기) · SELECTED(날짜 확정) · OTHER_DATE_REQUESTED(다른 날짜 요청)
+            LocalDate selectedDate,                        // SELECTED일 때 보강 날짜, 아니면 null
+            @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
+            LocalTime selectedStartTime,                   // SELECTED일 때 보강 시작 시각 (HH:mm), 아니면 null
+            @JsonProperty("isExpired") boolean isExpired   // SENT인데 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료')
+    ) {
+
+        /***
+         * 함수 기능: 보강 요청을 휴강 카드의 보강 표시로 만든다. 만료는 서버 시각으로 계산한다.
+         * @param request 보강 요청 (확정이면 보강 회차를 함께 읽은 것)
+         * @param now     서버 현재 시각
+         * @return 보강 표시
+         */
+        public static Makeup of(MakeupRequest request, LocalDateTime now) {
+            Session makeupSession = request.selectedMakeupSession().orElse(null);
+            return new Makeup(request.getId(), request.getStatus(),
+                    makeupSession == null ? null : makeupSession.getSessionDate(),
+                    makeupSession == null ? null : makeupSession.getStartTime(),
+                    request.isExpiredAt(now));
         }
     }
 

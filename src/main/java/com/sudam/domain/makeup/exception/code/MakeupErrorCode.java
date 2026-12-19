@@ -19,6 +19,7 @@ public enum MakeupErrorCode implements BaseErrorCode {
     NO_ACCEPTED_PARENT(HttpStatus.CONFLICT, "MAKEUP409_2", "초대를 수락한 학부모가 없습니다."),
     NOT_REQUESTABLE_LESSON(HttpStatus.CONFLICT, "MAKEUP409_3", "보강을 요청할 수 없는 수업입니다."),
     ALREADY_ANSWERED(HttpStatus.CONFLICT, "MAKEUP409_4", "이미 답변한 보강 요청입니다."),
+    OPEN_CANDIDATES_LEFT(HttpStatus.CONFLICT, "MAKEUP409_5", "아직 고를 수 있는 보강 후보가 있습니다."),
     ;
 
     private final HttpStatus status;

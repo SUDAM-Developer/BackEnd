@@ -130,14 +130,32 @@ public class Session extends BaseTimeEntity {
      */
     public static Session completeRegular(Tutoring tutoring, Cycle cycle, TutoringSchedule schedule,
                                           LocalDate originalDate) {
+        return completeRegular(tutoring, cycle, schedule, originalDate, originalDate);
+    }
+
+    // [그 수업으로] (4.1.1 ±3일): 예정일은 original_date에 남기고 실제 수업 날짜를 session_date에 둔다.
+    public static Session completeRegular(Tutoring tutoring, Cycle cycle, TutoringSchedule schedule,
+                                          LocalDate originalDate, LocalDate sessionDate) {
         return Session.builder()
                 .tutoring(tutoring)
                 .cycle(cycle)
                 .schedule(schedule)
                 .sessionType(SessionType.REGULAR)
                 .status(SessionStatus.COMPLETED)
-                .sessionDate(originalDate)
+                .sessionDate(sessionDate)
                 .originalDate(originalDate)
+                .isRecognized(true)
+                .build();
+    }
+
+    // 일정에 없는 날 한 수업을 추가 회차로 기록한다 (4.1.1 [추가 회차로]). 입력 칸이 없어 시각은 비워 둔다.
+    public static Session completeExtra(Tutoring tutoring, Cycle cycle, LocalDate date) {
+        return Session.builder()
+                .tutoring(tutoring)
+                .cycle(cycle)
+                .sessionType(SessionType.EXTRA)
+                .status(SessionStatus.COMPLETED)
+                .sessionDate(date)
                 .isRecognized(true)
                 .build();
     }
@@ -206,11 +224,13 @@ public class Session extends BaseTimeEntity {
 
     /***
      * 함수 기능: 저장된 예정 회차(보강 · 시간 변경, SCHEDULED)를 기록 완료로 바꾼다. 기록은 항상 인정 회차다.
-     *          날짜 · 시각 · 회차 타입은 그대로 두므로 시간을 바꾼 회차는 바뀐 시각이 남는다. 상태 검사는 호출하는 쪽이 한다.
+     *          시각 · 회차 타입은 그대로 두므로 시간을 바꾼 회차는 바뀐 시각이 남는다. 상태 검사는 호출하는 쪽이 한다.
      * @param cycle 저장 시점의 진행 중 사이클
+     * @param sessionDate 실제 수업 날짜. [그 수업으로]면 예정일과 다르다 (원래 날짜는 original_date에 남는다)
      */
-    public void complete(Cycle cycle) {
+    public void complete(Cycle cycle, LocalDate sessionDate) {
         this.cycle = cycle;
+        this.sessionDate = sessionDate;
         this.status = SessionStatus.COMPLETED;
         this.isRecognized = true;
     }

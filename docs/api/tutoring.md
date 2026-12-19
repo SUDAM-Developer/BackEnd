@@ -73,23 +73,23 @@
   "firstLesson": { "date": "2026-12-02", "dayOfWeek": 3, "startTime": "18:00" },
   "participants": [
     { "participantId": 51, "role": "PARENT", "label": "MOTHER", "linkUrl": "https://sudam.app/l/..." },
-    { "participantId": 52, "role": "STUDENT", "label": null, "linkUrl": "https://sudam.app/l/..." }
+    { "participantId": 52, "role": "STUDENT", "label": null, "linkUrl": "https://sudam.app/s/..." }
   ],
   "hasPlan": false,
   "firstInvoice": {
     "invoiceId": 77, "invoiceName": "첫 8회차", "amount": 400000,
     "bankCode": "090", "bankName": "카카오뱅크", "accountLast4": "4567", "accountHolder": "한서윤"
   },
-  "studentInviteQueued": false
+  "studentInviteQueued": true
 }
 ```
 
 - `isFirstTutoring`: 이 선생님의 첫 과외면 `true` (`teacher_profiles.first_tutoring_created_at`을 처음 기록할 때).
 - `firstLesson`: 오늘을 포함해 가장 빠른 회차. 오늘 수업이 이미 지난 시간이어도 오늘로 돌려준다. `dayOfWeek`는 1(월)~7(일).
-- `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크.
+- `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크. 학부모는 `/l/{token}`, 학생은 학생 링크 `/s/{token}`(#167).
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
-- `studentInviteQueued`: 아직 연결하지 않아 항상 `false`.
+- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었으면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167).
 - `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |

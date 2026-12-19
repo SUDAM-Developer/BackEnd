@@ -172,6 +172,13 @@ public class InvoiceService {
                 .toList();
     }
 
+    // 미입금 알림 스케줄러(#163)가 푸시를 보낸 뒤 부른다. 스케줄러는 트랜잭션이 없어 청구마다 여기서 연다.
+    @Transactional
+    public void markReminderSent(Long invoiceId) {
+        invoiceRepository.findById(invoiceId)
+                .ifPresent(invoice -> invoice.markReminderSent(LocalDateTime.now(clock)));
+    }
+
     private boolean isOwnedBy(Tutoring tutoring, Long teacherId) {
         return Objects.equals(tutoring.getTeacher().getId(), teacherId) && !tutoring.isDeleted();
     }

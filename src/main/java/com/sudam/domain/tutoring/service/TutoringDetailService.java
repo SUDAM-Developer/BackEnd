@@ -309,7 +309,7 @@ public class TutoringDetailService {
         LocalDateTime now = LocalDateTime.now(clock);
         return makeupRequestRepository.findOpenByTutoringId(tutoring.getId(), OPEN_MAKEUP_STATUSES).stream()
                 .filter(request -> switch (request.getStatus()) {
-                    case SENT -> request.getCandidates().stream().anyMatch(candidate -> !candidate.isExpiredAt(now));
+                    case SENT -> request.hasSelectableCandidateAt(now);
                     case SELECTED -> isUpcomingMakeup(request.getMakeupSession(), today);
                     case OTHER_DATE_REQUESTED -> true;
                 })
@@ -324,8 +324,7 @@ public class TutoringDetailService {
     }
 
     private static TutoringDetailResponse.Makeup toMakeup(MakeupRequest request) {
-        Session makeupSession = request.getStatus() == MakeupRequestStatus.SELECTED
-                ? request.getMakeupSession() : null;
+        Session makeupSession = request.selectedMakeupSession().orElse(null);
         return new TutoringDetailResponse.Makeup(request.getId(), request.getStatus(),
                 makeupSession == null ? null : makeupSession.getSessionDate(),
                 makeupSession == null ? null : makeupSession.getStartTime());

@@ -71,7 +71,7 @@ sudam:
       account-holder: ${PAYMENT_ACCOUNT_HOLDER:}
   # 소개서 화면 숫자 (11.2). 인기 선생님 소개서 DB 통계라 DB가 바뀌면 숫자만 바꾼다. 지금 값은 HI-FI 예시 값이다
   intro:
-    # reference-count: 인기 선생님 소개서 건수 N. DB가 확정되면 적는다 (비우면 null → 화면은 'N')
+    reference-count: 500 # 인기 선생님 소개서 건수 N. 응답은 읽은 사례 DB(reference/intro-references.csv) 건수를 쓰고, 파일을 못 읽었을 때만 이 값을 쓴다
     typical-length: # '보통 900~2,300자' (11.2.4)
       min: 900
       max: 2300
@@ -86,10 +86,12 @@ sudam:
       GUIDE: 84
   curriculum: # 커리큘럼 (11.4)
     fee-per-lesson: 45000 # 과외 만들기 미리 채움 수업료 예시 = 정산 회차 × 회당 단가 (11.4.3)
-  share:
-    kakao-admin-key: ${KAKAO_ADMIN_KEY:} # 카카오톡 공유 웹훅
+  kakao:
+    admin-key: ${KAKAO_ADMIN_KEY:} # 카카오 앱 어드민 키 (카카오톡 공유 웹훅 확인 · 탈퇴 시 연결 끊기 공용)
   ai: # AI 초안 생성 (정산 리포트 코멘트 · 소개서 · 커리큘럼 공용, global/ai)
     openai:
       api-key: ${OPENAI_API_KEY:}
       model: gpt-5.4-mini
       timeout: 20s
+  fcm: # 선생님 웹 푸시 (#161, global/fcm)
+    credentials-base64: ${FCM_CREDENTIALS_BASE64:} # 비우면 기동은 되고 발송만 건너뛴다

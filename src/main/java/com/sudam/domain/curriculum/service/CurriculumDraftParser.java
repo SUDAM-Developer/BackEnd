@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * AI 응답 JSON에서 단계 · 교재를 꺼낸다.
@@ -27,6 +28,7 @@ public class CurriculumDraftParser {
     static final int PROGRESS_MAX = 50;
     static final int TEXTBOOK_MAX = 20;
     private static final int MAIN_TEXTBOOK_COUNT = 2;
+    private static final Pattern COMMA_WITHOUT_SPACE = Pattern.compile(",(?=[^\\s\\d])");
 
     private final JsonMapper jsonMapper;
 
@@ -84,11 +86,19 @@ public class CurriculumDraftParser {
         return new CurriculumDraft(stages, mains, sub.isEmpty() ? plan.defaultTextbooks().sub() : sub);
     }
 
+    /***
+     * 함수 기능: AI가 쉼표 뒤를 붙여 쓴 글('개념 정리,유형 훈련')에 한 칸을 띄운다.
+     *          쉼표 뒤가 공백 · 숫자면 그대로 둔다 ('1,000' 같은 숫자를 깨지 않으려고).
+     */
+    static String spaceAfterComma(String text) {
+        return COMMA_WITHOUT_SPACE.matcher(text).replaceAll(", ");
+    }
+
     private static String text(JsonNode node, int max) {
         if (!node.isString()) {
             return "";
         }
-        String value = CurriculumRule.cut(node.asString(), max);
+        String value = CurriculumRule.cut(spaceAfterComma(node.asString()), max);
         return value == null ? "" : value;
     }
 }

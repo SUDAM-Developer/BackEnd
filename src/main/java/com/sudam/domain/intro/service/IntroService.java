@@ -38,6 +38,7 @@ public class IntroService {
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentRequestRepository paymentRequestRepository;
     private final IntroProperties introProperties;
+    private final IntroReferenceCatalog referenceCatalog;
     private final Clock clock;
 
     /***
@@ -146,7 +147,7 @@ public class IntroService {
 
         return new IntroResponse(
                 status,
-                introProperties.referenceCount(),
+                referenceCount(),
                 typicalLength,
                 List.copyOf(teacher.getSubjects()),
                 teacher.getSubjectOther(),
@@ -157,6 +158,12 @@ public class IntroService {
                 intro == null ? null : intro.getCopiedAt(),
                 sections.stream().mapToInt(IntroResponse.Section::length).sum(),
                 sections);
+    }
+
+    // 'N건'은 서버가 읽은 사례 DB 건수를 준다 (11.2.1). 사례 파일을 못 읽었을 때만 설정값(sudam.intro.reference-count)을 쓴다.
+    private Integer referenceCount() {
+        int loaded = referenceCatalog.size();
+        return loaded > 0 ? Integer.valueOf(loaded) : introProperties.referenceCount();
     }
 
     // 결제 승인 전에는 '관리 방식' 칸만 본문을 보낸다. 관리 방식 칸이 없으면 첫 칸을 공개한다 (ERD prep.md).

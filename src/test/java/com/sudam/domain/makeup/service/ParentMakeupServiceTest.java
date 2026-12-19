@@ -10,6 +10,7 @@ import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.service.ParticipantLinkService;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
@@ -62,6 +63,7 @@ class ParentMakeupServiceTest {
     @Mock private ParticipantLinkService participantLinkService;
     @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private SessionRepository sessionRepository;
+    @Mock private PushNotificationService pushNotificationService;
 
     private ParentMakeupService parentMakeupService;
     private Tutoring tutoring;
@@ -71,7 +73,7 @@ class ParentMakeupServiceTest {
     @BeforeEach
     void setUp() {
         parentMakeupService = new ParentMakeupService(participantLinkService, makeupRequestRepository,
-                sessionRepository, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                sessionRepository, pushNotificationService, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"), "한서윤", List.of(Subject.ENGLISH), null),
@@ -122,7 +124,7 @@ class ParentMakeupServiceTest {
     }
 
     @Test
-    @DisplayName("후보를 고르면 그 날짜 · 시각의 보강 예정 회차를 만들고 SELECTED로 확정한다")
+    @DisplayName("후보를 고르면 그 날짜 · 시각의 보강 예정 회차를 만들고 SELECTED로 확정한 뒤 선생님께 푸시를 보낸다")
     void 후보_확정() {
         // given
         givenOwnRequest();
@@ -148,7 +150,11 @@ class ParentMakeupServiceTest {
         assertThat(makeupRequest.getSelectedBy()).isSameAs(parent);
         assertThat(makeupRequest.getSelectedAt()).isEqualTo(NOW);
         assertThat(makeupRequest.getMakeupSession()).isSameAs(makeupSession);
+        // 선생님 다시 보내기 · 다른 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 잠근다.
+        then(makeupRequestRepository).should().findByIdForUpdate(MAKEUP_REQUEST_ID);
         assertThat(response.status()).isEqualTo(MakeupRequestStatus.SELECTED);
+        then(pushNotificationService).should()
+                .makeupSelected(1L, "윤서아", LocalDate.of(2026, 10, 10), LocalTime.of(18, 0));
     }
 
     @ParameterizedTest(name = "후보 순번 {0}")
@@ -166,7 +172,7 @@ class ParentMakeupServiceTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = MakeupRequestStatus.class, names = {"SELECTED", "OTHER_DATE_REQUESTED"})
-    @DisplayName("이미 확정했거나 다른 날짜를 요청한 요청에 후보를 고르면 MAKEUP409_4")
+    @DisplayName("이미 확정했거나 다른 날짜를 요청한 요청에 후보를 고르면 MAKEUP409_4이고 푸시를 보내지 않는다")
     void 이미_답한_요청에_후보_확정(MakeupRequestStatus status) {
         // given
         ReflectionTestUtils.setField(makeupRequest, "status", status);
@@ -177,10 +183,11 @@ class ParentMakeupServiceTest {
         assertErrorCode(() -> parentMakeupService.answer(TOKEN, MAKEUP_REQUEST_ID,
                 new AnswerMakeupRequest(MakeupChoice.CANDIDATE, 0)), "MAKEUP409_4");
         assertThat(makeupRequest.getStatus()).isEqualTo(status);
+        then(pushNotificationService).should(never()).makeupSelected(any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("다른 날짜를 요청하면 지난 후보가 있어도 OTHER_DATE_REQUESTED가 되고 요청 시각을 남긴다")
+    @DisplayName("다른 날짜를 요청하면 지난 후보가 있어도 OTHER_DATE_REQUESTED가 되고 요청 시각을 남긴 뒤 선생님께 푸시를 보낸다")
     void 다른_날짜_요청() {
         // given
         givenOwnRequest();
@@ -194,10 +201,11 @@ class ParentMakeupServiceTest {
         assertThat(makeupRequest.getOtherDateRequestedAt()).isEqualTo(NOW);
         assertThat(response.status()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
         then(sessionRepository).should(never()).save(any());
+        then(pushNotificationService).should().makeupOtherDateRequested(1L, "윤서아");
     }
 
     @Test
-    @DisplayName("이미 다른 날짜를 요청했으면 다시 요청해도 성공하고 처음 요청 시각을 그대로 둔다")
+    @DisplayName("이미 다른 날짜를 요청했으면 다시 요청해도 성공하고 처음 요청 시각을 그대로 두며 푸시를 다시 보내지 않는다")
     void 다른_날짜_재요청() {
         // given
         LocalDateTime firstRequestedAt = NOW.minusHours(2);
@@ -210,6 +218,7 @@ class ParentMakeupServiceTest {
         // then
         assertThat(makeupRequest.getStatus()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
         assertThat(makeupRequest.getOtherDateRequestedAt()).isEqualTo(firstRequestedAt);
+        then(pushNotificationService).should(never()).makeupOtherDateRequested(any(), any());
     }
 
     @Test

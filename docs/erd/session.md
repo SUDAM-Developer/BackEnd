@@ -18,6 +18,7 @@
 - 정렬: session_date → start_time(NULL 뒤) → 저장 회차 id → 일정 id (계산 회차는 id가 없어 저장 회차 뒤).
 - 사이클 번호: 인정 회차는 소속 사이클 안 정렬 순서, 미인정 휴강은 날짜로 소속만(번호 없음), 오늘 이후 SCHEDULED(계산 + 저장된 보강 · 시간 변경)는 규칙 7로 예측해요. **지난 미기록 회차는 '지금 기록하면 될 번호'(진행 중 인정 수 + 1)이고 예측 순번은 차지하지 않아요.** `startsNewCycle`은 진행 중 사이클 다음 사이클의 첫 예측 회차에만 true예요.
 - `timeChanged`는 `sessions.time_changed_at`이 있으면 true예요 (#119).
+- [그 수업으로] · [추가 회차로] (#170): 기록 저장 `recordDate`로 만들어요. [그 수업으로]는 정규 회차만 예정일 ±3일 안으로 옮기고(보강은 original_date가 없어 제외), 시간을 바꾼 저장 행은 session_date만 바꿔요. 추가 회차는 T-10에 시각 입력이 없어 start_time · end_time이 NULL이고, 정렬 규칙에서 그날 맨 뒤로 가요. 기록 화면 `record-form?date=`가 그날 기록한 회차와 ±3일 안 가장 가까운 미기록 정규 회차를 알려 줘요.
 
 | 상황 | sessions에 생기는 행 |
 | --- | --- |
@@ -136,7 +137,8 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 학부모 선택: UPDATE … SET status = ‘SELECTED’ WHERE id = ? AND status = ‘SENT’. 영향받은 행이 0이면 409 ALREADY_SELECTED. 같은 트랜잭션에서 보강 회차(sessions, MAKEUP, SCHEDULED) 생성 후 makeup_session_id 연결. 지난 날짜 후보는 고를 수 없어요.
 - [다른 날짜 요청] → OTHER_DATE_REQUESTED + 선생님 푸시. 선생님이 후보를 다시 보내면 candidates · candidates_sent_at을 바꾸고 SENT로 돌아가요.
 - 48시간 무응답은 link_shares.sent_at으로, 후보 만료(모두 지남)는 조회 시점에 계산해요. 수업 종료(7.1.2) 때 선택 대기 · 다른 날짜 요청 상태의 요청은 삭제해요. 구현 메모 (#132): 종료 때 저장된 예정(SCHEDULED) 회차를 FK 순서(그 회차의 session_time_changes → makeup_session으로 가진 makeup_requests → sessions)로 지워요. 종료한 과외는 `LessonCalendar.findLesson`이 회차를 찾지 않아 새 기록이 막혀요.
-- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.makeup.entity.MakeupRequest`, 테이블은 V4(#92)에서 만들었어요. `send_count`는 읽는 곳이 없고 후보 다시 보내기가 범위 밖이라 만들지 않았어요(그 기능에서 `DEFAULT 1`로 추가). `candidates` 원소는 `MakeupCandidate`(`date` · `startTime` · `endTime`)로 종료 시각까지 저장해요. 생성은 `MakeupRequest.send`(SENT), 학부모 답변은 `select`(→ SELECTED, 보강 회차 `Session.scheduleMakeup`) · `requestOtherDate`(→ OTHER_DATE_REQUESTED, 재요청은 그대로)예요 (#94). **위 '학부모 선택'의 조건부 UPDATE는 쓰지 않고 상태를 엔티티에서 검사해요.** 그래서 두 학부모가 동시에 고르면 둘 다 통과할 수 있어요(동시 선택 방지는 아직 없음, 필요하면 `findByIdForUpdate` 잠금으로 보완). 후보 만료는 날짜가 아니라 시작 시각 기준이에요. 이미 답한 요청의 409는 `ALREADY_SELECTED` 대신 `MAKEUP409_4` 하나예요. UNSIGNED는 붙이지 않았어요.
+- 구현 메모 (팀 결정, 위 표보다 우선): 엔티티는 `com.sudam.domain.makeup.entity.MakeupRequest`, 테이블은 V4(#92)에서 만들었어요. `send_count`는 읽는 곳이 없어 만들지 않았어요(후보 다시 보내기 #172에서도 읽는 곳이 없어 넣지 않음). `candidates` 원소는 `MakeupCandidate`(`date` · `startTime` · `endTime`)로 종료 시각까지 저장해요. 생성은 `MakeupRequest.send`(SENT), 학부모 답변은 `select`(→ SELECTED, 보강 회차 `Session.scheduleMakeup`) · `requestOtherDate`(→ OTHER_DATE_REQUESTED, 재요청은 그대로)예요 (#94). **위 '학부모 선택'의 조건부 UPDATE는 쓰지 않고 상태를 엔티티에서 검사해요.** 학부모 답변과 후보 다시 보내기(#172)는 `MakeupRequestRepository.findByIdForUpdate`로 요청 행을 잠근 뒤 바꿔서, 두 학부모의 동시 선택 · 다시 보내기와 답변이 겹쳐도 서로 덮어쓰지 않아요. 후보 만료는 날짜가 아니라 시작 시각 기준이에요. 이미 답한 요청의 409는 `ALREADY_SELECTED` 대신 `MAKEUP409_4` 하나예요. UNSIGNED는 붙이지 않았어요.
+- 구현 메모 (#172): 후보 다시 보내기는 `MakeupRequest.resend`예요. `OTHER_DATE_REQUESTED`이거나 후보가 모두 지난 `SENT`만 받고(남은 후보가 있으면 `MAKEUP409_5`, 확정이면 `MAKEUP409_4`), candidates · candidates_sent_at을 바꾸고 SENT로 돌려요. other_date_requested_at은 지우지 않아요 — 발송 기록 '확인함'이 '그 공유 뒤에 다른 날짜를 요청했는지'를 이 값으로 판단해요.
 
 ### teacher_events (선생님 일정)
 
@@ -201,7 +203,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 - 피드 범위: 오늘 기준 과거 4주 ~ 미래 8주. 선생님 피드 = 모든 진행 중 과외의 수업 · 휴강(‘[휴강] …’) · 보강(‘[보강] …’) · 시간 변경 + 선생님 일정. 학부모 · 계획서 피드 = 그 과외의 수업 · 휴강 · 보강 · 시간 변경 + 공유한 일정(종류만). 금액 · 메모는 넣지 않아요.
 - 일정 제목: 선생님 피드는 학생 이름(성 제외) + 과목 (예: ‘서아 영어 수업’), 학부모 · 계획서 피드는 과목만 (예: ‘영어 수업 (수담)’). 학부모 · 계획서 피드에는 학생 이름을 넣지 않아요.
 - 과외 종료(7.1.2) 후에는 피드에서 미래 일정을 빼요. 선생님 피드는 종료한 과외를 아예 빼요.
-- 구현 메모 (#117, V8): 엔티티 `CalendarSubscription`(active_key는 DB 생성 열이라 매핑하지 않음). TEACHER와 PARTICIPANT(#137, 학부모 링크 `POST /api/v1/links/{token}/calendar-subscription`)를 발급해요. 학부모 피드는 학부모 링크와 같은 기준(`ParticipantLinkService.isOpenParentLink`)으로 닫혀요. curriculum_id는 curricula 테이블이 생기는 PR에서 ALTER로 더해요. 피드는 `GET /cal/{token}.ics`(백엔드 주소 `app.calendar.feed-base-url`), 재발급은 이전 행을 폐기하고 새 행을 만들어요. 탈퇴하면 선생님 구독을 모두 폐기해요.
+- 구현 메모 (#117, V8): 엔티티 `CalendarSubscription`(active_key는 DB 생성 열이라 매핑하지 않음). TEACHER와 PARTICIPANT(#137, 학부모 링크 `POST /api/v1/links/{token}/calendar-subscription`)를 발급해요. 학부모 피드는 학부모 링크와 같은 기준(`ParticipantLinkService.isOpenParentLink`)으로 닫혀요. curriculum_id는 curricula 테이블이 생기는 PR에서 ALTER로 더해요. 피드는 `GET /cal/{token}.ics`(백엔드 주소 `app.calendar.feed-base-url`), 재발급은 이전 행을 폐기하고 새 행을 만들어요. 탈퇴하면 선생님 구독과 그 과외 학부모 구독을 모두 폐기해요(#174).
 - ’PLAN’은 명세 9.2.5 ’수업 계획서 화면에도 [내 캘린더에 추가]’를 위한 가정이에요. 상담 단계(과외 없음)에는 일정이 없어 버튼을 숨겨요.
 
 ### parent_requests (학부모 요청)
