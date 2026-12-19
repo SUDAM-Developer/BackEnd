@@ -7,7 +7,9 @@ import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.record.dto.request.SaveRecordRequest;
 import com.sudam.domain.record.dto.request.SaveRecordRequest.ProgressRequest;
+import com.sudam.domain.record.dto.request.UpdateRecordRequest;
 import com.sudam.domain.record.dto.response.SaveRecordResponse;
+import com.sudam.domain.record.dto.response.UpdateRecordResponse;
 import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.HomeworkResult;
 import com.sudam.domain.record.enums.Understanding;
@@ -15,6 +17,9 @@ import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
 import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
+import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.repository.SettlementReportRepository;
+import com.sudam.domain.report.service.SettlementReportGenerator;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
@@ -39,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -56,7 +62,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,6 +93,8 @@ class TutoringRecordServiceTest {
     @Mock private SessionRecordRepository sessionRecordRepository;
     @Mock private SessionProgressRepository sessionProgressRepository;
     @Mock private SettlementService settlementService;
+    @Mock private SettlementReportRepository settlementReportRepository;
+    @Mock private SettlementReportGenerator settlementReportGenerator;
 
     private TutoringRecordService tutoringRecordService;
 
@@ -97,7 +108,8 @@ class TutoringRecordServiceTest {
         Clock clock = Clock.fixed(WEDNESDAY.atStartOfDay(SEOUL).toInstant(), SEOUL);
         tutoringRecordService = new TutoringRecordService(tutoringRepository, tutoringScheduleRepository,
                 recordLessonFinder, textbookRepository, tutoringPolicyRepository, cycleRepository, sessionRepository,
-                sessionRecordRepository, sessionProgressRepository, settlementService, clock);
+                sessionRecordRepository, sessionProgressRepository, settlementService, settlementReportRepository,
+                settlementReportGenerator, clock);
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -164,6 +176,98 @@ class TutoringRecordServiceTest {
         assertThat(makeup.getStartTime()).isEqualTo(LocalTime.of(16, 0));
         verify(sessionRepository, never()).save(any());
         verify(sessionRecordRepository).save(any(SessionRecord.class));
+    }
+
+    @Test
+    @DisplayName("recordDate만 보내면 EXTRA · 일정 없음 · 인정 회차로 진행 중 사이클에 저장한다")
+    void 추가_회차_기록_성공() {
+        // given
+        LocalDate monday = WEDNESDAY.minusDays(2);
+        givenTutoring();
+        givenTextbook();
+        givenInProgressCycle();
+        List<Session> saved = givenNewSessionSaved();
+        given(settlementService.settleIfReached(TUTORING_ID)).willReturn(SettlementResult.notSettled());
+        givenSettlementSessionCount(8);
+
+        // when
+        SaveRecordResponse response = tutoringRecordService.save(TEACHER_ID, TUTORING_ID, extraRequest(monday));
+
+        // then
+        Session extra = saved.get(0);
+        assertThat(response.sessionId()).isEqualTo(1198L);
+        assertThat(extra.getSessionType()).isEqualTo(SessionType.EXTRA);
+        assertThat(extra.getSchedule()).isNull();
+        assertThat(extra.getOriginalDate()).isNull();
+        assertThat(extra.getSessionDate()).isEqualTo(monday);
+        assertThat(extra.getStartTime()).isNull();
+        assertThat(extra.getStatus()).isEqualTo(SessionStatus.COMPLETED);
+        assertThat(extra.getIsRecognized()).isTrue();
+        assertThat(extra.getCycle()).isSameAs(cycle);
+        verify(recordLessonFinder).checkNotBeforeStart(tutoring, monday);
+        verify(recordLessonFinder).checkNotSettled(tutoring, monday);
+        verify(recordLessonFinder, never()).find(any(), any());
+    }
+
+    @Test
+    @DisplayName("추가 회차 날짜에 이미 기록한 회차가 있으면 RECORD409_7이고 저장하지 않는다 (두 번 눌러도 인정 회차는 하나)")
+    void 추가_회차_같은_날_기록_있음() {
+        // given
+        LocalDate monday = WEDNESDAY.minusDays(2);
+        givenTutoring();
+        given(sessionRepository.existsByTutoringIdAndSessionDateAndStatus(TUTORING_ID, monday, SessionStatus.COMPLETED))
+                .willReturn(true);
+
+        // when & then
+        assertRecordError(TEACHER_ID, extraRequest(monday), "RECORD409_7");
+        verify(sessionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("추가 회차의 recordDate가 미래면 RECORD400_2이고 저장하지 않는다")
+    void 추가_회차_미래_날짜() {
+        givenTutoring();
+        assertRecordError(TEACHER_ID, extraRequest(WEDNESDAY.plusDays(1)), "RECORD400_2");
+        verify(sessionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("[그 수업으로] 회차 참조 + recordDate면 original_date는 예정일, session_date는 기록 날짜로 저장한다")
+    void 그_수업으로_기록_성공() {
+        // given: 예정일은 내일(목), 오늘(수) 당겨서 수업했다
+        LocalDate thursday = WEDNESDAY.plusDays(1);
+        givenRegularLesson(thursday);
+        givenTextbook();
+        givenInProgressCycle();
+        given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
+        List<Session> saved = givenNewSessionSaved();
+        given(settlementService.settleIfReached(TUTORING_ID)).willReturn(SettlementResult.notSettled());
+        givenSettlementSessionCount(8);
+
+        // when
+        tutoringRecordService.save(TEACHER_ID, TUTORING_ID, movedRequest(thursday, WEDNESDAY));
+
+        // then
+        Session moved = saved.get(0);
+        assertThat(moved.getSessionType()).isEqualTo(SessionType.REGULAR);
+        assertThat(moved.getSchedule()).isSameAs(schedule);
+        assertThat(moved.getOriginalDate()).isEqualTo(thursday);
+        assertThat(moved.getSessionDate()).isEqualTo(WEDNESDAY);
+        verify(recordLessonFinder).checkMovable(eq(tutoring), any(LessonSlot.class), eq(WEDNESDAY));
+    }
+
+    @Test
+    @DisplayName("[그 수업으로] 검사에서 막히면 그 코드를 그대로 돌려주고 저장하지 않는다")
+    void 그_수업으로_검사_실패() {
+        // given
+        LocalDate saturday = WEDNESDAY.minusDays(4);
+        givenRegularLesson(WEDNESDAY);
+        willThrow(new RecordException(RecordErrorCode.LESSON_NOT_MOVABLE))
+                .given(recordLessonFinder).checkMovable(eq(tutoring), any(LessonSlot.class), eq(saturday));
+
+        // when & then
+        assertRecordError(TEACHER_ID, movedRequest(WEDNESDAY, saturday), "RECORD400_4");
+        verify(sessionRepository, never()).save(any());
     }
 
     @Test
@@ -234,8 +338,140 @@ class TutoringRecordServiceTest {
         assertRecordError(TEACHER_ID, request(WEDNESDAY, 7, 7), "RECORD409_2");
     }
 
+    @Test
+    @DisplayName("기록을 고치면 기록 값을 바꾸고 진도를 지운 뒤 요청대로 다시 저장한다")
+    void 기록_수정_성공() {
+        // given
+        Session session = givenRecordedSession();
+        SessionRecord record = SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(record));
+        givenTextbook();
+
+        // when
+        UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
+
+        // then
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false));
+        assertThat(record.getUnderstanding()).isEqualTo(Understanding.LOW);
+        assertThat(record.getPreviousHomeworkResult()).isEqualTo(HomeworkResult.PARTIAL);
+        assertThat(record.getNextHomework()).isEqualTo("9강 복습");
+        assertThat(record.getObservationMemo()).isEqualTo("집중이 흐트러짐");
+        // 같은 교재 행이 유니크 제약에 걸리지 않도록 지운 뒤에 저장해야 한다.
+        InOrder inOrder = inOrder(sessionProgressRepository);
+        inOrder.verify(sessionProgressRepository).deleteAllBySessionId(SESSION_ID);
+        inOrder.verify(sessionProgressRepository).saveAll(anyList());
+        // 진행 중 사이클이라 리포트가 없으면 재계산하지 않는다.
+        verify(settlementReportGenerator, never()).recalculate(any());
+        // 진도만 바뀌어도 recordChanged에 잡히도록 기록 행의 수정 시각을 고정 Clock의 지금으로 갱신한다.
+        verify(sessionRecordRepository).touchUpdatedAt(record.getId(), WEDNESDAY.atStartOfDay());
+    }
+
+    @Test
+    @DisplayName("발송 전 리포트가 있는 사이클의 기록을 고치면 리포트를 다시 계산하고 코멘트 확인을 해제한다")
+    void 기록_수정_발송_전_리포트_재계산() {
+        // given
+        Session session = givenRecordedSession();
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(
+                SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, null, null)));
+        givenTextbook();
+        SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
+        report.reviewComment("이번 달도 잘 따라왔어요.", LocalDateTime.of(2026, 9, 30, 20, 0));
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
+
+        // when
+        UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
+
+        // then
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, true));
+        // 코멘트는 그대로 두고 확인만 풀어, 바뀐 통계를 보고 다시 확인해야 발송할 수 있다.
+        assertThat(report.isCommentReviewed()).isFalse();
+        assertThat(report.getComment()).isEqualTo("이번 달도 잘 따라왔어요.");
+        // 바뀐 기록으로 계산해야 하므로 진도를 다시 저장한 뒤에 재계산한다.
+        InOrder inOrder = inOrder(sessionProgressRepository, settlementReportGenerator);
+        inOrder.verify(sessionProgressRepository).saveAll(anyList());
+        inOrder.verify(settlementReportGenerator).recalculate(report);
+    }
+
+    @Test
+    @DisplayName("발송한 리포트가 있는 사이클의 기록을 고치면 기록만 바꾸고 리포트는 다시 계산하지 않는다")
+    void 기록_수정_발송한_리포트_그대로() {
+        // given
+        Session session = givenRecordedSession();
+        SessionRecord record = SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, null, null);
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(record));
+        givenTextbook();
+        SettlementReport report = SettlementReport.builder().tutoring(tutoring).cycle(cycle).build();
+        LocalDateTime sentAt = LocalDateTime.of(2026, 9, 30, 20, 0);
+        report.reviewComment("이번 달도 잘 따라왔어요.", sentAt);
+        report.markSent(sentAt);
+        given(settlementReportRepository.findByCycleIdForUpdate(88L)).willReturn(Optional.of(report));
+
+        // when
+        UpdateRecordResponse response = tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9));
+
+        // then
+        assertThat(response).isEqualTo(new UpdateRecordResponse(SESSION_ID, false));
+        assertThat(record.getUnderstanding()).isEqualTo(Understanding.LOW);
+        verify(settlementReportGenerator, never()).recalculate(any());
+        // 보낸 내용은 고정이라 확인 상태도 그대로다.
+        assertThat(report.isCommentReviewed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("회차가 없거나 다른 선생님 과외의 회차면 RECORD404_4")
+    void 기록_수정_회차_없음() {
+        // given
+        givenRecordedSession();
+
+        // when & then
+        assertUpdateError(2L, updateRequest(8, 9), "RECORD404_4");
+    }
+
+    @Test
+    @DisplayName("기록하지 않은 회차(보강 예정 · 휴강)면 RECORD409_6")
+    void 기록_수정_기록_없음() {
+        // given
+        givenRecordedSession();
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.empty());
+
+        // when & then
+        assertUpdateError(TEACHER_ID, updateRequest(8, 9), "RECORD409_6");
+    }
+
+    @Test
+    @DisplayName("고친 진도의 시작이 끝보다 크면 RECORD400_3이고 진도를 지우지 않는다")
+    void 기록_수정_진도_범위_역전() {
+        // given
+        givenRecordedSession();
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(
+                SessionRecord.create(null, Understanding.HIGH, HomeworkResult.DONE, null, null)));
+
+        // when & then
+        assertUpdateError(TEACHER_ID, updateRequest(9, 8), "RECORD400_3");
+        verify(sessionProgressRepository, never()).deleteAllBySessionId(any());
+    }
+
+    // 기록한 정규 회차(ID 1201)를 회차 조회로 돌려주는 상태.
+    private Session givenRecordedSession() {
+        Session session = withId(Session.completeRegular(tutoring, cycle, schedule, WEDNESDAY), SESSION_ID);
+        given(sessionRepository.findById(SESSION_ID)).willReturn(Optional.of(session));
+        return session;
+    }
+
+    private void assertUpdateError(Long teacherId, UpdateRecordRequest request, String code) {
+        assertThatThrownBy(() -> tutoringRecordService.update(teacherId, SESSION_ID, request))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo(code);
+    }
+
+    private static UpdateRecordRequest updateRequest(int start, int end) {
+        return new UpdateRecordRequest(List.of(new ProgressRequest(TEXTBOOK_ID, start, end)),
+                Understanding.LOW, HomeworkResult.PARTIAL, "9강 복습", "집중이 흐트러짐");
+    }
+
     private void givenTutoring() {
-        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
     }
 
     // 과외 조회와 회차 검사를 통과한 저장 전 정규 회차.
@@ -260,6 +496,18 @@ class TutoringRecordServiceTest {
         });
         Session previous = Session.completeRegular(tutoring, cycle, schedule, WEDNESDAY.minusWeeks(1));
         given(sessionRepository.findRecognizedInCycle(88L)).willAnswer(invocation -> List.of(previous, saved.get(0)));
+        return saved;
+    }
+
+    // 새 회차 행을 ID 1198로 저장하고, 사이클 인정 회차는 그 행 하나다. 저장된 행 목록을 돌려준다.
+    private List<Session> givenNewSessionSaved() {
+        List<Session> saved = new ArrayList<>();
+        given(sessionRepository.save(any(Session.class))).willAnswer(invocation -> {
+            Session session = withId(invocation.<Session>getArgument(0), 1198L);
+            saved.add(session);
+            return session;
+        });
+        given(sessionRepository.findRecognizedInCycle(88L)).willAnswer(invocation -> List.copyOf(saved));
         return saved;
     }
 
@@ -288,14 +536,28 @@ class TutoringRecordServiceTest {
 
     // 저장 전 정규 회차 요청 (scheduleId + originalDate).
     private static SaveRecordRequest request(LocalDate date, int start, int end) {
-        return new SaveRecordRequest(null, SCHEDULE_ID, date,
+        return new SaveRecordRequest(null, SCHEDULE_ID, date, null,
                 List.of(new ProgressRequest(TEXTBOOK_ID, start, end)),
+                Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
+    }
+
+    // [추가 회차로] 요청 (recordDate만).
+    private static SaveRecordRequest extraRequest(LocalDate recordDate) {
+        return new SaveRecordRequest(null, null, null, recordDate,
+                List.of(new ProgressRequest(TEXTBOOK_ID, 7, 7)),
+                Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
+    }
+
+    // [그 수업으로] 요청 (scheduleId + originalDate + recordDate).
+    private static SaveRecordRequest movedRequest(LocalDate originalDate, LocalDate recordDate) {
+        return new SaveRecordRequest(null, SCHEDULE_ID, originalDate, recordDate,
+                List.of(new ProgressRequest(TEXTBOOK_ID, 7, 7)),
                 Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
     }
 
     // 저장된 회차 요청 (sessionId).
     private static SaveRecordRequest sessionRequest(Long sessionId) {
-        return new SaveRecordRequest(sessionId, null, null,
+        return new SaveRecordRequest(sessionId, null, null, null,
                 List.of(new ProgressRequest(TEXTBOOK_ID, 7, 7)),
                 Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
     }

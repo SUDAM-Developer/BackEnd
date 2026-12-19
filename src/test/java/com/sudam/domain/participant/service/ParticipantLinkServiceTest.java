@@ -4,6 +4,8 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.payment.PaymentFixtures;
+import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareChannel;
 import com.sudam.domain.share.enums.ShareKind;
@@ -43,6 +45,7 @@ class ParticipantLinkServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 18, 21, 0);
     private static final String TOKEN = "link-token";
     private static final Long PARENT_ID = 31L;
+    private static final Long TEACHER_ID = 1L;
 
     @Mock
     private ParticipantRepository participantRepository;
@@ -50,14 +53,18 @@ class ParticipantLinkServiceTest {
     @Mock
     private LinkShareRepository linkShareRepository;
 
+    @Mock
+    private PushNotificationService pushNotificationService;
+
     private ParticipantLinkService participantLinkService;
     private Tutoring tutoring;
 
     @BeforeEach
     void setUp() {
         participantLinkService = new ParticipantLinkService(participantRepository, linkShareRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
-        tutoring = Tutoring.builder().subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
+                pushNotificationService, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+        tutoring = Tutoring.builder().teacher(PaymentFixtures.teacher(TEACHER_ID, "한서윤"))
+                .subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                 .gradeLevel(9).gradeSchoolYear(2026).build();
     }
 
@@ -143,7 +150,48 @@ class ParticipantLinkServiceTest {
     }
 
     @Test
-    @DisplayName("처음 수락하면(PENDING이 바뀜) 발송 기록에 초대 수락(링크 화면 · 열람 · 서버 기록)을 1건 남긴다")
+    @DisplayName("학생 링크 토큰이면 resolveStudent가 그 학생을 돌려준다")
+    void 유효한_학생_링크() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        student.issueLinkToken(TOKEN, NOW);
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(student));
+
+        // when & then
+        assertThat(participantLinkService.resolveStudent(TOKEN)).isSameAs(student);
+    }
+
+    @Test
+    @DisplayName("학부모 토큰으로 resolveStudent를 부르면 PARTICIPANT404_1")
+    void 학생_링크에_학부모_토큰() {
+        // given
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(parent()));
+
+        // when & then
+        assertThatThrownBy(() -> participantLinkService.resolveStudent(TOKEN))
+                .isInstanceOf(ParticipantException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("PARTICIPANT404_1");
+    }
+
+    @Test
+    @DisplayName("만료된 학생 링크면 PARTICIPANT404_1 (열림 기준은 학부모와 같다)")
+    void 만료된_학생_링크() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        student.issueLinkToken(TOKEN, NOW.minusDays(30));
+        ReflectionTestUtils.setField(student, "linkExpiresAt", NOW);
+        given(participantRepository.findWithTutoringByLinkToken(TOKEN)).willReturn(Optional.of(student));
+
+        // when & then
+        assertThatThrownBy(() -> participantLinkService.resolveStudent(TOKEN))
+                .isInstanceOf(ParticipantException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("PARTICIPANT404_1");
+    }
+
+    @Test
+    @DisplayName("처음 수락하면(PENDING이 바뀜) 발송 기록에 초대 수락(링크 화면 · 열람 · 서버 기록)을 1건 남기고 선생님께 푸시를 보낸다")
     void 첫_초대_수락() {
         // given
         Participant parent = parent();
@@ -163,10 +211,27 @@ class ParticipantLinkServiceTest {
         assertThat(share.getStatus()).isEqualTo(ShareStatus.VIEWED);
         assertThat(share.getSentVia()).isEqualTo(ShareSentVia.SYSTEM);
         assertThat(share.getSentAt()).isEqualTo(NOW);
+        then(pushNotificationService).should().inviteAccepted(TEACHER_ID, "윤서아", ParticipantLabel.MOTHER);
     }
 
     @Test
-    @DisplayName("바뀐 행이 없으면(이미 수락 · 거부, 동시 요청의 두 번째) 기록을 남기지 않는다")
+    @DisplayName("학생이 처음 수락하면 호칭 없이 학생 문구로 선생님께 푸시를 보낸다")
+    void 학생_첫_수락() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        ReflectionTestUtils.setField(student, "id", 41L);
+        given(participantRepository.acceptInvite(41L, NOW)).willReturn(1);
+
+        // when
+        participantLinkService.acceptInvite(student);
+
+        // then
+        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, "윤서아");
+        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("바뀐 행이 없으면(이미 수락 · 거부, 동시 요청의 두 번째) 기록 · 푸시를 남기지 않는다")
     void 이미_처리된_초대() {
         // given
         Participant parent = parent();
@@ -178,6 +243,7 @@ class ParticipantLinkServiceTest {
 
         // then
         then(linkShareRepository).should(never()).save(any());
+        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any());
     }
 
     private Participant parent() {

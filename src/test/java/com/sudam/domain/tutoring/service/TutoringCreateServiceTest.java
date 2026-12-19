@@ -4,7 +4,6 @@ import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
@@ -139,8 +138,8 @@ class TutoringCreateServiceTest {
             mother.issueLinkToken("tokenA", NOW);
             return List.of(mother);
         });
-        given(shareLinkFactory.rootUrl(anyString()))
-                .willAnswer(inv -> "https://sudam.app/l/" + inv.getArgument(0));
+        given(shareLinkFactory.rootUrl(any(Participant.class)))
+                .willAnswer(inv -> "https://sudam.app/l/" + inv.<Participant>getArgument(0).getLinkToken());
         given(invoice.getId()).willReturn(502L);
         given(invoice.getAmount()).willReturn(360000);
         given(invoice.getBankCode()).willReturn("004");
@@ -568,6 +567,21 @@ class TutoringCreateServiceTest {
         assertThat(response.participants().get(0).role()).isEqualTo(ParticipantRole.PARENT);
         assertThat(response.participants().get(0).label()).isEqualTo(ParticipantLabel.MOTHER);
         assertThat(response.participants().get(0).linkUrl()).isEqualTo("https://sudam.app/l/tokenA");
+    }
+
+    @Test
+    @DisplayName("학생 참여자를 만들었으면 studentInviteQueued가 true다")
+    void 학생_초대_대기() {
+        // given
+        given(participantInviter.invite(any(), any(), any(), any())).willAnswer(inv -> List.of(
+                Participant.createParent(inv.getArgument(0), ParticipantLabel.MOTHER, "01024680525"),
+                Participant.createStudent(inv.getArgument(0), "01055550192")));
+
+        // when
+        TutoringCreateResponse response = service.create(1L, request());
+
+        // then
+        assertThat(response.studentInviteQueued()).isTrue();
     }
 
     @Test

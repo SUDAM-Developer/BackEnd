@@ -1,11 +1,13 @@
 package com.sudam.domain.share.service;
 
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
  * 받는 사람이 카카오톡 메시지에서 여는 링크 화면 URL을 만든다.
- * 링크는 참여자마다 하나(/l/{token})이고 화면별 경로를 뒤에 붙인다. 프론트 주소는 프로파일별 app.link.base-url이다.
+ * 링크는 참여자마다 하나(학부모 /l/{token}, 학생 /s/{token})이고 화면별 경로를 뒤에 붙인다. 프론트 주소는 프로파일별 app.link.base-url이다.
  */
 @Component
 public class ShareLinkFactory {
@@ -54,6 +56,14 @@ public class ShareLinkFactory {
      */
     public String rootUrl(String linkToken) {
         return linkRoot(linkToken);
+    }
+
+    // 받는 사람 역할에 맞는 링크 루트. 학생은 학부모 링크 API로 열리지 않아 학생 링크 화면(/s/{token})으로 보낸다.
+    public String rootUrl(Participant participant) {
+        if (participant.getRole() == ParticipantRole.STUDENT) {
+            return baseUrl + "/s/" + participant.getLinkToken();
+        }
+        return linkRoot(participant.getLinkToken());
     }
 
     private String linkRoot(String linkToken) {

@@ -1,6 +1,10 @@
 package com.sudam.domain.record.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.sudam.domain.record.entity.SessionProgress;
+import com.sudam.domain.record.entity.SessionRecord;
+import com.sudam.domain.record.enums.HomeworkResult;
+import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SlotCycle;
@@ -12,81 +16,44 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
- // 회차 기록 화면 조회 응답. 기록할 회차와 그 회차의 사이클 순번, 교재별 지난 진도, 지난 숙제를 담는다.
+// 회차 기록 화면 조회 응답
 @Builder
 public record RecordFormResponse(
-
-        // 저장된 예정 회차(보강 · 시간 변경)의 ID. 저장 전 정규 회차면 null
-        Long sessionId,
-
-        // 반복 일정 ID와 일정상 원래 날짜. 보강 회차면 null.
-        Long scheduleId,
-        LocalDate originalDate,
-
-        // 실제 수업 날짜 · 시각. 정규 회차는 원래 날짜와 반복 일정 시각, 저장 회차는 그 행의 값(시간 변경이면 바뀐 시각)이다
-        LocalDate sessionDate,
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime,
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime,
-
-        // 회차 타입 (정규, 보강, 추가)
-        SessionType sessionType,
-
+        Long sessionId, // 저장된 회차(보강 · 시간 변경 · 기록한 회차)의 ID. 저장 전 정규 회차면 null
+        Long scheduleId, // 반복 일정 ID. 보강 회차면 null
+        LocalDate originalDate, // 일정상 원래 날짜. 보강 회차면 null
+        LocalDate sessionDate, // 실제 수업 날짜
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime startTime, // 실제 시작 시각 (시간 변경이면 바뀐 시각)
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime endTime, // 실제 종료 시각
+        SessionType sessionType, // 정규 · 보강 · 추가
         String studentName,
-
-        // 진행 중 사이클 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구용
-        boolean sameDayCancelRecognized,
-
-        // 지금 기록하면 될 사이클 안 순번 (일정 탭 카드의 'n/N회차'와 같은 계산)
-        int noInCycle,
-
-        // 진행 중 사이클 현황
-        CycleSummary cycle,
-
-        // 과외 교재. 교재 ID 순
-        List<TextbookItem> textbooks,
-
-        // 직전 기록의 다음 숙제. 지난 기록이 없거나 숙제를 적지 않았으면 null
-        String previousHomework,
-
-        // 이미 기록한 회차의 기록. 지금은 항상 null (2단계 기록 수정에서 채운다)
-        RecordDetail record
+        boolean sameDayCancelRecognized, // 진행 중 사이클 정책의 학생 당일 취소 인정 여부. 휴강 시트 안내 문구용
+        int noInCycle, // 사이클 안 순번 (일정 탭 카드의 'n/N회차'와 같은 계산)
+        CycleSummary cycle, // 회차가 속한 사이클 현황
+        List<TextbookItem> textbooks, // 과외 교재. 교재 ID 순
+        String previousHomework, // 직전 기록의 다음 숙제. 지난 기록이 없거나 숙제를 적지 않았으면 null
+        RecordDetail record, // 기록한 회차(수정 모드)의 저장된 기록. 기록 전 회차면 null
+        Long sameDayRecordSessionId, // 날짜로 열었을 때 그날 이미 기록한 회차. 있으면 [덮어쓰기](PUT) / [추가 회차로 저장]을 묻는다
+        NearbyLesson nearbyLesson // 날짜로 열었을 때 ±3일 안에서 가장 가까운 미기록 정규 회차. 다른 날이면 [그 수업으로] / [추가 회차로]를 묻는다
 ) {
 
+    @Builder
     public record CycleSummary(
-
-            // 사이클 번호 (과외 안에서 1부터)
-            int cycleNo,
-
-            // 지금까지 이 사이클에 쌓인 인정 회차 수 (이번 회차 제외)
-            int recognizedCount,
-
-            // 이 사이클의 정산 회차
-            int settlementSessionCount
+            int cycleNo, // 사이클 번호 (과외 안에서 1부터)
+            int recognizedCount, // 지금까지 이 사이클에 쌓인 인정 회차 수 (이번 회차 제외)
+            int settlementSessionCount // 이 사이클의 정산 회차
     ) {
     }
 
     @Builder
     public record TextbookItem(
-
             Long textbookId,
-
             String name,
-
-            // 진도 단위. CUSTOM이면 customUnitLabel을 단위로 쓴다
-            ProgressUnit progressUnit,
-
+            ProgressUnit progressUnit, // 진도 단위. CUSTOM이면 customUnitLabel을 단위로 쓴다
             String customUnitLabel,
-
-            // 지난 기록의 끝 진도. 기록이 없으면 교재의 시작 진도(textbooks.start_position)
-            int lastPosition
+            int lastPosition // 지난 기록의 끝 진도. 기록이 없으면 교재의 시작 진도(textbooks.start_position)
     ) {
 
-        /***
-         * 함수 기능: 교재와 지난 진도로 교재 항목을 만든다.
-         * @param textbook 과외 교재
-         * @param lastPosition 지난 기록의 끝 진도 (기록이 없으면 교재의 시작 진도를 넘긴다)
-         * @return 교재 항목
-         */
         public static TextbookItem of(Textbook textbook, int lastPosition) {
             return TextbookItem.builder()
                     .textbookId(textbook.getId())
@@ -98,22 +65,63 @@ public record RecordFormResponse(
         }
     }
 
-    // 기록 수정(2단계)에서 저장된 기록을 담는다. 응답 키("record")를 지금부터 고정하려고 빈 모양으로 둔다.
-    public record RecordDetail() {
+    @Builder
+    public record RecordDetail(
+            Understanding understanding,
+            HomeworkResult previousHomeworkResult, // 첫 회차이거나 지난 숙제가 없었으면 null
+            String nextHomework,
+            String observationMemo,
+            List<ProgressItem> progress // 교재별 진도. 교재 ID 순이고 [안 함]인 교재는 없다
+    ) {
+
+        public static RecordDetail of(SessionRecord record, List<SessionProgress> progress) {
+            List<ProgressItem> items = progress.stream()
+                    .map(item -> ProgressItem.builder()
+                            .textbookId(item.getTextbook().getId())
+                            .startPosition(item.getStartPosition())
+                            .endPosition(item.getEndPosition())
+                            .build())
+                    .toList();
+            return RecordDetail.builder()
+                    .understanding(record.getUnderstanding())
+                    .previousHomeworkResult(record.getPreviousHomeworkResult())
+                    .nextHomework(record.getNextHomework())
+                    .observationMemo(record.getObservationMemo())
+                    .progress(items)
+                    .build();
+        }
     }
 
-    /***
-     * 함수 기능: 기록 화면 응답을 만든다. 회차 · 사이클 필드는 예정 회차 계산기가 낸 값을 그대로 옮긴다.
-     * @param lesson 기록할 회차 (LessonCalendar.findLesson 결과)
-     * @param studentName 학생 이름
-     * @param sameDayCancelRecognized 진행 중 사이클 정책의 학생 당일 취소 인정 여부
-     * @param cycle 회차의 사이클 정보 (CycleTimeline.cycleOf 결과)
-     * @param textbooks 교재별 지난 진도
-     * @param previousHomework 직전 기록의 다음 숙제
-     * @return 기록 화면 응답
-     */
+    @Builder
+    public record ProgressItem(
+            Long textbookId,
+            int startPosition,
+            int endPosition
+    ) {
+    }
+
+    // [그 수업으로]에 보낼 회차. 저장 API에 sessionId 또는 (scheduleId, originalDate) + recordDate로 보낸다
+    @Builder
+    public record NearbyLesson(
+            Long sessionId, // 저장된 회차(시간 변경)면 값, 저장 전 정규 회차면 null
+            Long scheduleId, // 반복 일정 ID
+            LocalDate originalDate, // 일정상 원래 날짜
+            LocalDate date // 실제 예정 날짜 ("O월 O일 수업으로 기록할까요?")
+    ) {
+
+        public static NearbyLesson from(LessonSlot lesson) {
+            return NearbyLesson.builder()
+                    .sessionId(lesson.sessionId())
+                    .scheduleId(lesson.scheduleId())
+                    .originalDate(lesson.originalDate())
+                    .date(lesson.date())
+                    .build();
+        }
+    }
+
     public static RecordFormResponse of(LessonSlot lesson, String studentName, boolean sameDayCancelRecognized,
-                                        SlotCycle cycle, List<TextbookItem> textbooks, String previousHomework) {
+                                        SlotCycle cycle, List<TextbookItem> textbooks, String previousHomework,
+                                        RecordDetail record) {
         return RecordFormResponse.builder()
                 .sessionId(lesson.sessionId())
                 .scheduleId(lesson.scheduleId())
@@ -125,10 +133,32 @@ public record RecordFormResponse(
                 .studentName(studentName)
                 .sameDayCancelRecognized(sameDayCancelRecognized)
                 .noInCycle(cycle.noInCycle())
-                .cycle(new CycleSummary(cycle.cycleNo(), cycle.recognizedCount(), cycle.settlementSessionCount()))
+                .cycle(CycleSummary.builder()
+                        .cycleNo(cycle.cycleNo())
+                        .recognizedCount(cycle.recognizedCount())
+                        .settlementSessionCount(cycle.settlementSessionCount())
+                        .build())
                 .textbooks(List.copyOf(textbooks))
                 .previousHomework(previousHomework)
-                .record(null) // 2단계 기록 수정 전까지 항상 null. 빠뜨린 것이 아니라 의도한 값임을 드러내려고 적는다
+                .record(record)
+                .build();
+    }
+
+    // 날짜로 연 기록 화면. 추가 회차 기준이라 회차 참조 · 시각이 없고, 번호는 지금 기록하면 될 번호(인정 수 + 1)다.
+    public static RecordFormResponse ofDate(LocalDate date, String studentName, boolean sameDayCancelRecognized,
+                                            CycleSummary cycle, List<TextbookItem> textbooks, String previousHomework,
+                                            Long sameDayRecordSessionId, NearbyLesson nearbyLesson) {
+        return RecordFormResponse.builder()
+                .sessionDate(date)
+                .sessionType(SessionType.EXTRA)
+                .studentName(studentName)
+                .sameDayCancelRecognized(sameDayCancelRecognized)
+                .noInCycle(cycle.recognizedCount() + 1)
+                .cycle(cycle)
+                .textbooks(List.copyOf(textbooks))
+                .previousHomework(previousHomework)
+                .sameDayRecordSessionId(sameDayRecordSessionId)
+                .nearbyLesson(nearbyLesson)
                 .build();
     }
 }

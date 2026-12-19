@@ -4,7 +4,7 @@
 
 ## 6. 기록 도메인
 
-회차별 기록 1행과 교재별 진도 행으로 저장해요. 리포트 발송 뒤에 기록을 고치면 원본을 session_record_revisions에 남겨요.
+회차별 기록 1행과 교재별 진도 행으로 저장해요. 리포트 발송 뒤에 기록을 고치면 기록만 바뀌어요. 원본을 session_record_revisions에 남기는 건 릴리즈 이후예요 (#158).
 
 ### session_records (수업 기록)
 
@@ -35,7 +35,7 @@
 
 ### session_record_revisions (기록 정정)
 
-`UT 이후`
+`릴리즈 이후` (#158, 아직 테이블 없음)
 
 | 컬럼 | 타입 | 제약 | 설명 |
 | --- | --- | --- | --- |
@@ -55,5 +55,9 @@
 - 동시 기록 요청은 고려하지 않아요(비관적 락 미도입). 같은 회차를 동시에 저장하면 늦은 요청은 유니크 제약에 걸려 500이에요.
 - 저장된 예정 회차(보강 · 시간 변경)를 기록하면 새 회차 행 없이 그 행을 `Session.complete`로 COMPLETED · 인정 회차 · 진행 중 사이클로 바꾸고, 기록 · 진도 행은 그 회차를 가리켜요.
 - 정산된 날짜(마지막 정산 사이클의 마지막 인정 날짜 이하)의 기록은 `RECORD409_4`로 거부해요 (#63, 휴강과 같은 기준).
+- 기록 수정(#95): `PUT /api/v1/sessions/{sessionId}/record` (`TutoringRecordService.update`). 기록 행은 `SessionRecord.update`로 바꾸고, 진도는 `UNIQUE(session_id, textbook_id)` 때문에 벌크 DELETE(`deleteAllBySessionId`)로 먼저 지운 뒤 다시 저장해요 (Hibernate가 flush 때 INSERT를 DELETE보다 먼저 보내요).
+    - 진도만 고치면 기록 행에 바뀐 값이 없어 `updated_at`이 그대로라, 수정 때마다 `touchUpdatedAt`으로 갱신해요. 정산 리포트의 '기록이 바뀌었어요'가 이 값을 비교해요.
+    - 소속 사이클의 리포트가 발송 전이면 리포트를 다시 계산하고 코멘트 확인을 해제해요. 발송했으면 기록만 바꿔요 (`docs/erd/settlement.md` 정산 리포트 구현 메모).
+    - 기록 화면은 `RecordLessonFinder.findForForm`이 `sessionId`로 연 기록한 회차를 기록 가능 검사(이미 기록 · 정산된 날짜) 없이 돌려줘 수정 모드로 열어요.
 - 아직 넣지 않은 규칙: 종료된 과외 · 사용 종료 교재의 기록 거부.
 

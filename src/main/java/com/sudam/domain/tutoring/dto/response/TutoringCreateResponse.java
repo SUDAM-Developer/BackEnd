@@ -20,6 +20,7 @@ public record TutoringCreateResponse(
         @JsonProperty("hasPlan") boolean hasPlan,
         // 후불이면 null.
         FirstInvoice firstInvoice,
+        // 학생 참여자(학생 초대 링크)를 만들었으면 true.
         boolean studentInviteQueued
 ) {
 
