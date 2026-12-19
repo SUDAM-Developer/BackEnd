@@ -193,8 +193,9 @@ public class ParentTutoringService {
     public GuardianConsentResponse agreeGuardianConsent(String linkToken) {
         Participant parent = participantLinkService.resolveParent(linkToken);
         Tutoring tutoring = parent.getTutoring();
+        // 두 학부모가 동시에 동의해도 처음 동의만 남도록 학생 행을 잠근 뒤 읽는다.
         Optional<Participant> student = participantRepository
-                .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
+                .findActiveByTutoringIdAndRoleForUpdate(tutoring.getId(), ParticipantRole.STUDENT);
         if (!needsGuardianConsent(student, tutoring, LocalDate.now(clock))) {
             throw new TutoringException(TutoringErrorCode.GUARDIAN_CONSENT_NOT_NEEDED);
         }

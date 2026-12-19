@@ -48,7 +48,7 @@
 정산 리포트 구현 메모 (#27, 위 표보다 우선)
 
 - 지금 만든 컬럼은 요약 · 진도 표와 코멘트 · 발송 확인이에요. `settlement_reports`는 id · tutoring_id · cycle_id(UNIQUE) · 회차 수 3종 · 수행률 2종 · 이해도 3종 · status · comment · comment_source · comment_reviewed_at · delivery_method · sent_at · created_at / updated_at이에요. AI 컬럼(`ai_draft_comment` · `ai_softened_sentences` · `ai_status` · `ai_generated_at`)은 #146(V13)에서 추가했어요. `scheduled_at`과 INDEX(status, scheduled_at)는 예약 발송 기능과 함께 추가해요.
-- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_reviewed_at = 지금 (comment_source 규칙은 아래 #146). 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
+- 코멘트 · 발송 (#43, UT용): 선생님이 코멘트를 저장하면 comment_reviewed_at = 지금 (comment_source 규칙은 아래 #146). 발송 확인은 comment_reviewed_at이 있어야 하고 status = SENT, delivery_method = KAKAO_SHARE, sent_at = 지금(이미 SENT면 그대로). SENT 뒤에는 코멘트를 고칠 수 없어요. 코멘트 저장 · 발송 확인 · 기록 수정(#95)은 리포트 행을 잠근 뒤(SELECT … FOR UPDATE, 과외는 잠그지 않음) 바꿔서 서로 덮어쓰지 않아요. 발송 기록(link_shares)은 아직 만들지 않아요. UT 시드는 리포트에 AI 초안(comment_source = AI_DRAFT, 미확인)을 넣어요.
 - AI 코멘트 초안 (#146, V13)
     - 생성: 리포트를 만들 때(`SettlementReportGenerator`) 관찰 메모 0건 + 진도 표 없음이면 ai_status = SKIPPED, 아니면 PENDING으로 두고 `SettlementReportCreatedEvent`를 발행해요. 기록 저장이 커밋된 뒤 `ReportCommentDraftListener`(AFTER_COMMIT + @Async)가 AI로 초안을 만들어요. 롤백되면 만들지 않아요.
     - 결과: 성공하면 comment = ai_draft_comment = 초안, comment_source = AI_DRAFT, comment_reviewed_at = NULL, ai_status = DONE, ai_softened_sentences · ai_generated_at을 채워요. 실패하면 FAILED. 생성 중 선생님이 코멘트를 먼저 저장했거나 보냈으면 결과를 버려요(PENDING인 채로 남음).
@@ -218,7 +218,7 @@
 
 **미납 잔액 (6.1.2)**: 같은 과외의 이전 청구 중 CANCELED가 아닌 것의 amount 합 − 취소되지 않은 입금 합. 이번 금액에 더하지 않고 별도 줄로 보여줘요.
 
-**미입금 알림 (6.3.2, 선생님께)**: 매일 09:00 작업. 미입금 알림을 켠 과외의 청구 중 PENDING · PARTIAL이고 reminder_sent_at이 NULL이며 내일 수업(예정 회차 계산)이 있는 것 → 선생님 웹 푸시 1회 + reminder_sent_at. 다음 수업 일정이 없으면 notified_at + 7일 09:00. CONFIRM_REQUESTED · PAID가 되면 대상에서 빠져요(발송 취소).
+**미입금 알림 (6.3.2, 선생님께)**: 매일 09:00 작업. 미입금 알림을 켠 과외의 청구 중 PENDING · PARTIAL이고 reminder_sent_at이 NULL이며 내일 수업(예정 회차 계산)이 있는 것 → 선생님 웹 푸시 1회 + reminder_sent_at. 다음 수업 일정이 없으면 notified_at + 7일 09:00. CONFIRM_REQUESTED · PAID가 되면 대상에서 빠져요(발송 취소). 구현 메모 (#163): `PushReminderScheduler.sendUnpaidReminders`(매일 09:00)가 `InvoiceRepository.findUnpaidReminderTargets`로 PENDING만 찾아요(입금 현황 `REMINDER_SCHEDULED`와 같은 기준, PARTIAL 제외). 학부모에게 보이는 청구만 보내요 — 리포트 없는 청구이거나 리포트를 보낸(SENT) 청구 (학부모 교육비 링크와 같은 기준). 내일 휴강이 아닌 회차가 있을 때만 푸시를 보내고, 기기 하나에라도 실제로 갔을 때만 `InvoiceService.markReminderSent`로 reminder_sent_at을 남겨요(기록이 실패하면 다음 날 다시 갈 수 있음). 다음 수업 일정이 없을 때의 notified_at + 7일은 아직 없어요 (notified_at을 쓰는 코드가 없어요). 선생님 토큰이 없거나 FCM 키가 없거나 발송이 모두 실패하면 기록하지 않아 다음 날 다시 시도해요. 한 청구가 실패해도 다른 청구는 계속 보내요.
 
 **수업 종료 (7.1.2)**: 인정 회차 r. 후불이고 r > 0이면 kind = FINAL 청구(r × 회당 단가). 선불은 이미 받은 이번 사이클 청구가 입금 대기(입금 없음)면 금액을 r × 회당 단가로 바꾸고(adjusted_by = SYSTEM, 돌려 드릴 금액 없음), 입금됐으면 refundable_amount = (정산 회차 − r) × 회당 단가. r = 0이면 정산 · 리포트 없이 종료. 구현 메모 (#132): `POST /tutorings/{id}/end`(`TutoringEndService`), 금액 계산은 학생 상세 `endPreview`와 같은 `TutoringEndCalculator`예요. 선불은 받은 돈 기준이에요. 받은 돈 ≥ r × 단가면 받은 돈으로 마감(일부 입금이면 청구액을 받은 돈으로 낮춤)하고 refundable_amount = min((정산 회차 − r) × 단가, 받은 돈 − r × 단가)이에요. 덜 받았으면 청구액을 r × 단가로 바꿔요. r = 0이고 입금 전이면 그 청구를 취소해요. 사이클은 닫기만 하고 다음 사이클은 열지 않아요.
 

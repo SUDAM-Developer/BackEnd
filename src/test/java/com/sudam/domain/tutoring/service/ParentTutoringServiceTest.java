@@ -489,7 +489,7 @@ class ParentTutoringServiceTest {
     void 학생이_없는_과외() {
         // given
         given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
-        given(participantRepository.findByTutoringIdAndRoleAndRemovedAtIsNull(TUTORING_ID, ParticipantRole.STUDENT))
+        given(participantRepository.findActiveByTutoringIdAndRoleForUpdate(TUTORING_ID, ParticipantRole.STUDENT))
                 .willReturn(Optional.empty());
 
         // when & then
@@ -507,7 +507,7 @@ class ParentTutoringServiceTest {
         parent = withId(Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002"), 31L);
         Participant student = withId(Participant.createStudent(tutoring, phone), 32L);
         given(participantLinkService.resolveParent(TOKEN)).willReturn(parent);
-        given(participantRepository.findByTutoringIdAndRoleAndRemovedAtIsNull(TUTORING_ID, ParticipantRole.STUDENT))
+        given(participantRepository.findActiveByTutoringIdAndRoleForUpdate(TUTORING_ID, ParticipantRole.STUDENT))
                 .willReturn(Optional.of(student));
         return student;
     }
