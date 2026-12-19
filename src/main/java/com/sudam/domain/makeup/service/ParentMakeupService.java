@@ -57,6 +57,8 @@ public class ParentMakeupService {
     @Transactional
     public ParentMakeupResponse answer(String linkToken, Long makeupRequestId, AnswerMakeupRequest answer) {
         Participant parent = participantLinkService.resolveParent(linkToken);
+        // 선생님 [다시 보내기] · 다른 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 먼저 잠근다.
+        makeupRequestRepository.findByIdForUpdate(makeupRequestId);
         MakeupRequest makeupRequest = findOwn(parent, makeupRequestId);
         LocalDateTime now = LocalDateTime.now(clock);
 

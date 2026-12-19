@@ -1,6 +1,7 @@
 package com.sudam.domain.makeup.controller;
 
 import com.sudam.domain.makeup.dto.request.CreateMakeupRequest;
+import com.sudam.domain.makeup.dto.request.ResendMakeupRequest;
 import com.sudam.domain.makeup.dto.response.CreateMakeupResponse;
 import com.sudam.domain.makeup.exception.code.MakeupSuccessCode;
 import com.sudam.domain.makeup.service.MakeupRequestService;
@@ -14,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,5 +41,18 @@ public class MakeupRequestController {
         return ResponseEntity
                 .status(MakeupSuccessCode.MAKEUP_REQUESTED.getStatus())
                 .body(ApiResponse.onSuccess(MakeupSuccessCode.MAKEUP_REQUESTED, response));
+    }
+
+    @Operation(summary = "보강 후보 다시 보내기",
+            description = "학부모가 다른 날짜를 요청했거나 후보가 모두 지난 보강 요청의 후보를 새로 고른 후보로 바꾸고 선택 대기로 돌린다. "
+                    + "요청 ID는 그대로라 같은 makeupRequestId로 카톡 공유(POST /shares, kind = MAKEUP)를 다시 부른다.")
+    @PutMapping("/makeup-requests/{makeupRequestId}/candidates")
+    public ApiResponse<Void> resend(
+            @AuthenticationPrincipal CustomOAuth2User principal,
+            @PathVariable Long tutoringId,
+            @PathVariable Long makeupRequestId,
+            @Valid @RequestBody ResendMakeupRequest request) {
+        makeupRequestService.resend(principal.getUserId(), tutoringId, makeupRequestId, request.candidates());
+        return ApiResponse.onSuccess(MakeupSuccessCode.MAKEUP_CANDIDATES_RESENT);
     }
 }

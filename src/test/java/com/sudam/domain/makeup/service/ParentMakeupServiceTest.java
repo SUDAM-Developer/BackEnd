@@ -150,6 +150,8 @@ class ParentMakeupServiceTest {
         assertThat(makeupRequest.getSelectedBy()).isSameAs(parent);
         assertThat(makeupRequest.getSelectedAt()).isEqualTo(NOW);
         assertThat(makeupRequest.getMakeupSession()).isSameAs(makeupSession);
+        // 선생님 다시 보내기 · 다른 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 잠근다.
+        then(makeupRequestRepository).should().findByIdForUpdate(MAKEUP_REQUEST_ID);
         assertThat(response.status()).isEqualTo(MakeupRequestStatus.SELECTED);
         then(pushNotificationService).should()
                 .makeupSelected(1L, "윤서아", LocalDate.of(2026, 10, 10), LocalTime.of(18, 0));

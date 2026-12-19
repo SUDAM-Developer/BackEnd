@@ -127,4 +127,18 @@ public class MakeupRequest extends BaseTimeEntity {
             this.otherDateRequestedAt = requestedAt;
         }
     }
+
+    // 다른 날짜 요청 · 후보가 모두 지난 요청에만 새 후보를 보낸다. 학부모가 옛 후보 순번으로 고르는 것을 막는다.
+    public void resend(List<MakeupCandidate> candidates, LocalDateTime sentAt) {
+        if (status == MakeupRequestStatus.SELECTED) {
+            throw new MakeupException(MakeupErrorCode.ALREADY_ANSWERED);
+        }
+        if (status == MakeupRequestStatus.SENT
+                && this.candidates.stream().anyMatch(candidate -> !candidate.isExpiredAt(sentAt))) {
+            throw new MakeupException(MakeupErrorCode.OPEN_CANDIDATES_LEFT);
+        }
+        this.status = MakeupRequestStatus.SENT;
+        this.candidates = List.copyOf(candidates);
+        this.candidatesSentAt = sentAt;
+    }
 }
