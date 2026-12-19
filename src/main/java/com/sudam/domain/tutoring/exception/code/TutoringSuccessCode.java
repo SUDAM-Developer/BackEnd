@@ -18,6 +18,7 @@ public enum TutoringSuccessCode implements BaseSuccessCode {
     SETTINGS_UPDATED(HttpStatus.OK, "TUTORING200_7", "공유 설정을 바꿨습니다."),
     ENDED(HttpStatus.OK, "TUTORING200_8", "수업이 성공적으로 종료되었습니다."),
     STUDENT_TUTORING_FOUND(HttpStatus.OK, "TUTORING200_9", "학생 링크 화면을 조회했습니다."),
+    GUARDIAN_CONSENT_AGREED(HttpStatus.OK, "TUTORING200_10", "자녀 알림 동의를 저장했습니다."),
     CREATED(HttpStatus.CREATED, "TUTORING201_1", "과외가 만들어졌습니다."),
     DRAFT_SAVED(HttpStatus.CREATED, "TUTORING201_2", "과외 정보를 저장하고 구독 입금 확인을 요청했습니다."),
     TUITION_SCHEDULED(HttpStatus.CREATED, "TUTORING201_3", "수업료 변경이 다음 사이클부터 적용되도록 저장되었습니다."),

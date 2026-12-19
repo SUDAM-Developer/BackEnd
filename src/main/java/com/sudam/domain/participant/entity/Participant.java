@@ -169,4 +169,13 @@ public class Participant extends BaseTimeEntity {
             this.linkExpiresAt = expiresAt;
         }
     }
+
+    // 학부모가 자녀(학생) 알림에 동의한다 (STUDENT 행만). 이미 동의했으면 처음 동의를 그대로 둔다 (#125).
+    public void agreeGuardianConsent(Participant parent, LocalDateTime agreedAt) {
+        if (this.guardianConsentAt != null) {
+            return;
+        }
+        this.guardianConsentAt = agreedAt;
+        this.guardianConsentBy = parent;
+    }
 }
