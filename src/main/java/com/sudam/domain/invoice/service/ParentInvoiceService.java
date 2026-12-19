@@ -13,6 +13,7 @@ import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ import java.util.Optional;
  * 학부모가 카카오톡 교육비 링크(/l/{token}/invoices/{id})로 교육비를 보고 [입금했어요]를 누른다.
  * 로그인 대신 참여자 링크 토큰으로 본인을 확인한다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -72,6 +74,8 @@ public class ParentInvoiceService {
         // 요청할 수 없는 상태면 위에서 INVOICE409_5가 나므로 여기까지 오면 상태가 바뀐 것이다.
         pushNotificationService.paymentConfirmRequested(parent.getTutoring().getTeacher().getId(),
                 parent.getTutoring().getStudentName());
+        // 학부모는 로그인하지 않아 MDC에 userId가 없으므로 참여자 ID를 남긴다. 링크 토큰은 비밀값이라 남기지 않는다.
+        log.info("[학부모 입금 확인 요청] invoiceId={}, participantId={}", invoiceId, parent.getId());
         return toResponse(invoice, parent);
     }
 

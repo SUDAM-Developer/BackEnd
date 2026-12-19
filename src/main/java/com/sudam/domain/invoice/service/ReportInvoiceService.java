@@ -11,6 +11,7 @@ import com.sudam.domain.report.enums.ReportStatus;
 import com.sudam.domain.report.repository.SettlementReportRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ import java.util.Objects;
  * 정산 리포트(T-14)의 교육비 안내 조회와 교육비 수정.
  * 두 API가 같은 응답 변환(toResponse → ReportInvoiceResponse.from)을 쓴다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -63,6 +65,8 @@ public class ReportInvoiceService {
         validateReportNotSent(invoice);
         invoice.adjustAmount(request.amount(), request.reason(), AdjustedBy.TEACHER);
 
+        // 사유는 자유 입력이라 남기지 않는다.
+        log.info("[청구 금액 조정] invoiceId={}, amount={}", invoiceId, request.amount());
         return toResponse(invoice);
     }
 

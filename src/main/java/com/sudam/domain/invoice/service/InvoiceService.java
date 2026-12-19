@@ -19,6 +19,7 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringSetting;
 import com.sudam.domain.tutoring.repository.TutoringSettingRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ import java.util.stream.Collectors;
  * 수입 탭 입금 현황 조회, 선생님 입금 확인, 입금 안내 다시 보내기 확인.
  * 세 API가 같은 한 줄 변환(toItems → InvoiceItemResponse.of)을 쓴다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -104,6 +106,8 @@ public class InvoiceService {
                 invoiceRepository.findAllByTutoringIdAndStatusIn(invoice.getTutoring().getId(), UNSETTLED_STATUSES);
         InvoiceItemResponse item = toItems(List.of(invoice), unsettled).getFirst();
 
+        log.info("[입금 확인] invoiceId={}, paymentId={}, amount={}, applied={}",
+                invoiceId, recorded.payment().getId(), request.amount(), recorded.appliedAmount());
         return new PaymentConfirmResponse(recorded.payment().getId(), recorded.appliedAmount(), item);
     }
 
@@ -148,6 +152,7 @@ public class InvoiceService {
         //    확인 대기 · 일부 입금은 statusLine 순서상 그 표시가 먼저 보인다.
         List<Invoice> unsettled =
                 invoiceRepository.findAllByTutoringIdAndStatusIn(invoice.getTutoring().getId(), UNSETTLED_STATUSES);
+        log.info("[입금 안내 다시 보냄] invoiceId={}", invoiceId);
         return toItems(List.of(invoice), unsettled).getFirst();
     }
 

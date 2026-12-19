@@ -17,6 +17,7 @@ import com.sudam.domain.user.exception.UserException;
 import com.sudam.domain.user.exception.code.UserErrorCode;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ import java.util.Optional;
  * 선생님 쪽 결제: 결제 안내(T-31 · T-33), [입금했어요], 입금 확인(T-32), 입금 내역(1.2.5).
  * [입금했어요]는 승인 대기 요청만 만들고 아무것도 열지 않는다. 여는 일은 관리자 승인({@link AdminPaymentService})이 한다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -126,6 +128,7 @@ public class PaymentRequestService {
         created.linkTutoringDraft(tutoringDraftId);
         created.linkConsultStudent(linkedConsultStudentId);
         PaymentRequest saved = paymentRequestRepository.save(created);
+        log.info("[결제 요청] paymentRequestId={}, product={}", saved.getId(), product);
         return new PaymentRequestResult(PaymentRequestResponse.from(saved), true);
     }
 

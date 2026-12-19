@@ -17,6 +17,7 @@ import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +31,7 @@ import java.time.LocalDateTime;
  * 관리자 입금 승인 (11.5.4). 운영자(users.is_admin)가 통장을 확인하고 결제 요청을 승인 · 반려한다.
  * 승인 효과(소개서 열기 · 이용권 지급 · 구독 생성/연장)와 처리자 기록은 한 트랜잭션에서 처리하고, DB를 직접 고치지 않는다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -73,6 +75,9 @@ public class AdminPaymentService {
 
         eventPublisher.publishEvent(new PaymentRequestProcessedEvent(
                 request.getTeacher().getId(), request.getId(), request.getProduct(), true));
+        // MDC의 userId는 관리자라서 결제한 선생님을 따로 남긴다.
+        log.info("[결제 승인] paymentRequestId={}, teacherId={}, product={}",
+                request.getId(), request.getTeacher().getId(), request.getProduct());
         return AdminPaymentRequestResponse.from(request);
     }
 
@@ -89,6 +94,9 @@ public class AdminPaymentService {
 
         eventPublisher.publishEvent(new PaymentRequestProcessedEvent(
                 request.getTeacher().getId(), request.getId(), request.getProduct(), false));
+        // 거절 사유는 자유 입력이라 남기지 않는다.
+        log.info("[결제 거절] paymentRequestId={}, teacherId={}, product={}",
+                request.getId(), request.getTeacher().getId(), request.getProduct());
         return AdminPaymentRequestResponse.from(request);
     }
 
