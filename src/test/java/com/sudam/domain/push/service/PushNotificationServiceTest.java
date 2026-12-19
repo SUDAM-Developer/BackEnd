@@ -44,6 +44,16 @@ class PushNotificationServiceTest {
     }
 
     @Test
+    @DisplayName("학생 초대 수락은 호칭 없이 학생 문구로 보낸다")
+    void 학생_초대_수락() {
+        // when
+        service.studentInviteAccepted(TEACHER_ID, "윤서아");
+
+        // then
+        then(pushSendService).should().send(TEACHER_ID, TITLE, "윤서아 학생이 초대를 수락했어요 · 링크로 보는 중");
+    }
+
+    @Test
     @DisplayName("[입금했어요]는 학생 이름으로 보낸다")
     void 입금했어요() {
         // when

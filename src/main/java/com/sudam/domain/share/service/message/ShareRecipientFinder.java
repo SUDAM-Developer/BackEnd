@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -19,19 +20,25 @@ public class ShareRecipientFinder {
 
     private final ParticipantRepository participantRepository;
 
+    // 학부모만 받는 사람으로 찾는다. 학생도 받을 수 있는 종류(초대 · 숙제)만 역할을 넘기는 find를 쓴다.
+    public Participant find(Tutoring tutoring, Long participantId) {
+        return find(tutoring, participantId, Set.of(ParticipantRole.PARENT));
+    }
+
     /***
-     * 함수 기능: 그 과외의 삭제되지 않은 학부모이고 링크 토큰이 있으며 수신을 거부하지 않은 받는 사람을 찾는다.
+     * 함수 기능: 그 과외의 삭제되지 않은 참여자 중 허용 역할이고 링크 토큰이 있으며 수신을 거부하지 않은 받는 사람을 찾는다.
      * @param tutoring      공유할 원인 데이터의 과외
      * @param participantId 받는 사람 (participants.id)
+     * @param roles         받을 수 있는 역할
      * @return 받는 사람
-     * @throws ShareException 없거나 남의 과외 참여자면 SHARE404_1, 수신을 거부했으면 SHARE409_1
+     * @throws ShareException 없거나 남의 과외 참여자거나 허용 역할이 아니면 SHARE404_1, 수신을 거부했으면 SHARE409_1
      */
-    public Participant find(Tutoring tutoring, Long participantId) {
+    public Participant find(Tutoring tutoring, Long participantId, Set<ParticipantRole> roles) {
 
         Participant recipient = participantRepository.findById(participantId)
                 .filter(found -> Objects.equals(found.getTutoring().getId(), tutoring.getId()))
                 .filter(found -> found.getRemovedAt() == null)
-                .filter(found -> found.getRole() == ParticipantRole.PARENT)
+                .filter(found -> roles.contains(found.getRole()))
                 .filter(found -> found.getLinkToken() != null)
                 .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
 

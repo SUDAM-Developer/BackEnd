@@ -29,6 +29,11 @@ public class PushNotificationService {
         send(teacherId, studentName + " " + honorific(label) + "이 초대를 수락했어요 · 링크로 보는 중");
     }
 
+    // 예: 민준 학생이 초대를 수락했어요 · 링크로 보는 중 (가안 문구, Figma S22에 학생 예시 없음)
+    public void studentInviteAccepted(Long teacherId, String studentName) {
+        send(teacherId, studentName + " 학생이 초대를 수락했어요 · 링크로 보는 중");
+    }
+
     public void paymentConfirmRequested(Long teacherId, String studentName) {
         send(teacherId, studentName + " 학부모님이 [입금했어요]를 눌렀어요 · 통장 확인 후 체크해 주세요");
     }

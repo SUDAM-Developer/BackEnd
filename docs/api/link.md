@@ -1,4 +1,4 @@
-# API — 학부모 링크
+# API — 학부모 링크 · 학생 링크
 
 > 공통 규칙 · 응답 형식 · 성공/에러 코드: [README](./README.md)
 
@@ -8,7 +8,7 @@
 
 링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 학생은 호칭이 없어 '{학생} 학생이 초대를 수락했어요 · 링크로 보는 중'(가안)이다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
 
 ### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
 
@@ -234,3 +234,35 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | 이미 답한 요청 (확정 뒤 어느 답변이든, 다른 날짜 요청 뒤 확정) | 409 | `MAKEUP409_4` |
 
 ---
+
+## 학생 링크
+
+학생이 카카오톡 초대 · 숙제 메시지의 링크(`/s/{token}`)로 여는 화면용 API (#167). **로그인 없이** 경로의 학생 참여자 링크 토큰으로 본인을 확인한다 (`SecurityConfig.allowUris`의 `/api/v1/student-links/**`). `Authorization` 헤더를 보내지 않는다.
+
+링크 확인: 열림 기준은 학부모 링크와 같다(삭제된 참여자 · 삭제된 과외 · 만료면 404). 학생이 아니면(학부모 토큰) `PARTICIPANT404_1`이고, 반대로 학부모 링크 API에 학생 토큰을 넣어도 `PARTICIPANT404_1`이다. 처음 열면 학부모와 같은 '첫 입장 초대 수락'을 처리해 학생 상세의 받는 사람 상태가 '초대 대기'에서 넘어가고, 선생님께 학생 문구로 수락 푸시를 보낸다.
+
+### 학생 링크 열기 — `GET /api/v1/student-links/{token}` (`200`, `TUTORING200_9`)
+
+학생 초대 카톡의 [수업 보기]와 숙제 카톡의 링크로 여는 화면. 피그마 학생 화면(L-06 학생 홈)은 데모데이 이후라, 선생님 · 과목 · 학생과 다가오는 수업만 준다.
+
+```json
+{
+  "tutoringStatus": "ACTIVE",
+  "header": { "teacherName": "한서윤", "subjects": "영어", "studentName": "윤서아" },
+  "upcoming": [
+    { "type": "NEXT_LESSON", "date": "2026-12-21", "startTime": "18:00", "category": null }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `tutoringStatus` | String | `ACTIVE` · `ENDED`. 종료 과외도 링크 만료(종료 + 30일) 전까지 열린다 |
+| `header` | Object | 학부모 수업 계획서 · 과외 안내의 `header`와 같다 |
+| `upcoming[]` | Array | 학부모 수업 계획서 · 과외 안내의 `upcoming[]`과 같은 값 · 규칙 (다가오는 수업 0~1건 + 공유 일정) |
+
+- **금액 · 계좌 · 연락처 · 정산 정보 · 수업 계획서 · 숙제 동의 칸을 담지 않는다.**
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학생이 아님 | 404 | `PARTICIPANT404_1` |
