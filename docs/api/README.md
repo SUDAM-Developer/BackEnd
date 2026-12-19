@@ -1,6 +1,6 @@
 # API 명세
 
-> 최종 수정: 2026-12-14 · 규칙: `.claude/rules/api-convention.md`, `.claude/rules/error-code-convention.md`
+> 최종 수정: 2026-12-17 · 규칙: `.claude/rules/api-convention.md`, `.claude/rules/error-code-convention.md`
 
 ## 도메인별 파일
 
@@ -22,6 +22,7 @@
 | [`curriculum.md`](./curriculum.md) | 커리큘럼 AI 초안 · 보기 · 고치기 (첫 과외 준비 ③) |
 | [`onboarding.md`](./onboarding.md) | 가입 단계 · 첫 과외 준비(준비 카드 · 탭 잠금) |
 | [`home.md`](./home.md) | 홈 (할 일) |
+| [`push.md`](./push.md) | 웹 푸시 토큰 저장 · 해제 |
 
 
 ## 공통
@@ -123,6 +124,8 @@
 | `ONBOARDING200_1` | 200 | 첫 과외 준비 상태가 성공적으로 조회되었습니다. |
 | `ONBOARDING200_2` | 200 | 첫 과외 준비 카드를 닫았습니다. |
 | `HOME200_1` | 200 | 홈 할 일을 조회했습니다. |
+| `PUSH200_1` | 200 | 푸시 토큰을 저장했습니다. |
+| `PUSH200_2` | 200 | 푸시 토큰을 해제했습니다. |
 
 공통 `COMMON200` · `COMMON201`은 도메인에 속하지 않는 응답에만 쓴다.
 

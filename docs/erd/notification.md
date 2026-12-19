@@ -86,6 +86,8 @@
 | `last_seen_at` | DATETIME | NOT NULL | 재등록 시 갱신 |
 | `revoked_at` | DATETIME | NULL | 무효 처리. 행은 삭제하지 않음 |
 | `created_at` | DATETIME | NOT NULL |  |
-- 제약: INDEX(user_id, revoked_at), INDEX(token).
+| `updated_at` | DATETIME | NOT NULL | BaseTimeEntity |
+- 제약: UNIQUE(user_id, token), INDEX(user_id, revoked_at), INDEX(token).
+- 구현 메모 (#161, V14): 엔티티 `PushToken`, API `POST` · `DELETE /api/v1/push-tokens` ([API 명세](../api/push.md)). (user_id, token)으로 찾고 UNIQUE를 둔다. 저장은 사용자 행을 잠근 뒤(SELECT … FOR UPDATE) 해서 연달아 와도 행이 하나다. 같은 브라우저에서 다른 계정이 같은 토큰을 등록하면 이전 계정 행은 해제한다(그 기기로 이전 계정 알림이 가지 않게). 해제는 요청한 토큰 한 건만 `revoked_at`을 채운다. 발송(`PushSendService`)은 해제되지 않은 토큰에 FCM으로 바로 보내고, FCM이 UNREGISTERED로 답한 토큰만 해제한다(INVALID_ARGUMENT는 메시지 오류일 수 있어 로그만). notification_jobs · notification_attempts 없이 재시도하지 않는다.
 - 한 사람이 여러 기기에서 허용할 수 있어 1:N이에요.
 
