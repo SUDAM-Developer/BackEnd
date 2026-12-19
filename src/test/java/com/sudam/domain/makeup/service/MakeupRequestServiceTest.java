@@ -20,6 +20,8 @@ import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SessionCancelService;
 import com.sudam.domain.settlement.dto.SettlementResult;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -76,6 +78,7 @@ class MakeupRequestServiceTest {
     @Mock private MakeupRequestRepository makeupRequestRepository;
     @Mock private LessonCalendar lessonCalendar;
     @Mock private SessionCancelService sessionCancelService;
+    @Mock private LinkShareRepository linkShareRepository;
 
     private MakeupRequestService makeupRequestService;
     private Tutoring tutoring;
@@ -84,7 +87,7 @@ class MakeupRequestServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(SEOUL).toInstant(), SEOUL);
         makeupRequestService = new MakeupRequestService(tutoringRepository, sessionRepository, participantRepository,
-                makeupRequestRepository, lessonCalendar, sessionCancelService, clock);
+                makeupRequestRepository, lessonCalendar, sessionCancelService, linkShareRepository, clock);
 
         TeacherProfile teacher = withId(TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
@@ -337,16 +340,63 @@ class MakeupRequestServiceTest {
         assertThat(request.getStatus()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
     }
 
+    @Test
+    @DisplayName("남은 후보가 있어도 마지막 보강 카톡이 48시간 지났으면 후보를 다시 보낸다")
+    void 다시_보내기_48시간_무응답() {
+        // given: 10/9 후보를 3일 전에 보내고 카톡도 3일 전에 보냄
+        MakeupRequest request = givenWaitingRequest();
+        givenLastSharedAt(TODAY.minusDays(3).atTime(1, 0));
+        given(lessonCalendar.findLesson(tutoring, STORED_REF))
+                .willReturn(Optional.of(stored(SessionStatus.CANCELED, false)));
+        givenNoOtherLessons();
+
+        // when
+        makeupRequestService.resend(TEACHER_ID, TUTORING_ID, 900L, List.of(CANDIDATE));
+
+        // then
+        assertThat(request.getCandidates()).extracting(MakeupCandidate::date).containsExactly(CANDIDATE_DATE);
+        assertThat(request.getCandidatesSentAt()).isEqualTo(TODAY.atStartOfDay());
+    }
+
+    @Test
+    @DisplayName("남은 후보가 있고 마지막 보강 카톡이 48시간 전이 아니면 MAKEUP409_5이고 후보를 바꾸지 않는다")
+    void 다시_보내기_답_기다리는_중() {
+        // given
+        MakeupRequest request = givenWaitingRequest();
+        givenLastSharedAt(TODAY.minusDays(1).atStartOfDay());
+        given(lessonCalendar.findLesson(tutoring, STORED_REF))
+                .willReturn(Optional.of(stored(SessionStatus.CANCELED, false)));
+        givenNoOtherLessons();
+
+        // when & then
+        assertThatThrownBy(() -> makeupRequestService.resend(TEACHER_ID, TUTORING_ID, 900L, List.of(CANDIDATE)))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("MAKEUP409_5");
+        assertThat(request.getCandidatesSentAt()).isEqualTo(TODAY.minusDays(3).atStartOfDay());
+    }
+
     // 휴강 회차(SESSION_ID)의 보강 요청(900)에 학부모가 다른 날짜를 요청한 상태
     private MakeupRequest givenOtherDateRequest() {
+        MakeupRequest request = givenWaitingRequest();
+        request.requestOtherDate(TODAY.minusDays(1).atStartOfDay());
+        return request;
+    }
+
+    // 휴강 회차(SESSION_ID)의 보강 요청(900). 10/9 20:00 후보를 3일 전에 보내고 학부모 답을 기다린다(SENT).
+    private MakeupRequest givenWaitingRequest() {
         Session canceled = withId(Session.cancelRegular(tutoring, null, null, LESSON_DATE, CancelReason.TEACHER,
-                false, TODAY.minusDays(1).atStartOfDay()), SESSION_ID);
+                false, TODAY.minusDays(4).atStartOfDay()), SESSION_ID);
         MakeupRequest request = withId(MakeupRequest.send(canceled, List.of(new MakeupCandidate(
                 LocalDate.of(2026, 10, 9), LocalTime.of(20, 0), LocalTime.of(21, 30))),
-                TODAY.minusDays(2).atStartOfDay()), 900L);
-        request.requestOtherDate(TODAY.minusDays(1).atStartOfDay());
+                TODAY.minusDays(3).atStartOfDay()), 900L);
         given(makeupRequestRepository.findWithTutoringById(900L)).willReturn(Optional.of(request));
         return request;
+    }
+
+    private void givenLastSharedAt(LocalDateTime sentAt) {
+        given(linkShareRepository.findLastMakeupSentAt(List.of(900L)))
+                .willReturn(List.of(new MakeupShareSentAt(900L, sentAt)));
     }
 
     private void assertError(LessonRef ref, List<CandidateRequest> candidates, String code) {

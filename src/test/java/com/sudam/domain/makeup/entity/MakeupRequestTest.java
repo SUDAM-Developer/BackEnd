@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-@DisplayName("MakeupRequest 후보 다시 보내기")
+@DisplayName("MakeupRequest 보강 답변 확인 · 후보 다시 보내기")
 class MakeupRequestTest {
 
     private static final LocalDateTime FIRST_SENT_AT = LocalDateTime.of(2026, 10, 7, 9, 0);
@@ -34,7 +34,7 @@ class MakeupRequestTest {
         request.requestOtherDate(FIRST_SENT_AT.plusHours(1));
 
         // when
-        request.resend(List.of(NEW), NOW);
+        request.resend(List.of(NEW), NOW, null);
 
         // then
         assertThat(request.getStatus()).isEqualTo(MakeupRequestStatus.SENT);
@@ -44,13 +44,13 @@ class MakeupRequestTest {
     }
 
     @Test
-    @DisplayName("선택 대기인데 후보가 모두 지났으면 새 후보로 바꾼다")
+    @DisplayName("선택 대기인데 후보가 모두 지났으면 카톡을 보낸 적이 없어도 새 후보로 바꾼다")
     void 후보_모두_만료() {
         // given
         MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(PAST), FIRST_SENT_AT);
 
         // when
-        request.resend(List.of(NEW), NOW);
+        request.resend(List.of(NEW), NOW, null);
 
         // then
         assertThat(request.getCandidates()).containsExactly(NEW);
@@ -58,14 +58,37 @@ class MakeupRequestTest {
     }
 
     @Test
-    @DisplayName("선택 대기인데 고를 수 있는 후보가 하나라도 남았으면 MAKEUP409_5이고 후보를 바꾸지 않는다")
-    void 남은_후보_있음() {
+    @DisplayName("남은 후보가 있어도 지금 후보로 보낸 카톡이 48시간 지나면 새 후보로 바꾼다")
+    void 카톡_48시간_무응답() {
+        // given
+        MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(PAST, OPEN), FIRST_SENT_AT);
+
+        // when
+        request.resend(List.of(NEW), NOW, FIRST_SENT_AT.plusMinutes(5));
+
+        // then
+        assertThat(request.getCandidates()).containsExactly(NEW);
+    }
+
+    @Test
+    @DisplayName("남은 후보가 있고 카톡을 보낸 지 48시간이 안 됐으면 MAKEUP409_5이고 후보를 바꾸지 않는다")
+    void 답_기다리는_중() {
         // given
         MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(PAST, OPEN), FIRST_SENT_AT);
 
         // when & then
-        assertErrorCode(request, "MAKEUP409_5");
+        assertErrorCode(request, NOW.minusHours(47), "MAKEUP409_5");
         assertThat(request.getCandidates()).containsExactly(PAST, OPEN);
+    }
+
+    @Test
+    @DisplayName("남은 후보가 있고 카톡을 보낸 적이 없으면 MAKEUP409_5")
+    void 카톡_보낸_적_없음() {
+        // given
+        MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(OPEN), FIRST_SENT_AT);
+
+        // when & then
+        assertErrorCode(request, null, "MAKEUP409_5");
     }
 
     @Test
@@ -76,11 +99,34 @@ class MakeupRequestTest {
         request.select(mock(Participant.class), mock(Session.class), FIRST_SENT_AT.plusHours(1));
 
         // when & then
-        assertErrorCode(request, "MAKEUP409_4");
+        assertErrorCode(request, null, "MAKEUP409_4");
     }
 
-    private static void assertErrorCode(MakeupRequest request, String code) {
-        assertThatThrownBy(() -> request.resend(List.of(NEW), NOW))
+    @Test
+    @DisplayName("카톡을 보낸 지 딱 48시간이면 보강 답변 확인 대상이다")
+    void 딱_48시간() {
+        // given
+        MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(OPEN), FIRST_SENT_AT);
+
+        // when & then
+        assertThat(request.needsReplyCheckAt(NOW, NOW.minusHours(48))).isTrue();
+        assertThat(request.needsReplyCheckAt(NOW, NOW.minusHours(48).plusSeconds(1))).isFalse();
+    }
+
+    @Test
+    @DisplayName("지금 후보를 보내기 전의 카톡은 48시간에 세지 않는다 (다시 보낸 직후)")
+    void 다시_보내기_전_카톡() {
+        // given: 처음 후보 카톡은 3일 전, 다른 날짜 요청 뒤 후보를 오늘 다시 보냄
+        MakeupRequest request = MakeupRequest.send(mock(Session.class), List.of(OPEN), FIRST_SENT_AT);
+        request.requestOtherDate(FIRST_SENT_AT.plusHours(1));
+        request.resend(List.of(NEW), NOW, null);
+
+        // when & then
+        assertThat(request.needsReplyCheckAt(NOW.plusHours(1), FIRST_SENT_AT.plusMinutes(5))).isFalse();
+    }
+
+    private static void assertErrorCode(MakeupRequest request, LocalDateTime lastSharedAt, String code) {
+        assertThatThrownBy(() -> request.resend(List.of(NEW), NOW, lastSharedAt))
                 .isInstanceOf(ProjectException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo(code);

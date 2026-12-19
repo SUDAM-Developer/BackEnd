@@ -25,6 +25,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,9 @@ import java.util.Optional;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "makeup_requests")
 public class MakeupRequest extends BaseTimeEntity {
+
+    // 학부모 답을 48시간 기다리면 선생님이 다시 확인한다 (T-12 예외)
+    private static final Duration REPLY_WAIT = Duration.ofHours(48);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -155,13 +159,23 @@ public class MakeupRequest extends BaseTimeEntity {
         return status == MakeupRequestStatus.SELECTED ? Optional.ofNullable(makeupSession) : Optional.empty();
     }
 
-    // 다른 날짜 요청 · 후보가 모두 지난 요청에만 새 후보를 보낸다. 학부모가 옛 후보 순번으로 고르는 것을 막는다.
-    public void resend(List<MakeupCandidate> candidates, LocalDateTime sentAt) {
+    // 홈 '보강 답변 확인'에 잡히는지: 다른 날짜 요청 · 후보 모두 지남 · 지금 후보로 보낸 카톡이 48시간 무응답.
+    // lastSharedAt은 마지막으로 보낸 보강 카톡 시각이고, 보낸 적이 없으면 null이다.
+    public boolean needsReplyCheckAt(LocalDateTime now, LocalDateTime lastSharedAt) {
+        if (status == MakeupRequestStatus.OTHER_DATE_REQUESTED || isExpiredAt(now)) {
+            return true;
+        }
+        return status == MakeupRequestStatus.SENT && lastSharedAt != null
+                && !lastSharedAt.isBefore(candidatesSentAt)
+                && !lastSharedAt.plus(REPLY_WAIT).isAfter(now);
+    }
+
+    // '보강 답변 확인'에 잡힌 요청에만 새 후보를 보낸다. 답을 기다리는 중에 바꾸면 학부모가 옛 후보 순번으로 고를 수 있다.
+    public void resend(List<MakeupCandidate> candidates, LocalDateTime sentAt, LocalDateTime lastSharedAt) {
         if (status == MakeupRequestStatus.SELECTED) {
             throw new MakeupException(MakeupErrorCode.ALREADY_ANSWERED);
         }
-        if (status == MakeupRequestStatus.SENT
-                && this.candidates.stream().anyMatch(candidate -> !candidate.isExpiredAt(sentAt))) {
+        if (!needsReplyCheckAt(sentAt, lastSharedAt)) {
             throw new MakeupException(MakeupErrorCode.OPEN_CANDIDATES_LEFT);
         }
         this.status = MakeupRequestStatus.SENT;

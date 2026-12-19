@@ -115,6 +115,28 @@ class LinkShareRepositoryIntegrationTest {
         assertThat(em.find(LinkShare.class, noSource.getId()).getStatus()).isEqualTo(ShareStatus.REQUESTED);
     }
 
+    @Test
+    @DisplayName("보강 요청별 마지막으로 보낸 보강 카톡 시각만 모으고, 안 보낸 카톡 · 다른 종류 · 보낸 적 없는 요청은 빠진다")
+    void 마지막_보강_카톡_시각() {
+        // given
+        MakeupRequest shared = em.persist(makeupRequest(LocalDate.of(2026, 11, 20)));
+        MakeupRequest notShared = em.persist(makeupRequest(LocalDate.of(2026, 11, 21)));
+        sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, shared.getId(), NOW.minusDays(3));
+        sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, shared.getId(), NOW.minusHours(1));
+        em.persist(LinkShare.request(parent, ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, shared.getId(), NOW));
+        em.persist(LinkShare.request(parent, ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, notShared.getId(),
+                NOW));
+        sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, notShared.getId(), NOW);
+        em.flush();
+
+        // when
+        List<MakeupShareSentAt> found = linkShareRepository.findLastMakeupSentAt(
+                List.of(shared.getId(), notShared.getId()));
+
+        // then
+        assertThat(found).containsExactly(new MakeupShareSentAt(shared.getId(), NOW.minusHours(1)));
+    }
+
     @Nested
     @DisplayName("발송 기록 탭 조회")
     class History {
@@ -179,7 +201,7 @@ class LinkShareRepositoryIntegrationTest {
                     NOW.minusHours(2));
             request.requestOtherDate(NOW.minusHours(1));
             request.resend(List.of(new MakeupCandidate(NOW.toLocalDate().plusDays(5), LocalTime.of(20, 0),
-                    LocalTime.of(21, 30))), NOW.minusMinutes(30));
+                    LocalTime.of(21, 30))), NOW.minusMinutes(30), null);
             LinkShare newShare = sent(ShareKind.MAKEUP, ShareSourceType.MAKEUP_REQUEST, request.getId(), NOW);
             em.flush();
 

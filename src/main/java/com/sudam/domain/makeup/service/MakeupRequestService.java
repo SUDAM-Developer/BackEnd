@@ -17,6 +17,8 @@ import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SessionCancelService;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +49,7 @@ public class MakeupRequestService {
     private final MakeupRequestRepository makeupRequestRepository;
     private final LessonCalendar lessonCalendar;
     private final SessionCancelService sessionCancelService;
+    private final LinkShareRepository linkShareRepository;
     private final Clock clock;
 
     /***
@@ -101,7 +104,7 @@ public class MakeupRequestService {
         return new CreateMakeupResponse(request.getId(), canceledSessionId);
     }
 
-    // 다른 날짜 요청 · 후보가 모두 지난 보강 요청에 새 후보를 보낸다. 카톡 공유는 같은 요청 ID로 다시 부른다.
+    // '보강 답변 확인' 대상인 보강 요청에 새 후보를 보낸다. 카톡 공유는 같은 요청 ID로 다시 부른다.
     @Transactional
     public void resend(Long teacherId, Long tutoringId, Long makeupRequestId, List<CandidateRequest> candidates) {
         // 1. 요청 조회: 없거나 삭제된 과외 · 다른 과외 · 남의 과외 요청이면 MAKEUP404_2.
@@ -120,8 +123,12 @@ public class MakeupRequestService {
         LocalDateTime now = LocalDateTime.now(clock);
         validateCandidates(teacherId, lesson, candidates, now.toLocalDate());
 
-        // 4. 교체: 다시 보낼 수 있는 상태인지는 엔티티가 검사한다.
-        request.resend(toCandidates(lesson, candidates), now);
+        // 4. 교체: '보강 답변 확인' 대상(다른 날짜 요청 · 후보 모두 지남 · 카톡 48시간 무응답)인지는 엔티티가 검사한다.
+        LocalDateTime lastSharedAt = linkShareRepository.findLastMakeupSentAt(List.of(makeupRequestId)).stream()
+                .findFirst()
+                .map(MakeupShareSentAt::sentAt)
+                .orElse(null);
+        request.resend(toCandidates(lesson, candidates), now, lastSharedAt);
     }
 
     // 후보마다 휴강한 회차의 수업 길이로 종료 시각을 정한다.

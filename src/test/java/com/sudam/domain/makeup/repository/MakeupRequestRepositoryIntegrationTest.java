@@ -33,7 +33,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 학생 상세가 쓰는 과외별 조회를 실제 MySQL로 확인한다. 과외 범위(다른 과외 행이 섞이지 않음)는 권한 경계라
+ * 학생 상세가 쓰는 과외별 조회와 홈 '보강 답변 확인'이 쓰는 선생님별 조회를 실제 MySQL로 확인한다. 과외 범위(다른 과외 행이 섞이지 않음)는 권한 경계라
  * Mock으로는 확인할 수 없다. 각 테스트는 롤백되어 데이터를 남기지 않는다.
  */
 @DataJpaTest
@@ -50,6 +50,7 @@ class MakeupRequestRepositoryIntegrationTest {
     @Autowired private MakeupRequestRepository makeupRequestRepository;
     @Autowired private ParticipantRepository participantRepository;
 
+    private TeacherProfile teacher;
     private Tutoring tutoringA;
     private Tutoring tutoringB;
     private Participant parentA;
@@ -57,7 +58,7 @@ class MakeupRequestRepositoryIntegrationTest {
     @BeforeEach
     void setUp() {
         User user = em.persist(User.createTeacher(Provider.KAKAO, "detail-it", "detail-it@sudam.app"));
-        TeacherProfile teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
+        teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
         tutoringA = em.persist(tutoring(teacher, "윤서아"));
         tutoringB = em.persist(tutoring(teacher, "김하린"));
         parentA = em.persist(Participant.createParent(tutoringA, ParticipantLabel.MOTHER, "01000000002"));
@@ -93,6 +94,38 @@ class MakeupRequestRepositoryIntegrationTest {
         assertThat(Hibernate.isInitialized(loadedSelected.getMakeupSession())).isTrue();
         assertThat(loadedSelected.getMakeupSession().getSessionDate()).isEqualTo(NOW.toLocalDate().plusDays(3));
         assertThat(sentOnly).extracting(MakeupRequest::getId).containsExactly(sentA.getId());
+    }
+
+    @Test
+    @DisplayName("선생님의 선택 대기 · 다른 날짜 요청만 주고, 확정 · 삭제된 과외 · 다른 선생님의 요청은 뺀다")
+    void 선생님의_진행_중_보강_요청() {
+        // given — A: SENT · OTHER_DATE_REQUESTED · SELECTED, B(삭제): SENT, 다른 선생님: SENT
+        MakeupRequest sentA = em.persist(send(tutoringA, 1));
+        MakeupRequest otherDateA = send(tutoringA, 2);
+        otherDateA.requestOtherDate(NOW.minusHours(2));
+        em.persist(otherDateA);
+        MakeupRequest selectedA = send(tutoringA, 3);
+        Session makeupSession = em.persist(
+                Session.scheduleMakeup(tutoringA, NOW.toLocalDate().plusDays(3), LocalTime.of(20, 0),
+                        LocalTime.of(21, 30)));
+        selectedA.select(parentA, makeupSession, NOW.minusHours(1));
+        em.persist(selectedA);
+        em.persist(send(tutoringB, 4));
+        tutoringB.delete(NOW);
+        User otherUser = em.persist(User.createTeacher(Provider.KAKAO, "detail-it-2", "detail-it-2@sudam.app"));
+        TeacherProfile otherTeacher = em.persist(TeacherProfile.create(otherUser, "박지후", List.of(Subject.MATH), null));
+        em.persist(send(em.persist(tutoring(otherTeacher, "이도윤")), 5));
+        em.flush();
+        em.clear();
+
+        // when
+        List<MakeupRequest> found = makeupRequestRepository.findOpenOfTeacher(teacher.getId());
+
+        // then
+        assertThat(found).extracting(MakeupRequest::getId)
+                .containsExactlyInAnyOrder(sentA.getId(), otherDateA.getId());
+        assertThat(found).allSatisfy(request ->
+                assertThat(Hibernate.isInitialized(request.getCanceledSession())).isTrue());
     }
 
     @Test
