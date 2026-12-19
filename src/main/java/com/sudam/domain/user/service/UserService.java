@@ -10,7 +10,10 @@ import com.sudam.domain.payment.dto.response.PaymentSummary;
 import com.sudam.domain.payment.enums.IntroState;
 import com.sudam.domain.payment.enums.SubscriptionState;
 import com.sudam.domain.payment.service.PaymentSummaryReader;
+import com.sudam.domain.push.repository.PushTokenRepository;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
+import com.sudam.domain.share.enums.ShareStatus;
+import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
@@ -71,6 +74,8 @@ public class UserService {
     private final CurriculumRepository curriculumRepository;
     private final WithdrawalDataPurger withdrawalDataPurger;
     private final InvoiceRepository invoiceRepository;
+    private final LinkShareRepository linkShareRepository;
+    private final PushTokenRepository pushTokenRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     /***
@@ -236,12 +241,18 @@ public class UserService {
     }
 
     /***
-     * 함수 기능: 설정 화면 정보를 조회한다. 프로필 · 로그인 수단만 DB 값이고 나머지는 고정 기본값이다.
+     * 함수 기능: 설정 화면 정보를 조회한다. 알림의 발송 건수는 공유 기록, 알림 상태는 푸시 토큰에서 읽는다.
      * @throws UserException 프로필이 없는 경우
      */
     public SettingsResponse getSettings(Long userId) {
         TeacherProfile profile = findProfile(userId);
-        return SettingsResponse.from(profile, profile.getUser().getProvider(), paymentSummaryReader.summarize(profile));
+        SettingsResponse.Notification notification = SettingsResponse.Notification.builder()
+                .sentCount(Math.toIntExact(linkShareRepository.countByTeacherIdAndStatusIn(
+                        userId, EnumSet.of(ShareStatus.SENT, ShareStatus.VIEWED))))
+                .pushEnabled(pushTokenRepository.existsByUserIdAndRevokedAtIsNull(userId))
+                .build();
+        return SettingsResponse.from(profile, profile.getUser().getProvider(), paymentSummaryReader.summarize(profile),
+                notification);
     }
 
     // 온보딩 상태 = 필수 약관 전부 동의 여부 → 프로필 존재 여부 → 가입 단계 선택 여부 순으로 판단한다.

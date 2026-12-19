@@ -13,6 +13,9 @@ public interface PushTokenRepository extends JpaRepository<PushToken, Long> {
     // 발송 대상: 해제되지 않은 토큰
     List<PushToken> findAllByUserIdAndRevokedAtIsNull(Long userId);
 
+    // 설정 '홈 화면 알림 상태': 해제되지 않은 토큰이 하나라도 있는지
+    boolean existsByUserIdAndRevokedAtIsNull(Long userId);
+
     // 같은 기기 토큰으로 살아 있는 행 (다른 계정 행 해제용, idx_push_tokens_token)
     List<PushToken> findAllByTokenAndRevokedAtIsNull(String token);
 }

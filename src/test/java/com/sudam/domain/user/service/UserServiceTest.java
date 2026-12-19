@@ -10,12 +10,16 @@ import com.sudam.domain.payment.dto.response.PaymentSummary;
 import com.sudam.domain.payment.enums.IntroState;
 import com.sudam.domain.payment.enums.SubscriptionState;
 import com.sudam.domain.payment.service.PaymentSummaryReader;
+import com.sudam.domain.push.repository.PushTokenRepository;
 import com.sudam.domain.schedule.repository.CalendarSubscriptionRepository;
+import com.sudam.domain.share.enums.ShareStatus;
+import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringDraftRepository;
 import com.sudam.domain.user.dto.request.AgreeTermsRequest;
 import com.sudam.domain.user.dto.request.SaveProfileRequest;
 import com.sudam.domain.user.dto.response.MeResponse;
+import com.sudam.domain.user.dto.response.SettingsResponse;
 import com.sudam.domain.user.dto.response.TermsAgreementResponse;
 import com.sudam.domain.user.dto.response.WithdrawalCheckResponse;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -47,6 +51,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.mockito.quality.Strictness;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -99,6 +104,12 @@ class UserServiceTest {
 
     @Mock
     private PaymentSummaryReader paymentSummaryReader;
+
+    @Mock
+    private LinkShareRepository linkShareRepository;
+
+    @Mock
+    private PushTokenRepository pushTokenRepository;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -445,6 +456,50 @@ class UserServiceTest {
         assertThat(response.hasActiveSubscription()).isFalse();
         assertThat(response.hasAvailablePass()).isFalse();
         verify(paymentSummaryReader, never()).summarize(any());
+    }
+
+    @Test
+    @DisplayName("설정 조회: 발송 기록 건수는 SENT · VIEWED 공유 수이고, 해제되지 않은 푸시 토큰이 있으면 알림 켜짐이다")
+    void 설정_조회_알림_값() {
+        // given
+        givenSettingsProfile();
+        given(linkShareRepository.countByTeacherIdAndStatusIn(USER_ID, EnumSet.of(ShareStatus.SENT, ShareStatus.VIEWED)))
+                .willReturn(7L);
+        given(pushTokenRepository.existsByUserIdAndRevokedAtIsNull(USER_ID)).willReturn(true);
+
+        // when
+        SettingsResponse response = userService.getSettings(USER_ID);
+
+        // then
+        assertThat(response.notification().sentCount()).isEqualTo(7);
+        assertThat(response.notification().pushEnabled()).isTrue();
+    }
+
+    @Test
+    @DisplayName("설정 조회: 보낸 공유와 살아 있는 푸시 토큰이 없으면 발송 기록 0건 · 알림 꺼짐이다")
+    void 설정_조회_알림_기본값() {
+        // given
+        givenSettingsProfile();
+        given(linkShareRepository.countByTeacherIdAndStatusIn(USER_ID, EnumSet.of(ShareStatus.SENT, ShareStatus.VIEWED)))
+                .willReturn(0L);
+        given(pushTokenRepository.existsByUserIdAndRevokedAtIsNull(USER_ID)).willReturn(false);
+
+        // when
+        SettingsResponse response = userService.getSettings(USER_ID);
+
+        // then
+        assertThat(response.notification().sentCount()).isZero();
+        assertThat(response.notification().pushEnabled()).isFalse();
+    }
+
+    // 설정 조회의 프로필 · 결제 요약. 알림 값 검증에 필요한 만큼만 깐다.
+    private void givenSettingsProfile() {
+        TeacherProfile profile = TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null);
+        given(teacherProfileRepository.findById(USER_ID)).willReturn(Optional.of(profile));
+        given(paymentSummaryReader.summarize(profile)).willReturn(new PaymentSummary(
+                new PaymentSummary.Intro(IntroState.NONE, null),
+                new PaymentSummary.Passes(0, null, false, List.of()),
+                new PaymentSummary.Subscription(SubscriptionState.NONE, null, false)));
     }
 
     // 청구는 정책 · 스냅샷이 있어야 만들 수 있어, 확인 API가 읽는 값만 깔아 둔 목으로 대신한다.

@@ -215,7 +215,7 @@ GET  /api/v1/users/me                   status 계산(저장 안 함): 필수 �
 POST /api/v1/users/me/terms-agreements  현재 시행 중인(effective_at <= now, code별 최신 version) 필수 약관이 빠지면 USER400_1. 멱등
 POST /api/v1/users/me/profile           이미 있으면 USER409_1. OTHER 포함 시 subjectOther 필수(USER400_2)
 PUT  /api/v1/users/me/profile           없으면 USER404_2. 전체 교체 후 flush로 updated_at 확정
-GET  /api/v1/users/me/settings          알림만 고정 기본값. 소개서 · 이용권 · 구독은 payment의 PaymentSummaryReader가 계산
+GET  /api/v1/users/me/settings          소개서 · 이용권 · 구독은 payment의 PaymentSummaryReader, 알림은 공유 기록 건수 · 푸시 토큰 유무로 계산
 ```
 
 과목은 `Subject` enum이고 `teacher_profiles.subjects` · `tutorings.subjects`는 enum 이름 배열 JSON 컬럼이다. `OTHER`일 때만 각 테이블의 `subject_other`를 쓴다.
