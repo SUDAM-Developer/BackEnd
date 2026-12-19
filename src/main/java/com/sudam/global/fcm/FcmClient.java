@@ -63,12 +63,12 @@ public class FcmClient {
      * @param tokens 보낼 FCM 등록 토큰 (최대 500개)
      * @param title  알림 제목
      * @param body   알림 본문
-     * @return FCM이 UNREGISTERED로 답한 토큰. 없거나 발송하지 못했으면 빈 목록
+     * @return 성공한 기기 수와 FCM이 UNREGISTERED로 답한 토큰. 발송하지 못했으면 성공 0 · 빈 목록
      */
-    public List<String> send(List<String> tokens, String title, String body) {
+    public FcmSendResult send(List<String> tokens, String title, String body) {
         if (messaging == null) {
             log.warn("[FCM 키 없음] FCM_CREDENTIALS_BASE64가 비어 있어 웹 푸시를 보내지 않음");
-            return List.of();
+            return FcmSendResult.notSent();
         }
 
         BatchResponse response;
@@ -83,15 +83,17 @@ public class FcmClient {
         } catch (FirebaseMessagingException | RuntimeException e) {
             // 메시지 검증 실패(IllegalArgumentException) 같은 런타임 예외도 부른 쪽 트랜잭션까지 올리지 않는다.
             log.error("[FCM 발송 실패] tokenCount={}", tokens.size(), e);
-            return List.of();
+            return FcmSendResult.notSent();
         }
 
         // 응답은 보낸 토큰 순서와 같다.
+        int successCount = 0;
         List<String> invalidTokens = new ArrayList<>();
         List<SendResponse> responses = response.getResponses();
         for (int i = 0; i < responses.size(); i++) {
             SendResponse sendResponse = responses.get(i);
             if (sendResponse.isSuccessful()) {
+                successCount++;
                 continue;
             }
             // UNREGISTERED만 '이 토큰으로는 다시 보낼 수 없다'는 뜻이라 해제한다. INVALID_ARGUMENT는 메시지가 틀려도 와서
@@ -103,6 +105,6 @@ public class FcmClient {
                 log.warn("[FCM 토큰 발송 실패] errorCode={}", errorCode);
             }
         }
-        return List.copyOf(invalidTokens);
+        return new FcmSendResult(successCount, List.copyOf(invalidTokens));
     }
 }
