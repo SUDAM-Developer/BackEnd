@@ -151,4 +151,17 @@ class CurriculumRepositoryTest {
         assertThat(deleted).isEqualTo(1);
         assertThat(repository.findByConsultStudentId(student.getId())).isEmpty();
     }
+
+    @Test
+    @DisplayName("상담 학생 기준 잠금 조회는 그 학생의 커리큘럼을 돌려준다")
+    void 상담_학생_잠금_조회() {
+        // given
+        Curriculum curriculum = generated();
+        em.clear();
+
+        // when & then
+        assertThat(repository.findByConsultStudentIdForUpdate(student.getId()))
+                .map(Curriculum::getId).contains(curriculum.getId());
+        assertThat(repository.findByConsultStudentIdForUpdate(-1L)).isEmpty();
+    }
 }

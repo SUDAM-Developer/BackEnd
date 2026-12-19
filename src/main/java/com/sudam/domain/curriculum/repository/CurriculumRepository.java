@@ -17,6 +17,11 @@ public interface CurriculumRepository extends JpaRepository<Curriculum, Long> {
     @Query("select c from Curriculum c where c.id = :id")
     Optional<Curriculum> findByIdForUpdate(@Param("id") Long id);
 
+    // 생성 시작이 고치기와 한 줄로 서도록 상담 학생 기준으로 잠근다 (SELECT … FOR UPDATE).
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Curriculum c where c.consultStudent.id = :consultStudentId")
+    Optional<Curriculum> findByConsultStudentIdForUpdate(@Param("consultStudentId") Long consultStudentId);
+
     // 상담 학생 1명당 1개 (UNIQUE).
     Optional<Curriculum> findByConsultStudentId(Long consultStudentId);
 
