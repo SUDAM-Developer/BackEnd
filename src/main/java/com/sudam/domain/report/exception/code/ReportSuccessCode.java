@@ -15,6 +15,7 @@ public enum ReportSuccessCode implements BaseSuccessCode {
     REPORT_SENT(HttpStatus.OK, "REPORT200_4", "정산 리포트를 보냈습니다."),
     DELIVERIES_FOUND(HttpStatus.OK, "REPORT200_5", "정산 리포트 목록을 조회했습니다."),
     PARENT_REPORT_FOUND(HttpStatus.OK, "REPORT200_6", "정산 리포트를 열었습니다."),
+    COMMENT_REGENERATED(HttpStatus.OK, "REPORT200_7", "정산 리포트 코멘트 초안을 다시 만들었습니다."),
     ;
 
     private final HttpStatus status;

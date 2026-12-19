@@ -3,14 +3,22 @@ package com.sudam.domain.record.service;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.record.dto.request.SaveRecordRequest;
 import com.sudam.domain.record.dto.request.SaveRecordRequest.ProgressRequest;
+import com.sudam.domain.record.dto.request.UpdateRecordRequest;
 import com.sudam.domain.record.dto.response.SaveRecordResponse;
+import com.sudam.domain.record.dto.response.UpdateRecordResponse;
+import com.sudam.domain.record.entity.SessionProgress;
+import com.sudam.domain.record.entity.SessionRecord;
 import com.sudam.domain.record.enums.HomeworkResult;
 import com.sudam.domain.record.enums.Understanding;
 import com.sudam.domain.record.exception.RecordException;
+import com.sudam.domain.report.entity.SettlementReport;
+import com.sudam.domain.report.entity.SettlementReportProgress;
+import com.sudam.domain.report.service.SettlementReportGenerator;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.LessonCalendar;
+import com.sudam.domain.session.service.SessionCycleReader;
 import com.sudam.domain.settlement.dto.SettlementResult;
 import com.sudam.domain.settlement.service.SettlementService;
 import com.sudam.domain.tutoring.entity.Textbook;
@@ -38,11 +46,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 
 /**
@@ -53,7 +63,7 @@ import static org.mockito.BDDMockito.given;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaConfig.class, ClockConfig.class, LessonCalendar.class, RecordLessonFinder.class,
-        TutoringRecordService.class})
+        TutoringRecordService.class, SettlementReportGenerator.class, SessionCycleReader.class})
 @DisplayName("TutoringRecordService 저장 회차 기록 (MySQL)")
 class TutoringRecordServiceIntegrationTest {
 
@@ -145,6 +155,91 @@ class TutoringRecordServiceIntegrationTest {
                 .isInstanceOf(RecordException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("RECORD409_4");
+    }
+
+    @Test
+    @DisplayName("같은 교재의 진도를 고쳐도 유니크 제약에 걸리지 않고 진도 행이 새 값 1개로 바뀐다")
+    void 기록_수정_같은_교재_진도_교체() {
+        // given: 1주 전 정규 기록 (교재 진도 6~7)
+        Cycle cycle = em.persist(Cycle.open(tutoring, 1, today.minusWeeks(5).atStartOfDay()));
+        Session session = em.persist(Session.completeRegular(tutoring, cycle, schedule, today.minusWeeks(1)));
+        em.persist(SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null));
+        em.persist(SessionProgress.create(session, textbook, 6, 7));
+        clearContext();
+
+        // when
+        tutoringRecordService.update(teacherId, session.getId(), new UpdateRecordRequest(
+                List.of(new ProgressRequest(textbook.getId(), 6, 8)),
+                Understanding.LOW, HomeworkResult.PARTIAL, "8강 예습", null));
+        clearContext();
+
+        // then
+        List<SessionProgress> progress = em.getEntityManager()
+                .createQuery("select p from SessionProgress p where p.session.id = :id", SessionProgress.class)
+                .setParameter("id", session.getId())
+                .getResultList();
+        assertThat(progress).extracting(SessionProgress::getEndPosition).containsExactly(8);
+    }
+
+    @Test
+    @DisplayName("기록 값은 그대로 두고 진도만 고쳐도 기록 행의 수정 시각이 바뀐다")
+    void 기록_수정_진도만_고쳐도_수정_시각_갱신() {
+        // given: 1주 전 정규 기록 (교재 진도 6~7)
+        Cycle cycle = em.persist(Cycle.open(tutoring, 1, today.minusWeeks(5).atStartOfDay()));
+        Session session = em.persist(Session.completeRegular(tutoring, cycle, schedule, today.minusWeeks(1)));
+        SessionRecord record = em.persist(
+                SessionRecord.create(session, Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null));
+        em.persist(SessionProgress.create(session, textbook, 6, 7));
+        clearContext();
+        LocalDateTime before = em.find(SessionRecord.class, record.getId()).getUpdatedAt();
+        clearContext();
+
+        // when: 기록 값은 같고 진도만 6~8로 고친다
+        tutoringRecordService.update(teacherId, session.getId(), new UpdateRecordRequest(
+                List.of(new ProgressRequest(textbook.getId(), 6, 8)),
+                Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null));
+        clearContext();
+
+        // then: 기록 행에 바뀐 값이 없어도 updated_at이 늦어져야 recordChanged 비교에 잡힌다
+        assertThat(em.find(SessionRecord.class, record.getId()).getUpdatedAt()).isAfter(before);
+    }
+
+    @Test
+    @DisplayName("발송 전 리포트가 있는 기록을 고치면 리포트 수행률 · 이해도 · 진도 표가 새 기록 기준으로 바뀐다")
+    void 기록_수정_발송_전_리포트_재계산() {
+        // given: 1사이클 2회차(숙제 DONE · DONE, 진도 1~5 · 6~7)로 정산한 발송 전 리포트 (수행률 100, 진도 1강~7강)
+        Cycle cycle = em.persist(Cycle.open(tutoring, 1, today.minusWeeks(5).atStartOfDay()));
+        Session first = em.persist(Session.completeRegular(tutoring, cycle, schedule, today.minusWeeks(2)));
+        Session second = em.persist(Session.completeRegular(tutoring, cycle, schedule, today.minusWeeks(1)));
+        em.persist(SessionRecord.create(first, Understanding.HIGH, HomeworkResult.DONE, null, null));
+        em.persist(SessionRecord.create(second, Understanding.HIGH, HomeworkResult.DONE, null, null));
+        em.persist(SessionProgress.create(first, textbook, 1, 5));
+        em.persist(SessionProgress.create(second, textbook, 6, 7));
+        cycle.settle(today.minusWeeks(1).atTime(20, 0));
+        SettlementReport report = em.persist(SettlementReport.builder().tutoring(tutoring).cycle(cycle)
+                .completedCount(2).targetCount(2).canceledCount(0).homeworkRate(100).understandingHigh(2).build());
+        em.persist(SettlementReportProgress.create(report, textbook, "1강", "7강", 0));
+        clearContext();
+
+        // when: 2회차를 숙제 NOT_DONE · 이해도 LOW · 진도 6~9로 고친다
+        UpdateRecordResponse response = tutoringRecordService.update(teacherId, second.getId(),
+                new UpdateRecordRequest(List.of(new ProgressRequest(textbook.getId(), 6, 9)),
+                        Understanding.LOW, HomeworkResult.NOT_DONE, null, null));
+        clearContext();
+
+        // then
+        assertThat(response.reportRecalculated()).isTrue();
+        SettlementReport recalculated = em.find(SettlementReport.class, report.getId());
+        assertThat(recalculated.getHomeworkRate()).isEqualTo(50);
+        assertThat(recalculated.getUnderstandingHigh()).isEqualTo(1);
+        assertThat(recalculated.getUnderstandingLow()).isEqualTo(1);
+        List<SettlementReportProgress> rows = em.getEntityManager()
+                .createQuery("select p from SettlementReportProgress p where p.report.id = :id",
+                        SettlementReportProgress.class)
+                .setParameter("id", report.getId())
+                .getResultList();
+        assertThat(rows).extracting(SettlementReportProgress::getStartLabel, SettlementReportProgress::getEndLabel)
+                .containsExactly(tuple("1강", "9강"));
     }
 
     private SaveRecordRequest sessionRequest(Long sessionId) {

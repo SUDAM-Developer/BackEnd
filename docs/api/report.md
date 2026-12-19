@@ -13,11 +13,13 @@
   "items": [
     {
       "reportId": 22, "tutoringId": 4, "studentName": "박지후", "settlementMonth": "2026-09",
+      "period": { "startDate": "2026-09-14", "endDate": "2026-09-30" },
       "status": "SENT", "sentAt": "2026-10-01T09:20:00", "viewedAt": "2026-10-01T21:05:00",
       "createdAt": "2026-09-30T21:00:00"
     },
     {
       "reportId": 21, "tutoringId": 3, "studentName": "윤서아", "settlementMonth": "2026-09",
+      "period": { "startDate": "2026-09-01", "endDate": "2026-09-27" },
       "status": "GENERATED", "sentAt": null, "viewedAt": null, "createdAt": "2026-09-29T20:00:00"
     }
   ]
@@ -25,8 +27,9 @@
 ```
 
 - `settlementMonth`: 정산 월(`YYYY-MM`). 사이클 첫 인정 회차의 월이다. 사이클은 직전 정산 순간에 열려 시작 시각이 앞 달일 수 있으므로 시작 시각이 아니라 첫 인정 회차를 기준으로 한다. 인정 회차가 없으면 사이클 시작월.
+- `period`: 사이클 기간. 리포트 조회의 `period`와 같은 기준 · 모양(사이클 인정 회차의 첫 · 마지막 수업일, `{ startDate, endDate }`)이며 저장하지 않고 조회 때 계산한다. 인정 회차가 없는 사이클(데이터 이상)이면 `null`.
 - `status`: 발송 확인(`POST /send`) 전 `GENERATED`, 후 `SENT` ("보냄" 표시). `sentAt`: 첫 발송 확인 시각, 보내지 않았으면 `null`.
-- `viewedAt`: 첫 열람 시각(`settlement_report_views.first_viewed_at`). 학부모가 둘이면 먼저 연 시각. 열람 기록이 없으면 `null` (UT 시점에는 학부모 열람 API가 없어 항상 `null`).
+- `viewedAt`: 학부모가 리포트 링크(`GET /api/v1/links/{token}/reports/{reportId}`)를 처음 연 시각(`settlement_report_views.first_viewed_at`). 학부모가 둘이면 먼저 연 시각. 아직 열지 않았으면 `null`.
 - `createdAt`: 리포트를 만든 시각 (정산 시각).
 - 리포트가 없으면 `items`는 `[]`.
 
@@ -69,24 +72,36 @@
 
 ```json
 {
-  "comment": "이번 달 서아는 리딩튜터 중급 Unit 1부터 16까지 …",
+  "comment": "9월에는 장문 독해에서 큰 변화가 있었습니다. …",
   "commentSource": "AI_DRAFT",
   "reviewed": false,
   "aiStatus": "DONE",
-  "softenedSentences": []
+  "softenedSentences": [
+    { "original": "관계사에서 자주 틀림", "softened": "문법은 관계사 단원에서 실수가 잦았지만 …" }
+  ],
+  "memoCount": 3,
+  "recordChanged": false
 }
 ```
 
-- `comment` · `commentSource`: 코멘트가 아직 없으면 둘 다 `null`. `commentSource`가 `AI_DRAFT`면 'AI 초안' 배지. 선생님이 저장하면 `TEACHER` (`AI_EDITED`는 AI 기능과 함께).
-- `reviewed`: 선생님이 코멘트를 확인했는지. `false`면 발송할 수 없다.
-- `aiStatus` · `softenedSentences`: AI 기능 전이라 자리만 있다. `aiStatus`는 `commentSource`가 `AI_DRAFT`일 때만 `DONE`이고 그 외 `null`, `softenedSentences`는 항상 `[]` (UT에서 '부드럽게 만든 문장'은 숨김).
-- UT에서는 AI 생성을 빼므로 실제 정산으로 만든 리포트는 코멘트가 `null`이고, 시드 리포트에만 AI 초안이 들어 있다.
+- `comment` · `commentSource`: 코멘트가 아직 없으면 둘 다 `null`. `commentSource`는 `AI_DRAFT`(AI 초안 그대로, 'AI 초안' 배지) · `AI_EDITED`(AI 초안을 고침) · `TEACHER`(AI 초안 없이 직접 씀).
+- `reviewed`: 선생님이 코멘트를 확인했는지. `false`면 발송할 수 없다. AI 초안이 새로 들어오면 `false`로 돌아간다.
+- `aiStatus`: AI 초안 생성 상태.
+    - `PENDING` 생성 중 → 코멘트 칸 스켈레톤. 마지막 변경에서 1분이 지나도 `PENDING`이면 멈춘 생성으로 보고 `FAILED`로 응답한다.
+    - `DONE` 완료 · `FAILED` 실패 → 빈칸 + 직접 작성 안내 · `SKIPPED` 기록이 부족해(관찰 메모 0건 + 진도 없음) 만들지 않음 → `FAILED`와 같은 화면.
+- `softenedSentences`: AI가 부드럽게 바꾼 문장 `[{ original: 관찰 메모의 해당 부분, softened: 초안 문장 }]`. 선생님만 본다. 없으면 `[]`. `original`의 학생 이름은 '학생'으로 가려져 있다.
+- `memoCount`: 이 사이클 인정 회차 기록의 관찰 메모 수(공백 제외). `0`이면 '짧은 초안 + 안내'.
+- `recordChanged`: `true`면 '기록이 바뀌었어요' + [초안 다시 만들기]. 발송 전이고 사이클 기록의 가장 늦은 수정 시각이 마지막 초안 생성 시각보다 늦을 때. 초안을 만든 적 없거나(시드 포함) 보낸 리포트는 항상 `false`.
 
 에러: 없거나 남의 리포트 `REPORT404_1`.
 
+**AI 초안 자동 생성** — 정산으로 리포트가 생기면 기록 저장이 커밋된 뒤 비동기로 초안을 만든다(기록 저장 응답은 기다리지 않음). 그동안 `aiStatus`는 `PENDING`이라 프론트는 코멘트 조회를 다시 불러 결과를 확인한다. 기록이 부족하면 처음부터 `SKIPPED`. 생성 중에 선생님이 코멘트를 먼저 저장하면 AI 결과는 버린다. 학생 이름 · 연락처는 AI에 보내지 않는다.
+
 ### 코멘트 저장 · 확인 — `PUT /api/v1/reports/{reportId}/comment` (`200`, `REPORT200_3`)
 
-코멘트를 저장하고 확인 처리한다. 출처는 `TEACHER`가 된다. 응답은 코멘트 조회와 같다.
+코멘트를 저장하고 확인 처리한다. 출처는 AI 초안 원본과 비교해 정한다: 초안 그대로면 `AI_DRAFT`, 다르면 `AI_EDITED`, AI 초안이 없었으면 `TEACHER`. 응답은 코멘트 조회와 같다.
+
+- [코멘트를 확인했어요]만 누를 때도 이 API를 부른다. 이때 `text`는 화면의 글을 **손대지 않고**(앞뒤 공백 · 줄바꿈 포함) 보낸다. 글자가 하나라도 다르면 `AI_EDITED`가 된다.
 
 ```json
 { "text": "이번 달 서아는 …" }
@@ -102,6 +117,21 @@
 | 없거나 남의 리포트 | 404 | `REPORT404_1` |
 | 이미 보낸 리포트 (발송 후 내용 고정) | 409 | `REPORT409_1` |
 
+### 코멘트 초안 다시 만들기 — `POST /api/v1/reports/{reportId}/comment/draft` (`200`, `REPORT200_7`)
+
+T-14 [초안 다시 만들기]. 지금 기록으로 AI 초안을 새로 만들어 코멘트를 덮어쓴다. 요청 본문 없음. 응답은 코멘트 조회와 같다.
+
+- 동기 API라 최대 약 25초 걸린다. 그동안 버튼을 잠그고 로딩을 보여 준다 (코멘트 칸 스켈레톤은 자동 생성 중에만).
+- 성공: 출처 `AI_DRAFT`, `reviewed: false`(다시 확인해야 발송), `recordChanged: false`. 선생님이 고친 내용은 사라진다.
+- 기록이 여전히 부족하면(관찰 메모 0건 + 진도 없음) AI를 부르지 않고 코멘트는 그대로, `aiStatus: SKIPPED`.
+- 생성 중(`PENDING`)에도 부를 수 있다 (멈춘 생성에서 빠져나오는 길). 동시에 두 번 부르면 나중에 끝난 초안이 남는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 없거나 남의 리포트 | 404 | `REPORT404_1` |
+| 이미 보낸 리포트 | 409 | `REPORT409_1` |
+| AI 실패 · 시간 초과 · 응답 해석 실패 (리포트는 그대로) | 503 | `AI503_1` |
+
 ### 발송 확인 — `POST /api/v1/reports/{reportId}/send` (`200`, `REPORT200_4`)
 
 프론트가 카카오톡 공유 창을 띄운 **뒤** 호출한다. 리포트를 `SENT`로 바꾸고 발송 방법은 `KAKAO_SHARE`로 남긴다. 요청 본문 없음. 같은 리포트로 만든 REQUESTED 공유(`POST /shares`, `SETTLEMENT_REPORT`)도 함께 `SENT`(`sent_via: MANUAL`)로 바꾼다. 카카오 웹훅은 UT 이후.
@@ -115,6 +145,6 @@
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 없거나 남의 리포트 | 404 | `REPORT404_1` |
-| 코멘트 확인 전 (`reviewed: false`) | 409 | `REPORT409_2` |
+| 코멘트 확인 전 (`reviewed: false`, AI 초안을 다시 만들었거나 기록 수정으로 확인이 해제된 경우 포함) | 409 | `REPORT409_2` |
 
 ---

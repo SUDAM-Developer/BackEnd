@@ -170,6 +170,37 @@ class RecordLessonFinderTest {
         assertRecordError(ref, "RECORD409_4");
     }
 
+    @Test
+    @DisplayName("기록 화면은 sessionId로 연 기록한 회차를 정산 여부와 상관없이 수정 모드로 돌려준다")
+    void 기록_화면_기록한_회차() {
+        // given
+        LessonRef ref = LessonRef.ofSession(SESSION_ID);
+        LessonSlot recorded = makeup(WEDNESDAY, SessionStatus.COMPLETED);
+        given(lessonCalendar.findLesson(tutoring, ref)).willReturn(Optional.of(recorded));
+
+        // when
+        LessonSlot lesson = recordLessonFinder.findForForm(tutoring, ref);
+
+        // then
+        assertThat(lesson).isEqualTo(recorded);
+        // 정산된 날짜여도 수정 모드로 열어야 하므로 정산 검사를 하지 않는다.
+        then(sessionRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("기록 화면도 휴강한 회차면 find와 같이 RECORD409_3")
+    void 기록_화면_휴강_회차() {
+        // given
+        LessonRef ref = LessonRef.ofSession(SESSION_ID);
+        given(lessonCalendar.findLesson(tutoring, ref)).willReturn(Optional.of(makeup(WEDNESDAY, SessionStatus.CANCELED)));
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.findForForm(tutoring, ref))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD409_3");
+    }
+
     // 정산한 사이클이 없으면(null) 집계 쿼리 결과가 비어 있다.
     private void givenLastSettledDate(LocalDate lastSettledDate) {
         List<TutoringLastSettledDate> rows = lastSettledDate == null
