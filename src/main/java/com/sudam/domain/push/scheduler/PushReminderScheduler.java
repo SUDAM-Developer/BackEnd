@@ -15,6 +15,7 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
  * 선생님 스케줄 알림 (#163). 발송 기록 테이블이 없어 시간 창으로 중복을 막는다.
  * 그래서 실행 시각에 서버가 꺼져 있으면 그 창의 알림은 놓치고, 서버가 여러 대면 중복으로 보낸다 (지금은 1대 기준).
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PushReminderScheduler {
@@ -72,8 +74,14 @@ public class PushReminderScheduler {
                 .filter(slot -> slot.status() == SessionStatus.SCHEDULED && slot.endTime() != null)
                 // 종료 시각이 (from, to] 안인 회차만 골라 sendRecordReminder로 넘긴다.
                 .filter(slot -> endsWithin(slot, from, to))
-                .forEach(slot -> sendRecordReminder(slot, tutoringById.get(slot.tutoringId()),
-                        timelines.get(slot.tutoringId())));
+                .forEach(slot -> {
+                    // 한 건이 실패해도 같은 창의 다른 선생님 알림은 보낸다.
+                    try {
+                        sendRecordReminder(slot, tutoringById.get(slot.tutoringId()), timelines.get(slot.tutoringId()));
+                    } catch (RuntimeException e) {
+                        log.warn("[기록 알림 실패] tutoringId={}, date={}", slot.tutoringId(), slot.date(), e);
+                    }
+                });
     }
 
     // 끝난 미기록 회차의 N회차를 기록 화면과 같은 계산으로 구해 그 과외 선생님께 기록 알림을 보낸다.
@@ -108,12 +116,23 @@ public class PushReminderScheduler {
         invoices.stream()
                 .filter(invoice -> hasLessonTomorrow.contains(invoice.getTutoring().getId()))
                 .forEach(invoice -> {
-                    Tutoring tutoring = invoice.getTutoring();
-                    pushNotificationService.unpaidReminder(tutoring.getTeacher().getId(),
-                            tutoring.getStudentName(), invoice.displayName());
-                    // 보낸 뒤 기록한다. 기록이 실패하면 다음 날 다시 갈 수 있다.
-                    invoiceService.markReminderSent(invoice.getId());
+                    try {
+                        sendUnpaidReminder(invoice);
+                    } catch (RuntimeException e) {
+                        log.warn("[미입금 알림 실패] invoiceId={}", invoice.getId(), e);
+                    }
                 });
+    }
+
+    // 청구당 1회라 실제로 간 경우에만 기록한다. 토큰 · FCM 키가 없거나 발송이 모두 실패하면 다음 날 다시 시도한다.
+    private void sendUnpaidReminder(Invoice invoice) {
+        Tutoring tutoring = invoice.getTutoring();
+        boolean delivered = pushNotificationService.unpaidReminder(tutoring.getTeacher().getId(),
+                tutoring.getStudentName(), invoice.displayName());
+        if (delivered) {
+            // 보낸 뒤 기록한다. 기록이 실패하면 다음 날 다시 갈 수 있다.
+            invoiceService.markReminderSent(invoice.getId());
+        }
     }
 
     // 매일 09:00, 이틀 전에 만들고 아직 보내지 않은 정산 리포트마다 재알림을 보낸다 (Figma T-13, 생성 날짜 창이라 1회).
@@ -122,8 +141,14 @@ public class PushReminderScheduler {
         LocalDate createdOn = LocalDate.now(clock).minusDays(2);
         settlementReportRepository.findCreatedBetween(ReportStatus.GENERATED,
                         createdOn.atStartOfDay(), createdOn.plusDays(1).atStartOfDay())
-                .forEach(report -> pushNotificationService.reportUnsent(
-                        report.getTutoring().getTeacher().getId(), report.getTutoring().getStudentName()));
+                .forEach(report -> {
+                    try {
+                        pushNotificationService.reportUnsent(
+                                report.getTutoring().getTeacher().getId(), report.getTutoring().getStudentName());
+                    } catch (RuntimeException e) {
+                        log.warn("[리포트 재알림 실패] reportId={}", report.getId(), e);
+                    }
+                });
     }
 
     private static boolean endsWithin(LessonSlot slot, LocalDateTime from, LocalDateTime to) {

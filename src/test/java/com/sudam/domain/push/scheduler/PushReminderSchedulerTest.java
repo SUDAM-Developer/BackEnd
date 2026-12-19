@@ -132,16 +132,61 @@ class PushReminderSchedulerTest {
             givenInvoice();
             given(invoice.getId()).willReturn(300L);
             given(invoice.displayName()).willReturn("이번 8회차");
-            LocalDate tomorrow = TODAY.plusDays(1);
-            given(lessonCalendar.lessonsOf(List.of(tutoring), tomorrow, tomorrow))
-                    .willReturn(List.of(slot(tomorrow, LocalTime.of(19, 0), SessionStatus.SCHEDULED)));
+            givenLessonTomorrow();
+            given(pushNotificationService.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차")).willReturn(true);
 
             // when
             schedulerAt(TODAY.atTime(9, 0)).sendUnpaidReminders();
 
             // then
-            then(pushNotificationService).should().unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차");
             then(invoiceService).should().markReminderSent(300L);
+        }
+
+        @Test
+        @DisplayName("실제로 보내지 못하면(토큰 · FCM 키 없음, 발송 실패) 기록하지 않아 다음 날 다시 보낸다")
+        void 못_보냄() {
+            // given
+            givenInvoice();
+            given(invoice.displayName()).willReturn("이번 8회차");
+            givenLessonTomorrow();
+            given(pushNotificationService.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차")).willReturn(false);
+
+            // when
+            schedulerAt(TODAY.atTime(9, 0)).sendUnpaidReminders();
+
+            // then
+            then(invoiceService).should(never()).markReminderSent(any());
+        }
+
+        @Test
+        @DisplayName("한 청구에서 예외가 나도 다음 청구는 보내고 기록한다")
+        void 한_건_실패() {
+            // given
+            Invoice next = mock(Invoice.class);
+            given(invoice.getTutoring()).willReturn(tutoring);
+            given(next.getTutoring()).willReturn(tutoring);
+            given(invoiceRepository.findUnpaidReminderTargets(InvoiceStatus.PENDING, TutoringStatus.ACTIVE,
+                    ReportStatus.SENT)).willReturn(List.of(invoice, next));
+            given(invoice.displayName()).willReturn("지난 8회차");
+            given(next.getId()).willReturn(301L);
+            given(next.displayName()).willReturn("이번 8회차");
+            givenLessonTomorrow();
+            given(pushNotificationService.unpaidReminder(TEACHER_ID, "윤서아", "지난 8회차"))
+                    .willThrow(new IllegalStateException("boom"));
+            given(pushNotificationService.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차")).willReturn(true);
+
+            // when
+            schedulerAt(TODAY.atTime(9, 0)).sendUnpaidReminders();
+
+            // then
+            then(invoiceService).should().markReminderSent(301L);
+            then(invoiceService).should(never()).markReminderSent(300L);
+        }
+
+        private void givenLessonTomorrow() {
+            LocalDate tomorrow = TODAY.plusDays(1);
+            given(lessonCalendar.lessonsOf(List.of(tutoring), tomorrow, tomorrow))
+                    .willReturn(List.of(slot(tomorrow, LocalTime.of(19, 0), SessionStatus.SCHEDULED)));
         }
 
         @Test

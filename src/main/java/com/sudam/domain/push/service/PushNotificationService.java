@@ -60,9 +60,9 @@ public class PushNotificationService {
         send(teacherId, studentName + " 학생 수업이 끝났어요 · 잊기 전에 " + noInCycle + "회차를 기록해 두세요");
     }
 
-    // 예: 민준 이번 8회차 교육비가 아직 확인되지 않았어요
-    public void unpaidReminder(Long teacherId, String studentName, String invoiceName) {
-        send(teacherId, studentName + " " + invoiceName
+    // 예: 민준 이번 8회차 교육비가 아직 확인되지 않았어요. 청구당 1회라 실제로 갔는지(true)를 돌려준다.
+    public boolean unpaidReminder(Long teacherId, String studentName, String invoiceName) {
+        return send(teacherId, studentName + " " + invoiceName
                 + " 교육비가 아직 확인되지 않았어요 · 수입 탭에서 카톡으로 다시 안내할 수 있어요");
     }
 
@@ -71,9 +71,9 @@ public class PushNotificationService {
         send(teacherId, studentName + " 정산 리포트를 아직 보내지 않았어요 · 리포트 탭에서 보낼 수 있어요");
     }
 
-    private void send(Long teacherId, String body) {
+    private boolean send(Long teacherId, String body) {
         // TeacherProfile.id는 @MapsId로 users.id와 같다.
-        pushSendService.send(teacherId, TITLE, body);
+        return pushSendService.send(teacherId, TITLE, body);
     }
 
     private static String honorific(ParticipantLabel label) {

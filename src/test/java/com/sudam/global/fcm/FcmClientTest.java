@@ -52,7 +52,7 @@ class FcmClientTest {
     }
 
     @Test
-    @DisplayName("UNREGISTERED 토큰만 무효로 돌려주고, INVALID_ARGUMENT · FCM 전용 코드가 없는 실패(null)는 해제하지 않는다")
+    @DisplayName("성공 수를 세고 UNREGISTERED 토큰만 무효로 돌려주며, INVALID_ARGUMENT · FCM 전용 코드가 없는 실패(null)는 해제하지 않는다")
     void UNREGISTERED만_무효() throws Exception {
         // given
         // 응답 mock은 다른 stub 안에서 만들면 Mockito가 막으므로 먼저 만든다.
@@ -63,38 +63,40 @@ class FcmClientTest {
         given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(batch);
 
         // when
-        List<String> invalidTokens = client.send(TOKENS, "제목", "본문");
+        FcmSendResult result = client.send(TOKENS, "제목", "본문");
 
         // then
-        assertThat(invalidTokens).containsExactly("token-b");
+        assertThat(result.successCount()).isEqualTo(1);
+        assertThat(result.isDelivered()).isTrue();
+        assertThat(result.invalidTokens()).containsExactly("token-b");
     }
 
     @Test
-    @DisplayName("발송 중 런타임 예외가 나도 던지지 않고 빈 목록을 돌려준다")
+    @DisplayName("발송 중 런타임 예외가 나도 던지지 않고 보내지 못함(성공 0)을 돌려준다")
     void 런타임_예외() throws Exception {
         // given
         given(messaging.sendEachForMulticast(any(MulticastMessage.class)))
                 .willThrow(new IllegalStateException("boom"));
 
         // when & then
-        assertThat(client.send(TOKENS, "제목", "본문")).isEmpty();
+        assertThat(client.send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
     }
 
     @Test
-    @DisplayName("FCM 호출이 실패해도 던지지 않고 빈 목록을 돌려준다")
+    @DisplayName("FCM 호출이 실패해도 던지지 않고 보내지 못함(성공 0)을 돌려준다")
     void FCM_호출_실패() throws Exception {
         // given
         given(messaging.sendEachForMulticast(any(MulticastMessage.class)))
                 .willThrow(mock(FirebaseMessagingException.class));
 
         // when & then
-        assertThat(client.send(TOKENS, "제목", "본문")).isEmpty();
+        assertThat(client.send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
     }
 
     @Test
-    @DisplayName("키가 없으면 FCM을 부르지 않고 빈 목록을 돌려준다")
+    @DisplayName("키가 없으면 FCM을 부르지 않고 보내지 못함(성공 0)을 돌려준다")
     void 키_없음() {
         // when & then
-        assertThat(new FcmClient((FirebaseMessaging) null).send(TOKENS, "제목", "본문")).isEmpty();
+        assertThat(new FcmClient((FirebaseMessaging) null).send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
     }
 }

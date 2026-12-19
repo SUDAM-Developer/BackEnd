@@ -14,6 +14,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,14 +101,17 @@ class PushNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("미입금 알림은 학생 이름과 청구 이름으로 보낸다")
+    @DisplayName("미입금 알림은 학생 이름과 청구 이름으로 보내고, 실제로 갔는지를 그대로 돌려준다")
     void 미입금_알림() {
+        // given
+        String body = "윤서아 이번 8회차 교육비가 아직 확인되지 않았어요 · 수입 탭에서 카톡으로 다시 안내할 수 있어요";
+        given(pushSendService.send(TEACHER_ID, TITLE, body)).willReturn(true);
+
         // when
-        service.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차");
+        boolean delivered = service.unpaidReminder(TEACHER_ID, "윤서아", "이번 8회차");
 
         // then
-        then(pushSendService).should().send(TEACHER_ID, TITLE,
-                "윤서아 이번 8회차 교육비가 아직 확인되지 않았어요 · 수입 탭에서 카톡으로 다시 안내할 수 있어요");
+        assertThat(delivered).isTrue();
     }
 
     @Test
