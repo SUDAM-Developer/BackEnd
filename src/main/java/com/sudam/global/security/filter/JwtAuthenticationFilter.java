@@ -2,6 +2,7 @@ package com.sudam.global.security.filter;
 
 import com.sudam.domain.auth.exception.code.AuthErrorCode;
 import com.sudam.domain.auth.exception.AuthException;
+import com.sudam.global.logging.MdcLoggingFilter;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
 import com.sudam.global.security.token.TokenStore;
 import com.sudam.global.security.util.JwtUtil;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -58,6 +60,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 인증에 성공했다면, SecurityContext에 인증 객체를 저장한다.
                 SecurityContextHolder.getContext().setAuthentication(
                         new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+                // 이 요청의 이후 로그 · 완료 로그에 사용자를 남긴다. 비우는 일은 MdcLoggingFilter가 맡는다.
+                MDC.put(MdcLoggingFilter.USER_ID, String.valueOf(principal.getUserId()));
 
             } catch (AuthException e) {
                 SecurityContextHolder.clearContext();
