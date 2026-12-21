@@ -33,10 +33,12 @@ public class ReportCommentGenerationService {
     public void generateAfterSettlement(Long reportId) {
         Optional<ReportCommentInput> input = store.startAuto(reportId);
         if (input.isEmpty()) {
+            log.info("[리포트 코멘트 생성] 자동 생성 건너뜀 (이미 코멘트가 있거나 발송함) reportId={}", reportId);
             return;
         }
         try {
-            store.completeAuto(reportId, draftOf(input.get()));
+            boolean applied = store.completeAuto(reportId, draftOf(input.get()));
+            log.info("[리포트 코멘트 생성] 자동 생성 완료 reportId={}, applied={}", reportId, applied);
         } catch (RuntimeException e) {
             log.warn("[리포트 코멘트 생성] 자동 생성 실패 reportId={}", reportId, e);
             store.failAuto(reportId);

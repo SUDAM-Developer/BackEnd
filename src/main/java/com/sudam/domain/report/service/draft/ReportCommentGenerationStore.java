@@ -71,13 +71,15 @@ public class ReportCommentGenerationStore {
     }
 
     /***
-     * 함수 기능: Ai 코멘트 생성 결과를 저장한다.
+     * 함수 기능: Ai 코멘트 생성 결과를 저장한다. 생성하는 동안 선생님이 코멘트를 먼저 저장했거나 발송했으면 넣지 않는다.
+     * @return 초안을 넣었으면 true
      */
-    public void completeAuto(Long reportId, ReportCommentDraft draft) {
-        settlementReportRepository.findByIdForUpdate(reportId)
-                .filter(SettlementReport::isAwaitingAutoDraft)
-                .ifPresent(report -> report.applyAiDraft(
-                        draft.comment(), draft.softenedSentences(), LocalDateTime.now(clock)));
+    public boolean completeAuto(Long reportId, ReportCommentDraft draft) {
+        Optional<SettlementReport> awaiting = settlementReportRepository.findByIdForUpdate(reportId)
+                .filter(SettlementReport::isAwaitingAutoDraft);
+        awaiting.ifPresent(report -> report.applyAiDraft(
+                draft.comment(), draft.softenedSentences(), LocalDateTime.now(clock)));
+        return awaiting.isPresent();
     }
 
     /***
