@@ -16,10 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 정산 리포트 발송 확인 서비스. 프론트가 카카오톡 공유 창을 띄운 뒤 호출한다.
- * 공유 정보 생성(POST /shares)이 남긴 REQUESTED 공유도 여기서 SENT로 바꾼다. 카카오 웹훅은 UT 이후.
+ * 공유 정보 생성(POST /shares)이 남긴 REQUESTED 공유도 여기서 SENT로 바꾼다. 카카오 공유 웹훅이 오면 확인 없이도 SENT가 된다.
  */
 @Slf4j
 @Service
@@ -52,7 +53,25 @@ public class ReportSendService {
         invoiceRepository.findActiveByReportIdForUpdate(reportId).ifPresent(invoice -> invoice.markNotified(now));
         // 공유 정보를 만들 때 남긴 REQUESTED 공유도 보낸 것으로 바꾼다 (웹훅 전에는 이 확인이 발송 증거다).
         linkShareRecorder.markSentByTeacher(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, reportId, now);
-        log.info("[리포트 발송] reportId={}, tutoringId={}", reportId, report.getTutoring().getId());
+        log.info("[리포트 수동 발송] reportId={}, tutoringId={}", reportId, report.getTutoring().getId());
         return ReportSendResponse.from(report);
+    }
+
+    /***
+     * 함수 기능: 카카오 공유 웹훅이 정산 리포트 전달을 알려 오면 리포트를 SENT로 바꾼다.
+     * @param reportId 정산 리포트 ID
+     * @param sentAt 전송 시각
+     */
+    @Transactional
+    public void markSentByWebhook(Long reportId, LocalDateTime sentAt) {
+        Optional<SettlementReport> found = settlementReportRepository.findByIdForUpdate(reportId);
+        if (found.isEmpty()) {
+            log.warn("[리포트 웹훅 발송] 없는 리포트, reportId={}", reportId);
+            return;
+        }
+        SettlementReport report = found.get();
+        report.markSent(sentAt);
+        invoiceRepository.findActiveByReportIdForUpdate(reportId).ifPresent(invoice -> invoice.markNotified(sentAt));
+        log.info("[리포트 웹훅 발송] reportId={}, tutoringId={}", reportId, report.getTutoring().getId());
     }
 }
