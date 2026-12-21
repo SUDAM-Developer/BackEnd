@@ -121,6 +121,39 @@ class ReportSendServiceTest {
         then(linkShareRecorder).shouldHaveNoInteractions();
     }
 
+    @Test
+    @DisplayName("웹훅으로 코멘트를 확인한 리포트의 전달을 알리면 SENT가 되고 청구에 첫 안내 시각을 남긴다")
+    void 웹훅_발송_성공() {
+        // given
+        report.reviewComment("확인한 코멘트", NOW.minusMinutes(5));
+        Invoice invoice = mock(Invoice.class);
+        given(settlementReportRepository.findByIdForUpdate(REPORT_ID)).willReturn(Optional.of(report));
+        given(invoiceRepository.findActiveByReportIdForUpdate(REPORT_ID)).willReturn(Optional.of(invoice));
+
+        // when
+        reportSendService.markSentByWebhook(REPORT_ID, NOW);
+
+        // then
+        assertThat(report.getStatus()).isEqualTo(ReportStatus.SENT);
+        assertThat(report.getSentAt()).isEqualTo(NOW);
+        then(invoice).should().markNotified(NOW);
+        // 웹훅이 그 공유 기록을 직접 SENT로 바꾸므로 다른 REQUESTED 공유는 건드리지 않는다.
+        then(linkShareRecorder).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("웹훅의 리포트가 없으면 예외 없이 넘어간다")
+    void 웹훅_없는_리포트() {
+        // given
+        given(settlementReportRepository.findByIdForUpdate(REPORT_ID)).willReturn(Optional.empty());
+
+        // when
+        reportSendService.markSentByWebhook(REPORT_ID, NOW);
+
+        // then
+        then(invoiceRepository).shouldHaveNoInteractions();
+    }
+
     private static <T> T withId(T entity, Long id) {
         ReflectionTestUtils.setField(entity, "id", id);
         return entity;

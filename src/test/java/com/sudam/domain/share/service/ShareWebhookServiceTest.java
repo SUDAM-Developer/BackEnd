@@ -2,6 +2,7 @@ package com.sudam.domain.share.service;
 
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
+import com.sudam.domain.report.service.ReportSendService;
 import com.sudam.domain.share.dto.request.KakaoShareWebhookRequest;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
@@ -50,16 +51,18 @@ class ShareWebhookServiceTest {
     private static final String ADMIN_KEY = "admin-key";
     private static final String AUTHORIZATION = "KakaoAK " + ADMIN_KEY;
     private static final Long SHARE_ID = 501L;
+    private static final Long REPORT_ID = 21L;
     private static final KakaoShareWebhookRequest REQUEST =
             new KakaoShareWebhookRequest("DirectChat", "hash-chat-1", SHARE_ID);
 
     @Mock private LinkShareRepository linkShareRepository;
+    @Mock private ReportSendService reportSendService;
 
     private ShareWebhookService shareWebhookService;
 
     @BeforeEach
     void setUp() {
-        shareWebhookService = new ShareWebhookService(linkShareRepository, CLOCK, ADMIN_KEY);
+        shareWebhookService = new ShareWebhookService(linkShareRepository, reportSendService, CLOCK, ADMIN_KEY);
     }
 
     @Test
@@ -77,6 +80,23 @@ class ShareWebhookServiceTest {
         assertThat(share.getSentVia()).isEqualTo(ShareSentVia.WEBHOOK);
         assertThat(share.getSentAt()).isEqualTo(NOW);
         assertThat(share.getChatType()).isEqualTo("DirectChat");
+        // 정산 리포트가 아닌 공유는 원인 데이터를 바꾸지 않는다.
+        then(reportSendService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("정산 리포트 공유의 웹훅이면 공유를 SENT로 바꾸고 그 리포트도 SENT로 바꾼다")
+    void 정산_리포트_웹훅_수신() {
+        // given
+        LinkShare share = share(ShareKind.SETTLEMENT_REPORT, ShareSourceType.REPORT, REPORT_ID);
+        given(linkShareRepository.findById(SHARE_ID)).willReturn(Optional.of(share));
+
+        // when
+        shareWebhookService.receive(AUTHORIZATION, REQUEST);
+
+        // then
+        assertThat(share.getStatus()).isEqualTo(ShareStatus.SENT);
+        then(reportSendService).should().markSentByWebhook(REPORT_ID, NOW);
     }
 
     @ParameterizedTest
@@ -93,7 +113,7 @@ class ShareWebhookServiceTest {
     @DisplayName("서버의 어드민 키 설정이 비어 있으면 'KakaoAK '만 보내도 SHARE401_1이다")
     void 빈_어드민_키_설정() {
         // given
-        ShareWebhookService noKeyService = new ShareWebhookService(linkShareRepository, CLOCK, "");
+        ShareWebhookService noKeyService = new ShareWebhookService(linkShareRepository, reportSendService, CLOCK, "");
 
         // when & then
         assertErrorCode(() -> noKeyService.receive("KakaoAK ", REQUEST), "SHARE401_1");
@@ -120,13 +140,17 @@ class ShareWebhookServiceTest {
     }
 
     private LinkShare lessonUpdateShare() {
+        return share(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L);
+    }
+
+    private LinkShare share(ShareKind kind, ShareSourceType sourceType, Long sourceId) {
         TeacherProfile teacher = TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"),
                 "한서윤", List.of(Subject.ENGLISH), null);
         Tutoring tutoring = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
                 .studentName("윤서아").gradeLevel(9).gradeSchoolYear(2026).build();
         Participant parent = Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01000000002");
-        return LinkShare.request(parent, ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW.minusMinutes(5));
+        return LinkShare.request(parent, kind, sourceType, sourceId, NOW.minusMinutes(5));
     }
 
     private static void assertErrorCode(ThrowingCallable call, String code) {
