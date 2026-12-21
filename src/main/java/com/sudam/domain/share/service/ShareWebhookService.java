@@ -1,6 +1,8 @@
 package com.sudam.domain.share.service;
 
+import com.sudam.domain.report.service.ReportSendService;
 import com.sudam.domain.share.dto.request.KakaoShareWebhookRequest;
+import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.exception.ShareException;
 import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.share.repository.LinkShareRepository;
@@ -22,18 +24,20 @@ public class ShareWebhookService {
     private static final String KAKAO_AK_PREFIX = "KakaoAK ";
 
     private final LinkShareRepository linkShareRepository;
+    private final ReportSendService reportSendService;
     private final Clock clock;
     private final String kakaoAdminKey;
 
-    public ShareWebhookService(LinkShareRepository linkShareRepository, Clock clock,
-                               @Value("${sudam.kakao.admin-key}") String kakaoAdminKey) {
+    public ShareWebhookService(LinkShareRepository linkShareRepository, ReportSendService reportSendService,
+                               Clock clock, @Value("${sudam.kakao.admin-key}") String kakaoAdminKey) {
         this.linkShareRepository = linkShareRepository;
+        this.reportSendService = reportSendService;
         this.clock = clock;
         this.kakaoAdminKey = kakaoAdminKey;
     }
 
     /***
-     * 함수 기능: 어드민 키를 확인하고 웹훅의 공유 기록을 SENT(WEBHOOK)로 바꾼다.
+     * 함수 기능: 어드민 키를 확인하고 웹훅의 공유 기록을 SENT(WEBHOOK)로 바꾼다. 정산 리포트 공유면 리포트도 SENT로 바꾼다.
      * @param authorization Authorization 헤더 (KakaoAK {대표 어드민 키})
      * @param request       웹훅 본문
      */
@@ -44,9 +48,14 @@ public class ShareWebhookService {
             log.warn("[카카오 공유 웹훅] shareId 없음, chatType={}", request.chatType());
             return;
         }
+        LocalDateTime now = LocalDateTime.now(clock);
         linkShareRepository.findById(request.shareId())
                 .ifPresentOrElse(share -> {
-                            share.markSentByWebhook(request.chatType(), request.hashChatId(), LocalDateTime.now(clock));
+                            // 정산 리포트는 전달이 곧 발송이라 리포트도 SENT로 바꾼다.
+                            if (share.getKind() == ShareKind.SETTLEMENT_REPORT) {
+                                reportSendService.markSentByWebhook(share.getSourceId(), now);
+                            }
+                            share.markSentByWebhook(request.chatType(), request.hashChatId(), now);
                             // 카카오가 부르는 요청이라 userId가 없어 shareId가 유일한 단서다. 채팅방 해시값은 남기지 않는다.
                             log.info("[카카오 공유 웹훅] 발송 확인 shareId={}, chatType={}", request.shareId(), request.chatType());
                         },
