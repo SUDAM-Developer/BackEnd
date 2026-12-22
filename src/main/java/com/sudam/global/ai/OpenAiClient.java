@@ -1,5 +1,6 @@
 package com.sudam.global.ai;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
@@ -25,6 +26,8 @@ public class OpenAiClient implements AiClient {
     private static final String BASE_URL = "https://api.openai.com/v1";
     private static final ResponseFormat JSON_OBJECT = new ResponseFormat("json_object");
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    // 이미지 입력에만 쓴다. 모델 기본값은 글자를 잘못 읽거나 이름을 놓치는 일이 잦았다. 텍스트 생성은 기본값 그대로다.
+    private static final String IMAGE_REASONING_EFFORT = "low";
 
     private final RestClient restClient;
     private final String model;
@@ -60,7 +63,7 @@ public class OpenAiClient implements AiClient {
 
     @Override
     public String generate(String systemPrompt, String userPrompt) {
-        return complete(List.of(new RequestMessage("system", systemPrompt), new RequestMessage("user", userPrompt)));
+        return complete(List.of(new RequestMessage("system", systemPrompt), new RequestMessage("user", userPrompt)), null);
     }
 
     @Override
@@ -68,17 +71,17 @@ public class OpenAiClient implements AiClient {
         // 이미지는 URL 대신 data URL(Base64)로 본문에 넣는다. 서버에 따로 올려 두지 않기 위해서다.
         String dataUrl = "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(image);
         return complete(List.of(new RequestMessage("system", systemPrompt),
-                new RequestMessage("user", List.of(ContentPart.image(dataUrl)))));
+                new RequestMessage("user", List.of(ContentPart.image(dataUrl)))), IMAGE_REASONING_EFFORT);
     }
 
     // 키 확인 → JSON 모드 호출 → 첫 번째 choice의 content. 텍스트 · 이미지 입력이 같이 쓴다.
-    private String complete(List<RequestMessage> messages) {
+    private String complete(List<RequestMessage> messages, String reasoningEffort) {
         if (!hasApiKey) {
             log.error("[AI 키 없음] OPENAI_API_KEY가 비어 있어 OpenAI를 호출하지 않음");
             throw new AiException(AiErrorCode.AI_CALL_FAILED);
         }
 
-        ChatRequest request = new ChatRequest(model, messages, JSON_OBJECT);
+        ChatRequest request = new ChatRequest(model, messages, JSON_OBJECT, false, reasoningEffort);
 
         ChatResponse response;
         try {
@@ -107,8 +110,12 @@ public class OpenAiClient implements AiClient {
                 .filter(content -> !content.isBlank());
     }
 
+    // store: 생략하면 OpenAI 프로젝트 설정에 따라 요청 · 응답이 따로 저장될 수 있어 항상 false로 보낸다.
     private record ChatRequest(String model, List<RequestMessage> messages,
-                               @JsonProperty("response_format") ResponseFormat responseFormat) {
+                               @JsonProperty("response_format") ResponseFormat responseFormat,
+                               boolean store,
+                               @JsonInclude(JsonInclude.Include.NON_NULL)
+                               @JsonProperty("reasoning_effort") String reasoningEffort) {
     }
 
     // 요청 메시지. content는 글(String)이거나 이미지 같은 여러 조각(List<ContentPart>)이다.

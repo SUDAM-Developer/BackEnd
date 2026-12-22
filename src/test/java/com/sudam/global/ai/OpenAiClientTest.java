@@ -82,7 +82,8 @@ class OpenAiClientTest {
                     {"role": "system", "content": "시스템 프롬프트"},
                     {"role": "user", "content": "사용자 프롬프트"}
                   ],
-                  "response_format": {"type": "json_object"}
+                  "response_format": {"type": "json_object"},
+                  "store": false
                 }
                 """;
         server.expect(requestTo(CHAT_COMPLETIONS_URL))
@@ -165,7 +166,9 @@ class OpenAiClientTest {
                       {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}
                     ]}
                   ],
-                  "response_format": {"type": "json_object"}
+                  "response_format": {"type": "json_object"},
+                  "store": false,
+                  "reasoning_effort": "low"
                 }
                 """;
         server.expect(requestTo(CHAT_COMPLETIONS_URL))
