@@ -150,4 +150,70 @@ class OpenAiClientTest {
                 .isEqualTo("AI503_1");
         server.verify();
     }
+
+    @Test
+    @DisplayName("이미지 입력은 user content를 image_url 조각 배열로, 이미지를 data URL(Base64)로 보낸다")
+    void 이미지_요청() {
+        // given
+        byte[] image = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        String expectedRequestBody = """
+                {
+                  "model": "test-model",
+                  "messages": [
+                    {"role": "system", "content": "시스템 프롬프트"},
+                    {"role": "user", "content": [
+                      {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}
+                    ]}
+                  ],
+                  "response_format": {"type": "json_object"}
+                }
+                """;
+        server.expect(requestTo(CHAT_COMPLETIONS_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY))
+                .andExpect(content().json(expectedRequestBody, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("""
+                        {"choices": [{"message": {"role": "assistant", "content": "{\\"text\\":\\"어머님: 안녕하세요\\"}"}}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        // when
+        String result = openAiClient.generateFromImage("시스템 프롬프트", image, "image/png");
+
+        // then
+        assertThat(result).isEqualTo("{\"text\":\"어머님: 안녕하세요\"}");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("이미지 입력도 OpenAI가 에러로 응답하면 AI503_1 예외가 발생한다")
+    void 이미지_에러_응답() {
+        // given
+        server.expect(requestTo(CHAT_COMPLETIONS_URL))
+                .andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":{\"message\":\"invalid image\"}}"));
+
+        // when & then
+        assertThatThrownBy(() -> openAiClient.generateFromImage("시스템 프롬프트", new byte[]{1, 2, 3}, "image/png"))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("AI503_1");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("이미지 입력도 API 키가 비어 있으면 OpenAI를 호출하지 않고 AI503_1 예외가 발생한다")
+    void 이미지_API_키_없음() {
+        // given
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer noKeyServer = MockRestServiceServer.bindTo(builder).build();
+        OpenAiClient noKeyClient = new OpenAiClient(builder, "", MODEL);
+
+        // when & then
+        assertThatThrownBy(() -> noKeyClient.generateFromImage("시스템 프롬프트", new byte[]{1, 2, 3}, "image/png"))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("AI503_1");
+        noKeyServer.verify();
+    }
 }

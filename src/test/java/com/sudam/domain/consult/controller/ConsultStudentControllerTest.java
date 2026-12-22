@@ -1,11 +1,13 @@
 package com.sudam.domain.consult.controller;
 
 import com.sudam.domain.consult.dto.request.ConsultStudentRequest;
+import com.sudam.domain.consult.dto.response.ConsultMemoExtractionResponse;
 import com.sudam.domain.consult.dto.response.ConsultStudentResponse;
 import com.sudam.domain.consult.dto.response.ConsultStudentSaveResponse;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.service.ConsultStudentService;
+import com.sudam.domain.consult.service.memo.ConsultMemoExtractionService;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.idempotency.InMemoryIdempotencyStore;
@@ -19,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -28,18 +31,22 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -53,6 +60,7 @@ class ConsultStudentControllerTest {
 
     private static final Long TEACHER_ID = 1L;
     private static final String URL = "/api/v1/consult-students";
+    private static final String MEMO_URL = URL + "/memo-extractions";
     private static final String KEY = "22222222-2222-4222-8222-222222222222";
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 14, 15, 0);
     private static final String BODY = """
@@ -71,6 +79,7 @@ class ConsultStudentControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private InMemoryIdempotencyStore idempotencyStore;
     @MockitoBean private ConsultStudentService consultStudentService;
+    @MockitoBean private ConsultMemoExtractionService consultMemoExtractionService;
 
     @BeforeEach
     void clearStore() {
@@ -174,6 +183,59 @@ class ConsultStudentControllerTest {
         mockMvc.perform(patch(URL + "/13").with(teacher()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONSULT409_1"));
+    }
+
+    @Test
+    @DisplayName("캡처 추출은 multipart 'image' 파트를 서비스에 넘기고 200 · CONSULT200_4로 글을 돌려준다")
+    void 캡처_추출_200() throws Exception {
+        // given
+        MockMultipartFile image = new MockMultipartFile("image", "capture.png", MediaType.IMAGE_PNG_VALUE,
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
+        given(consultMemoExtractionService.extract(argThat(file -> file != null && file.getSize() == 4)))
+                .willReturn(new ConsultMemoExtractionResponse("어머님: 실수가 많아요."));
+
+        // when & then
+        mockMvc.perform(multipart(MEMO_URL).file(image).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("CONSULT200_4"))
+                .andExpect(jsonPath("$.result.text").value("어머님: 실수가 많아요."));
+    }
+
+    @Test
+    @DisplayName("image 파트 없이 보내면 서비스가 null을 받아 400 · CONSULT400_1로 답한다")
+    void 캡처_추출_파트_없음_400() throws Exception {
+        // given
+        given(consultMemoExtractionService.extract(isNull()))
+                .willThrow(new ConsultException(ConsultErrorCode.CAPTURE_IMAGE_INVALID));
+
+        // when & then
+        mockMvc.perform(multipart(MEMO_URL).file(new MockMultipartFile("other", new byte[]{1})).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("CONSULT400_1"));
+    }
+
+    @Test
+    @DisplayName("글자를 못 찾으면 400 · CONSULT400_2다")
+    void 캡처_추출_글자_없음_400() throws Exception {
+        // given
+        given(consultMemoExtractionService.extract(any(MultipartFile.class)))
+                .willThrow(new ConsultException(ConsultErrorCode.CAPTURE_TEXT_NOT_FOUND));
+
+        // when & then
+        mockMvc.perform(multipart(MEMO_URL).file(new MockMultipartFile("image", new byte[]{1})).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CONSULT400_2"));
+    }
+
+    @Test
+    @DisplayName("multipart가 아니면 415 · COMMON415이고 서비스를 부르지 않는다")
+    void 캡처_추출_multipart_아님_415() throws Exception {
+        mockMvc.perform(post(MEMO_URL).with(teacher()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("COMMON415"));
+        then(consultMemoExtractionService).should(never()).extract(any());
     }
 
     private static MockHttpServletRequestBuilder create(String json) {
