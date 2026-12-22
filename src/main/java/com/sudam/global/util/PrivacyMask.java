@@ -9,6 +9,9 @@ public final class PrivacyMask {
 
     private static final Pattern PHONE = Pattern.compile("\\d{2,3}[-. ]?\\d{3,4}[-. ]?\\d{4}");
     private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+");
+    // 계좌번호 모양: 숫자가 모두 10자리 이상이고 하이픈으로만 이어진 것. 띄어 쓴 점수 나열(90 85 70 …)은 넣지 않는다.
+    private static final Pattern ACCOUNT =
+            Pattern.compile("(?<!\\d)(?=(?:\\d-?){10,})\\d{2,6}(?:-?\\d{2,8}){1,3}(?!\\d)");
     private static final String MASK = "***";
 
     private PrivacyMask() {
@@ -22,6 +25,13 @@ public final class PrivacyMask {
             return null;
         }
         return EMAIL.matcher(PHONE.matcher(text).replaceAll(MASK)).replaceAll(MASK);
+    }
+
+    /***
+     * 함수 기능: 계좌번호 모양을 *** 로 가린다. 전화번호와 겹쳐 일부만 가려지지 않게 contacts보다 먼저 부른다.
+     */
+    public static String accounts(String text) {
+        return text == null ? null : ACCOUNT.matcher(text).replaceAll(MASK);
     }
 
     /***

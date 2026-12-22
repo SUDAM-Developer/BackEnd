@@ -9,8 +9,11 @@ import com.sudam.global.ai.exception.code.AiErrorCode;
 import com.sudam.global.exception.ProjectException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -74,7 +77,23 @@ class ConsultMemoExtractionServiceTest {
     }
 
     @Test
-    @DisplayName("프롬프트는 상담 내용만 뽑고 이름 · 연락처 · 학교 이름을 빼라고 지시한다")
+    @DisplayName("AI가 이름 · 지울 정보를 적어 놓고 본문에 남기면 서버가 그 목록으로 지운다")
+    void 목록으로_지우기() {
+        // given
+        FakeAiClient aiClient = new FakeAiClient("""
+                {"names": {"student": ["서준"], "parent": ["박민정"], "teacher": []}, "remove": ["국민은행"],
+                 "text": "학부모: 서준이 한빛고 1학년이에요\\n학부모: 국민은행 123456-01-789012 박민정이요"}
+                """);
+
+        // when
+        ConsultMemoExtractionResponse response = service(aiClient).extract(image(PNG));
+
+        // then
+        assertThat(response.text()).isEqualTo("학부모: 학생이 한빛고 1학년이에요\n학부모: *** *** 학부모이요");
+    }
+
+    @Test
+    @DisplayName("프롬프트는 상담 내용만 뽑고 이름 · 연락처 · 결제 정보는 빼고 학교 이름은 남기라고 지시한다")
     void 개인정보_프롬프트() {
         // given
         FakeAiClient aiClient = new FakeAiClient(OK_RESPONSE);
@@ -84,7 +103,9 @@ class ConsultMemoExtractionServiceTest {
 
         // then
         assertThat(aiClient.getLastSystemPrompt())
-                .contains("상담에 쓸 정보가 있는 말풍선만", "사람 이름을 하나도 남기지 않습니다", "전화번호", "학교 이름", "\"선생님: \"");
+                .contains("상담에 쓸 정보가 있는 말풍선만", "사람 이름을 하나도 남기지 않습니다", "전화번호", "계좌번호", "카카오톡 ID",
+                        "\"선생님: \"")
+                .contains("- 남기는 것: 학교 이름, 학년", "학생이 한빛중 3학년인데");
     }
 
     @Test
@@ -204,5 +225,17 @@ class ConsultMemoExtractionServiceTest {
                 .isInstanceOf(AiException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("AI503_1");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("AI 응답이 JSON이 아닐 때 로그에 응답 글을 남기지 않는다")
+    void 깨진_JSON_로그(CapturedOutput output) {
+        // given  따옴표 없는 글은 파서가 예외 메시지에 그대로 넣는다
+        FakeAiClient aiClient = new FakeAiClient("{\"text\": KimJieun01012345678}");
+
+        // when & then
+        assertThatThrownBy(() -> service(aiClient).extract(image(PNG))).isInstanceOf(AiException.class);
+        assertThat(output.getAll()).contains("AI 응답이 JSON이 아님").doesNotContain("KimJieun");
     }
 }

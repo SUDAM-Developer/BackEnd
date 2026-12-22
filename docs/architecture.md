@@ -113,7 +113,7 @@ com.sudam
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
     ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor), SchedulingConfig(@EnableScheduling)
     ├── kakao/KakaoUnlinkClient         # 카카오 연결 끊기(어드민 키, 연결 3초 · 응답 5초). 탈퇴 커밋 뒤 UserWithdrawnListener가 부르고 실패는 warn 로그만
-    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열, generateFromImage(system, image, mediaType)는 이미지 입력(data URL, 상담 카톡 캡처 읽기) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
+    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열, generateFromImage(system, image, mediaType)는 이미지 입력(data URL, 상담 카톡 캡처 읽기) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초, 요청마다 `store: false`). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)
@@ -177,6 +177,7 @@ MdcLoggingFilter(HIGHEST_PRECEDENCE, 보안 필터보다 앞)
 - 로컬은 텍스트 로그, dev는 `logging.structured.format.console: logstash`(`application-dev.yaml`)로 한 줄에 JSON 하나를 찍는다. MDC 값이 JSON 필드가 되고 스택 트레이스도 `stack_trace` 필드 한 줄에 담긴다.
 - dev 컨테이너 로그는 docker `awslogs` 드라이버(`docker-compose.yaml`)가 CloudWatch Logs 그룹 `/sudam/dev/spring-app`(ap-northeast-2)으로 보낸다. `mode: non-blocking`이라 CloudWatch가 막히면 앱이 멈추지 않고 버퍼(4MB)가 찬 만큼 로그를 버린다. `docker logs`도 계속 쓸 수 있다.
 - **배포 전 AWS 설정이 필요하다.** 로그 그룹을 콘솔에서 보존 기간(30일)과 함께 미리 만들고(드라이버 자동 생성은 무기한 보관), EC2 IAM 역할에 `logs:CreateLogStream` · `logs:PutLogEvents` 권한을 준다. 권한이 없으면 `spring-app` 컨테이너가 시작되지 않는다.
+- **앞단 Nginx의 업로드 상한**: `client_max_body_size`를 6m 이상으로 둔다. 기본값 1MB면 상담 카톡 캡처(5MB까지)가 앱에 닿기 전에 Nginx의 413으로 막힌다. 이 설정은 저장소가 아니라 서버(`/etc/nginx/sites-enabled/default`)에 있다.
 - 시드 실행기가 출력하는 시연용 액세스 토큰(기본 계정)도 CloudWatch에 남는다. 로그 그룹 접근 권한을 팀 안으로 제한한다.
 
 QA 제보의 `X-Trace-Id`로 한 요청의 로그를 모아 보는 Logs Insights 조회:
