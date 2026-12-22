@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ConsultErrorCode implements BaseErrorCode {
 
+    CAPTURE_IMAGE_INVALID(HttpStatus.BAD_REQUEST, "CONSULT400_1", "PNG나 JPG 이미지를 올려 주세요."),
+    CAPTURE_TEXT_NOT_FOUND(HttpStatus.BAD_REQUEST, "CONSULT400_2",
+            "이미지에서 글자를 찾지 못했어요. 대화가 잘 보이는 캡처로 다시 올려 주세요."),
     CONSULT_STUDENT_NOT_FOUND(HttpStatus.NOT_FOUND, "CONSULT404_1", "상담 학생 정보를 찾을 수 없습니다."),
     TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "CONSULT404_2", "선생님 프로필을 찾을 수 없습니다."),
     CONSULT_STUDENT_READ_ONLY(HttpStatus.CONFLICT, "CONSULT409_1", "과외로 만든 학생 정보는 고칠 수 없어요."),
