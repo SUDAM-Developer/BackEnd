@@ -6,7 +6,6 @@ import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.global.ai.AiClient;
 import com.sudam.global.ai.exception.AiException;
 import com.sudam.global.ai.exception.code.AiErrorCode;
-import com.sudam.global.util.PrivacyMask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,10 +15,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 /**
  * T-26 상담 메모 [상담 카톡 캡처로 채우기]. 캡처 이미지를 AI(비전)로 읽어 상담 내용만 뽑아 돌려준다.
- * 이름 · 연락처 같은 개인정보는 프롬프트로 빼게 하고, 놓친 전화번호 · 이메일은 PrivacyMask로 한 번 더 가린다.
+ * 이름 · 연락처 · 결제 정보는 프롬프트로 빼게 하고, 놓친 것은 ConsultMemoMasker가 한 번 더 지운다. 학교 이름은 남긴다.
  * 저장하지 않는다 — 프론트가 메모란에 넣고, 저장은 상담 학생 저장 · 수정 API가 한다.
  * AI 호출이 최대 20초라 트랜잭션을 걸지 않는다 (DB를 쓰지 않는다).
  * 뽑은 문장은 원문 표현 그대로라 AiRetry · AiTextGuard(플랫폼 이름 · 이모지 지움)는 쓰지 않는다.
@@ -36,7 +37,7 @@ public class ConsultMemoExtractionService {
     private final JsonMapper jsonMapper;
 
     /***
-     * 함수 기능: 캡처 이미지에서 상담 내용을 뽑는다. 전화번호 · 이메일은 ***로 가리고, 2,000자를 넘으면 앞에서부터 2,000자까지만 돌려준다.
+     * 함수 기능: 캡처 이미지에서 상담 내용을 뽑고 개인정보를 지운다. 2,000자를 넘으면 앞에서부터 2,000자까지만 돌려준다.
      * @param image multipart 'image' 파트 (없으면 null)
      * @return 개인정보를 뺀 상담 내용
      * @throws ConsultException 파일이 없거나 비었거나 PNG · JPEG가 아님(400_1), 읽은 글자가 없음(400_2)
@@ -48,7 +49,7 @@ public class ConsultMemoExtractionService {
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.CAPTURE_IMAGE_INVALID));
 
         String raw = aiClient.generateFromImage(ConsultMemoPrompt.system(), bytes, type.getMediaType());
-        String text = truncate(PrivacyMask.contacts(parse(raw)).strip());
+        String text = truncate(parse(raw).strip());
         if (text.isEmpty()) {
             throw new ConsultException(ConsultErrorCode.CAPTURE_TEXT_NOT_FOUND);
         }
@@ -71,21 +72,32 @@ public class ConsultMemoExtractionService {
         }
     }
 
-    // 응답 모양: {"text": "..."}. JSON이 아니거나 text가 글이 아니면 AI 실패와 같게 본다.
+    // 응답 모양: {"names": {"student": [], "parent": [], "teacher": []}, "remove": [], "text": "..."}.
+    // JSON이 아니거나 text가 글이 아니면 AI 실패와 같게 본다. names · remove는 없으면 빈 목록으로 본다.
     private String parse(String raw) {
-        JsonNode node;
+        JsonNode root;
         try {
-            node = jsonMapper.readTree(raw).path("text");
+            root = jsonMapper.readTree(raw);
         } catch (JacksonException e) {
-            // 응답 본문에 개인정보가 남아 있을 수 있어 로그에 남기지 않는다.
-            log.warn("[상담 메모 추출] AI 응답이 JSON이 아님: {}", e.getOriginalMessage());
+            // 예외 메시지에 응답 글(개인정보가 있을 수 있음)이 섞이므로 예외 종류만 남긴다.
+            log.warn("[상담 메모 추출] AI 응답이 JSON이 아님: {}", e.getClass().getSimpleName());
             throw new AiException(AiErrorCode.AI_CALL_FAILED);
         }
-        if (!node.isString()) {
+        JsonNode text = root.path("text");
+        if (!text.isString()) {
             log.warn("[상담 메모 추출] AI 응답에 text가 없음");
             throw new AiException(AiErrorCode.AI_CALL_FAILED);
         }
-        return node.asString();
+        JsonNode names = root.path("names");
+        return ConsultMemoMasker.mask(text.asString(),
+                Map.of("학생", strings(names.path("student")),
+                        "학부모", strings(names.path("parent")),
+                        "선생님", strings(names.path("teacher"))),
+                strings(root.path("remove")));
+    }
+
+    private static List<String> strings(JsonNode array) {
+        return array.valueStream().filter(JsonNode::isString).map(JsonNode::asString).toList();
     }
 
     // 상담 메모 검증(@Size)은 UTF-16 길이로 센다. 그 길이로 자르되, 이모지 같은 서로게이트 쌍은 가르지 않는다.
