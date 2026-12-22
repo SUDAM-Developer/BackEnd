@@ -26,8 +26,9 @@ spring:
 
   servlet:
     multipart: # 상담 카톡 캡처 업로드 (POST /api/v1/consult-students/memo-extractions). 기본값 1MB는 휴대폰 캡처에 작다
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: 5MB # 이미지가 Base64 · JSON으로 바뀌며 원본의 몇 배 메모리를 쓴다. 올리려면 서버 메모리부터 확인한다
+      max-request-size: 6MB # 파일 + multipart 머리글
+      file-size-threshold: 5MB # 이 크기까지는 디스크 임시 파일 없이 메모리에서 처리한다(기본 0B는 항상 디스크). max-file-size보다 작게 두지 않는다
 
   security:
     oauth2:
