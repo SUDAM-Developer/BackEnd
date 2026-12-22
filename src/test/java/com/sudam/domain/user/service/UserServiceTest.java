@@ -378,6 +378,19 @@ class UserServiceTest {
     }
 
     @Test
+    @DisplayName("탈퇴하면 모든 기기의 푸시 토큰을 지운다")
+    void 탈퇴_푸시_토큰_삭제() {
+        // given
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        // when
+        userService.withdraw(USER_ID);
+
+        // then
+        verify(pushTokenRepository).deleteAllByUserId(USER_ID);
+    }
+
+    @Test
     @DisplayName("탈퇴하면 계정 파기 뒤 과외 · 수업 기록 · 학부모 · 학생 연락처 파기를 같은 트랜잭션에서 부른다")
     void 탈퇴_과외_데이터_파기() {
         // given
