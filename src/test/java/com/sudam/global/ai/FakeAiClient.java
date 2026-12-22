@@ -13,6 +13,12 @@ public class FakeAiClient implements AiClient {
     @Getter
     private String lastUserPrompt;
 
+    @Getter
+    private byte[] lastImage;
+
+    @Getter
+    private String lastMediaType;
+
     public FakeAiClient(String response) {
         this.response = response;
     }
@@ -21,6 +27,14 @@ public class FakeAiClient implements AiClient {
     public String generate(String systemPrompt, String userPrompt) {
         this.lastSystemPrompt = systemPrompt;
         this.lastUserPrompt = userPrompt;
+        return response;
+    }
+
+    @Override
+    public String generateFromImage(String systemPrompt, byte[] image, String mediaType) {
+        this.lastSystemPrompt = systemPrompt;
+        this.lastImage = image;
+        this.lastMediaType = mediaType;
         return response;
     }
 }

@@ -24,6 +24,11 @@ spring:
   flyway:
     clean-disabled: true
 
+  servlet:
+    multipart: # 상담 카톡 캡처 업로드 (POST /api/v1/consult-students/memo-extractions). 기본값 1MB는 휴대폰 캡처에 작다
+      max-file-size: 10MB
+      max-request-size: 10MB
+
   security:
     oauth2:
       client:

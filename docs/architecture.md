@@ -113,7 +113,7 @@ com.sudam
     ├── seed                            # 시연용 가상 데이터 (sudam.seed.enabled = true일 때만 빈 생성). DemoSeedRunner → DemoSeedService(→ DemoSeedResetter: sudam.seed.reset일 때 삭제), DemoIncomeCard · DemoLessonPlan(순수 함수)
     ├── config                          # SecurityConfig, JpaConfig, SwaggerConfig, ClockConfig(Asia/Seoul Clock 빈 — 서비스는 LocalDateTime.now(clock)), WebMvcConfig(인터셉터 등록), AsyncConfig(@EnableAsync, Boot 기본 applicationTaskExecutor), SchedulingConfig(@EnableScheduling)
     ├── kakao/KakaoUnlinkClient         # 카카오 연결 끊기(어드민 키, 연결 3초 · 응답 5초). 탈퇴 커밋 뒤 UserWithdrawnListener가 부르고 실패는 warn 로그만
-    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
+    ├── ai                              # AI 초안 생성 공통 모듈 (리포트 코멘트 · 소개서 · 커리큘럼): AiClient.generate(system, user) → JSON 문자열, generateFromImage(system, image, mediaType)는 이미지 입력(data URL, 상담 카톡 캡처 읽기) → JSON 문자열. 구현 OpenAiClient(RestClient, 연결 5초 · 응답 20초). 트랜잭션 밖에서 부른다. AiRetry(생성 뒤 검사 → 어긋나면 남은 시간 안에서 1회 다시 생성 → 그래도면 고쳐서 저장) · AiTextGuard(플랫폼 이름 · 이모지 검사 · 제거)
     │   └── exception                   # AiException, code/AiErrorCode (AI503_1: 타임아웃 · OpenAI 오류 · 빈 응답)
     ├── fcm/FcmClient                   # FCM 웹 푸시 발송: send(tokens, title, body) → 무효 토큰 목록. 실패는 로그만 남긴다. 트랜잭션 밖에서 부른다
     ├── util                            # SchoolYear, PrivacyMask(AI에 보낼 자유 입력의 연락처 · 이름 가림)

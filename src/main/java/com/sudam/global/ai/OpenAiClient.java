@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,14 +60,25 @@ public class OpenAiClient implements AiClient {
 
     @Override
     public String generate(String systemPrompt, String userPrompt) {
+        return complete(List.of(new RequestMessage("system", systemPrompt), new RequestMessage("user", userPrompt)));
+    }
+
+    @Override
+    public String generateFromImage(String systemPrompt, byte[] image, String mediaType) {
+        // 이미지는 URL 대신 data URL(Base64)로 본문에 넣는다. 서버에 따로 올려 두지 않기 위해서다.
+        String dataUrl = "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(image);
+        return complete(List.of(new RequestMessage("system", systemPrompt),
+                new RequestMessage("user", List.of(ContentPart.image(dataUrl)))));
+    }
+
+    // 키 확인 → JSON 모드 호출 → 첫 번째 choice의 content. 텍스트 · 이미지 입력이 같이 쓴다.
+    private String complete(List<RequestMessage> messages) {
         if (!hasApiKey) {
             log.error("[AI 키 없음] OPENAI_API_KEY가 비어 있어 OpenAI를 호출하지 않음");
             throw new AiException(AiErrorCode.AI_CALL_FAILED);
         }
 
-        ChatRequest request = new ChatRequest(model,
-                List.of(new Message("system", systemPrompt), new Message("user", userPrompt)),
-                JSON_OBJECT);
+        ChatRequest request = new ChatRequest(model, messages, JSON_OBJECT);
 
         ChatResponse response;
         try {
@@ -95,10 +107,25 @@ public class OpenAiClient implements AiClient {
                 .filter(content -> !content.isBlank());
     }
 
-    private record ChatRequest(String model, List<Message> messages,
+    private record ChatRequest(String model, List<RequestMessage> messages,
                                @JsonProperty("response_format") ResponseFormat responseFormat) {
     }
 
+    // 요청 메시지. content는 글(String)이거나 이미지 같은 여러 조각(List<ContentPart>)이다.
+    private record RequestMessage(String role, Object content) {
+    }
+
+    private record ContentPart(String type, @JsonProperty("image_url") ImageUrl imageUrl) {
+
+        static ContentPart image(String url) {
+            return new ContentPart("image_url", new ImageUrl(url));
+        }
+    }
+
+    private record ImageUrl(String url) {
+    }
+
+    // 응답 메시지. 응답의 content는 항상 글이다.
     private record Message(String role, String content) {
     }
 

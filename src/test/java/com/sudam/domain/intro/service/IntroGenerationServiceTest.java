@@ -69,6 +69,12 @@ class IntroGenerationServiceTest {
             }
             return response;
         }
+
+        // 이 서비스는 이미지 입력을 쓰지 않는다.
+        @Override
+        public String generateFromImage(String systemPrompt, byte[] image, String mediaType) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private RecordingAiClient aiClient;
