@@ -28,7 +28,7 @@ class ConsultMemoExtractionServiceTest {
 
     private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00};
-    private static final String OK_RESPONSE = "{\"text\": \"  어머님: 실수가 많아요.\\n어머님: 숙제는 적게 주세요.  \"}";
+    private static final String OK_RESPONSE = "{\"text\": \"  학부모: 실수가 많아요.\\n학부모: 숙제는 적게 주세요.  \"}";
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -51,10 +51,40 @@ class ConsultMemoExtractionServiceTest {
         ConsultMemoExtractionResponse response = service(aiClient).extract(image(PNG));
 
         // then
-        assertThat(response.text()).isEqualTo("어머님: 실수가 많아요.\n어머님: 숙제는 적게 주세요.");
+        assertThat(response.text()).isEqualTo("학부모: 실수가 많아요.\n학부모: 숙제는 적게 주세요.");
         assertThat(aiClient.getLastMediaType()).isEqualTo("image/png");
         assertThat(aiClient.getLastImage()).isEqualTo(PNG);
         assertThat(aiClient.getLastSystemPrompt()).contains("JSON");
+    }
+
+    @Test
+    @DisplayName("AI가 놓친 전화번호 · 이메일은 ***로 가려 돌려준다")
+    void 연락처_가리기() {
+        // given
+        FakeAiClient aiClient = new FakeAiClient(
+                "{\"text\": \"학부모: 연락은 010-1234-5678로 주세요\\n학부모: 메일은 mom@example.com이요\"}");
+
+        // when
+        ConsultMemoExtractionResponse response = service(aiClient).extract(image(PNG));
+
+        // then
+        assertThat(response.text())
+                .isEqualTo("학부모: 연락은 ***로 주세요\n학부모: 메일은 ***이요")
+                .doesNotContain("010").doesNotContain("@");
+    }
+
+    @Test
+    @DisplayName("프롬프트는 상담 내용만 뽑고 이름 · 연락처 · 학교 이름을 빼라고 지시한다")
+    void 개인정보_프롬프트() {
+        // given
+        FakeAiClient aiClient = new FakeAiClient(OK_RESPONSE);
+
+        // when
+        service(aiClient).extract(image(PNG));
+
+        // then
+        assertThat(aiClient.getLastSystemPrompt())
+                .contains("상담에 쓸 정보가 있는 말풍선만", "사람 이름을 하나도 남기지 않습니다", "전화번호", "학교 이름", "\"선생님: \"");
     }
 
     @Test
@@ -115,7 +145,7 @@ class ConsultMemoExtractionServiceTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"{\"text\": \"\"}", "{\"text\": \"  \\n \"}"})
-    @DisplayName("읽은 글이 비었거나 공백뿐이면 CONSULT400_2이다")
+    @DisplayName("뽑은 내용이 비었거나 공백뿐이면 CONSULT400_2이다")
     void 빈_결과(String response) {
         assertThatThrownBy(() -> service(new FakeAiClient(response)).extract(image(PNG)))
                 .isInstanceOf(ConsultException.class)

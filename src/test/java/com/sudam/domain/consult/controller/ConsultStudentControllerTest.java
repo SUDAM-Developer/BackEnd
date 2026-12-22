@@ -192,14 +192,14 @@ class ConsultStudentControllerTest {
         MockMultipartFile image = new MockMultipartFile("image", "capture.png", MediaType.IMAGE_PNG_VALUE,
                 new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
         given(consultMemoExtractionService.extract(argThat(file -> file != null && file.getSize() == 4)))
-                .willReturn(new ConsultMemoExtractionResponse("어머님: 실수가 많아요."));
+                .willReturn(new ConsultMemoExtractionResponse("학부모: 실수가 많아요."));
 
         // when & then
         mockMvc.perform(multipart(MEMO_URL).file(image).with(teacher()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.code").value("CONSULT200_4"))
-                .andExpect(jsonPath("$.result.text").value("어머님: 실수가 많아요."));
+                .andExpect(jsonPath("$.result.text").value("학부모: 실수가 많아요."));
     }
 
     @Test
@@ -217,7 +217,7 @@ class ConsultStudentControllerTest {
     }
 
     @Test
-    @DisplayName("글자를 못 찾으면 400 · CONSULT400_2다")
+    @DisplayName("상담 내용을 못 찾으면 400 · CONSULT400_2다")
     void 캡처_추출_글자_없음_400() throws Exception {
         // given
         given(consultMemoExtractionService.extract(any(MultipartFile.class)))

@@ -78,8 +78,8 @@ public class ConsultStudentController {
 
     @Operation(summary = "상담 카톡 캡처에서 상담 메모 텍스트 추출",
             description = "T-26 상담 메모 [상담 카톡 캡처로 채우기]. multipart 'image'(PNG · JPEG, 10MB 이하)를 받아 "
-                    + "대화 원문을 돌려준다(최대 2,000자). 저장하지 않는다 — 메모란에 넣고 저장 · 수정 API로 저장한다. "
-                    + "파일 없음 · 빈 파일 · PNG/JPEG 아님이면 CONSULT400_1, 글자를 못 찾으면 CONSULT400_2, AI 실패면 AI503_1.")
+                    + "상담 내용만 뽑아 돌려준다(이름은 학부모 · 학생 · 선생님으로 바꾸고 연락처 · 학교 등 개인정보는 뺌, 최대 2,000자). 저장하지 않는다 — 메모란에 넣고 저장 · 수정 API로 저장한다. "
+                    + "파일 없음 · 빈 파일 · PNG/JPEG 아님이면 CONSULT400_1, 상담 내용을 못 찾으면 CONSULT400_2, AI 실패면 AI503_1.")
     @PostMapping(value = "/memo-extractions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<ConsultMemoExtractionResponse> extractMemo(
             @RequestPart(value = "image", required = false) MultipartFile image) {
