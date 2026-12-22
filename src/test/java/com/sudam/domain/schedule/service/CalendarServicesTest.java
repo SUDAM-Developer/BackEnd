@@ -326,7 +326,7 @@ class CalendarServicesTest {
                     "SUMMARY:[보강] 서아 영어 수업",
                     "UID:event-70@sudam.app",
                     "DTSTART;VALUE=DATE:20261217",
-                    "SUMMARY:학교 시험");
+                    "SUMMARY:학교 시험 · 서아");
             assertThat(ics).doesNotContain("(수담)").doesNotContain("윤서아").doesNotContain("비밀 메모");
             assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
             then(tutoringRepository).shouldHaveNoInteractions();
