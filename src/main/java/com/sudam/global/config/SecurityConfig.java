@@ -106,6 +106,7 @@ public class SecurityConfig {
         // 같은 키로 다시 보낸 요청의 응답인지 프론트 JS가 읽을 수 있게 연다.
         configuration.setExposedHeaders(List.of(IdempotencyInterceptor.REPLAYED_HEADER));
         configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
