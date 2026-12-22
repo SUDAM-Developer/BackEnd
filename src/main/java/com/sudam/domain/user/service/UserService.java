@@ -118,9 +118,11 @@ public class UserService {
         consultStudentRepository.deleteByTeacherId(userId);
         // 캘린더 피드에는 학생 이름과 수업 일정이 들어 있어 구독 주소를 모두 폐기한다.
         calendarSubscriptionRepository.revokeAllByTeacherId(userId);
+        // 모든 기기의 푸시 토큰을 지운다.
+        pushTokenRepository.deleteAllByUserId(userId);
         // 과외 · 수업 기록 · 학부모 · 학생 연락처를 파기하고 학부모 링크 · 피드를 바로 닫는다 (T-39).
         withdrawalDataPurger.purge(userId);
-        log.info("[회원 탈퇴]");
+        log.info("[회원 탈퇴 완료]");
     }
 
     /***
