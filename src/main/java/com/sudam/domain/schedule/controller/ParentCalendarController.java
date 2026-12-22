@@ -22,7 +22,7 @@ public class ParentCalendarController {
 
     @Operation(summary = "학부모 캘린더 구독 주소",
             description = "L-07 [내 캘린더에 추가] (9.2.3). 살아 있는 주소가 있으면 그대로, 없으면 새로 발급한다. "
-                    + "구글은 googleUrl, 애플은 webcalUrl을 연다. 피드 제목은 과목만('영어 수업 (수담)'). "
+                    + "구글은 googleUrl, 애플은 webcalUrl을 연다. 수업 제목은 선생님 피드와 같은 '서아 영어 수업'. "
                     + "링크가 없거나 만료 · 폐기됐으면 PARTICIPANT404_1.")
     @PostMapping("/{token}/calendar-subscription")
     public ApiResponse<CalendarSubscriptionResponse> current(@PathVariable String token) {
