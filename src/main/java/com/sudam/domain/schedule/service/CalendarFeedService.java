@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 /**
  * 캘린더 구독 ICS 피드 (5.1.2 · 9.2.3). 캘린더 앱이 토큰 주소로 가져간다. 범위는 오늘 기준 과거 4주 ~ 미래 8주.
  * 선생님 피드: 진행 중 과외 전체의 수업 · 휴강 · 보강과 선생님 일정. 학부모 피드: 그 과외의 수업 · 휴강 · 보강과 공유한 일정.
- * 금액 · 메모는 넣지 않고, 학부모 피드에는 학생 이름도 넣지 않는다.
+ * 수업 제목은 두 피드 모두 '서아 영어 수업'으로 같다. 금액 · 메모는 넣지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -118,7 +118,7 @@ public class CalendarFeedService {
             if (ended && !start.isBefore(now)) {
                 continue;
             }
-            writer.timed(lessonUid(slot), start, endOf(slot), parentLessonTitle(slot, tutoring));
+            writer.timed(lessonUid(slot), start, endOf(slot), lessonTitle(slot, tutoring));
         }
         for (TeacherEvent event : eventRepository.findSharedIn(tutoring.getId(), from, to)) {
             if (ended && event.getEventDate().isAfter(today)) {
@@ -145,21 +145,9 @@ public class CalendarFeedService {
         return "lesson-" + slot.tutoringId() + "-" + key + UID_DOMAIN;
     }
 
-    // '서아 영어 수업', 휴강은 '[휴강] …', 보강은 '[보강] …' (5.1.2).
+    // '서아 영어 수업', 휴강은 '[휴강] …', 보강은 '[보강] …' (5.1.2). 학부모 피드도 같은 제목을 쓴다 (#200).
     static String lessonTitle(LessonSlot slot, Tutoring tutoring) {
         String title = givenName(tutoring.getStudentName()) + " " + tutoring.subjectNames() + " 수업";
-        if (slot.status() == SessionStatus.CANCELED) {
-            return "[휴강] " + title;
-        }
-        if (slot.sessionType() == SessionType.MAKEUP) {
-            return "[보강] " + title;
-        }
-        return title;
-    }
-
-    // 학부모 피드는 과목만: '영어 수업 (수담)'. 학생 이름은 넣지 않는다 (9.2.3).
-    static String parentLessonTitle(LessonSlot slot, Tutoring tutoring) {
-        String title = tutoring.subjectNames() + " 수업 (수담)";
         if (slot.status() == SessionStatus.CANCELED) {
             return "[휴강] " + title;
         }

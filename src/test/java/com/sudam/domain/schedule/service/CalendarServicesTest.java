@@ -296,7 +296,7 @@ class CalendarServicesTest {
         }
 
         @Test
-        @DisplayName("학부모 피드는 그 과외의 수업과 공유 일정만 담고, 제목은 과목만이라 학생 이름 · 메모가 없다")
+        @DisplayName("학부모 피드는 그 과외의 수업과 공유 일정만 담고, 수업 제목은 선생님 피드와 같으며 메모는 없다")
         void 학부모_피드() {
             // given
             Participant mother = Participant.createParent(seoa, ParticipantLabel.MOTHER, "01000000002");
@@ -321,13 +321,13 @@ class CalendarServicesTest {
             // then
             assertThat(ics).contains(
                     "UID:lesson-31-r7-2026-12-14@sudam.app",
-                    "SUMMARY:영어 수업 (수담)",
-                    "SUMMARY:[휴강] 영어 수업 (수담)",
-                    "SUMMARY:[보강] 영어 수업 (수담)",
+                    "SUMMARY:서아 영어 수업",
+                    "SUMMARY:[휴강] 서아 영어 수업",
+                    "SUMMARY:[보강] 서아 영어 수업",
                     "UID:event-70@sudam.app",
                     "DTSTART;VALUE=DATE:20261217",
                     "SUMMARY:학교 시험");
-            assertThat(ics).doesNotContain("서아").doesNotContain("비밀 메모");
+            assertThat(ics).doesNotContain("(수담)").doesNotContain("윤서아").doesNotContain("비밀 메모");
             assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
             then(tutoringRepository).shouldHaveNoInteractions();
             then(eventRepository).should(never()).findActiveIn(any(), any(), any(), any());
