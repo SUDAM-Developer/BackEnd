@@ -84,7 +84,7 @@
 | `token` | VARCHAR(255) | NOT NULL | FCM 등록 토큰 |
 | `platform` | ENUM(‘WEB’,‘IOS’,‘ANDROID’) | NOT NULL | 웹 베타는 WEB |
 | `last_seen_at` | DATETIME | NOT NULL | 재등록 시 갱신 |
-| `revoked_at` | DATETIME | NULL | 무효 처리. 행은 삭제하지 않음 |
+| `revoked_at` | DATETIME | NULL | 무효 처리. 행은 삭제하지 않음 (회원 탈퇴 때만 행을 삭제) |
 | `created_at` | DATETIME | NOT NULL |  |
 | `updated_at` | DATETIME | NOT NULL | BaseTimeEntity |
 - 제약: INDEX(user_id, revoked_at), INDEX(token).

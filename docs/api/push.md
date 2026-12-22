@@ -31,4 +31,5 @@
 - `PushSendService.send(userId, title, body)`가 해제되지 않은 토큰 전체에 FCM notification 메시지로 보낸다. 이벤트 알림(#162, `PushNotificationService` · `PaymentPushListener`) · 스케줄 알림(#163, `PushReminderScheduler`: 기록 알림 5분마다 · 미입금 알림 · 리포트 미발송 재알림 매일 09:00)이 부른다.
 - FCM이 `UNREGISTERED` · `INVALID_ARGUMENT`로 답한 토큰은 해제한다. 그 밖의 실패는 로그만 남기고 재시도하지 않으며, 발송 실패가 알림을 부른 쪽 요청을 깨지 않는다.
 - `FCM_CREDENTIALS_BASE64`가 비어 있으면 기동은 되고 발송만 건너뛴다.
+- 회원 탈퇴하면 그 계정의 토큰 행을 모두 지운다 ([user.md](./user.md) '회원 탈퇴'). 로그아웃은 토큰을 건드리지 않는다.
 - 설정 조회의 `notification.pushEnabled`는 해제되지 않은 토큰이 하나라도 있으면 `true`다 (#186, [user.md](./user.md)).

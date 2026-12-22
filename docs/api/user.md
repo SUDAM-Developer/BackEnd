@@ -74,6 +74,7 @@
 - 학부모 · 학생: 모든 참여자를 논리 삭제(`removed_at`)하고 연락처(`phone`) · 링크 토큰을 `NULL`로 파기. 수업 종료처럼 30일 보기 기간을 두지 않고 **바로 닫힌다** — 이후 `/api/v1/links/{token}/…`는 `PARTICIPANT404_1`, 학부모 캘린더 피드는 `SCHEDULE404_4`.
 - 수업 기록: 회차 기록(`session_records`: 관찰 메모 · 다음 숙제 · 이해도) · 진도(`session_progress`) 행 삭제. 리포트 코멘트 · AI 초안 원본 · 부드럽게 바꾼 문장은 `NULL`, 선생님 일정은 논리 삭제 + 메모 `NULL`.
 - 캘린더 구독: 선생님 · 학부모 구독 주소 모두 폐기.
+- 푸시 토큰: 모든 기기의 `push_tokens` 행 삭제. 이후 그 기기로 알림이 가지 않는다 (로그아웃은 토큰을 건드리지 않으므로 프론트가 로그아웃 전에 `DELETE /api/v1/push-tokens`를 부른다).
 - 남기는 것: 회차 · 사이클 · 청구 · 입금 · 리포트 숫자 · 공유 기록 · 결제 요청 · 이용권 행. 개인을 알아볼 글이 없고, 과외 행을 FK로 가리켜 논리 삭제한 과외 밑에 그대로 둔다(어느 화면에서도 조회되지 않는다). 청구 · 과외 정책의 선생님 계좌(암호화)도 남는다.
 - 카카오 연결 끊기: 커밋 뒤 `POST https://kapi.kakao.com/v1/user/unlink`(`Authorization: KakaoAK {sudam.kakao.admin-key}`, form `target_id_type=user_id&target_id={탈퇴 전 provider_id}`). 탈퇴 트랜잭션이 회원번호를 비우기 전에 `UserWithdrawnEvent`에 담고 `UserWithdrawnListener`(`@TransactionalEventListener(AFTER_COMMIT)`)가 부른다. 연결 3초 · 응답 5초. 키가 비었거나 카카오가 실패해도 탈퇴 응답은 성공(`USER200_1`)이고 warn 로그만 남긴다.
 - 이 수정 전에 탈퇴한 선생님의 데이터는 마이그레이션 V15가 같은 범위로 정리한다(카카오 연결 끊기는 회원번호가 이미 지워져 할 수 없다).
