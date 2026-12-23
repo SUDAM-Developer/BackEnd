@@ -31,6 +31,10 @@ public interface CurriculumRepository extends JpaRepository<Curriculum, Long> {
     // 학생 상세 커리큘럼 카드 (7.2.3): 이 과외를 만든 커리큘럼.
     Optional<Curriculum> findByTutoringId(Long tutoringId);
 
+    // 학생 상세 커리큘럼 카드 (7.2.3): 이 과외용으로 받았지만 아직 확정 연결하지 않은 가장 최근 커리큘럼.
+    Optional<Curriculum> findTopByConsultStudentTargetTutoringIdAndTutoringIsNullAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(
+            Long targetTutoringId);
+
     // 준비 카드 ③ [이 커리큘럼으로 과외 만들기]를 눌렀는지 (과외로 만들었으면 넘긴 시각도 있다).
     boolean existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(Long teacherId);
 

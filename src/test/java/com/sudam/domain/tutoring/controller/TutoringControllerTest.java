@@ -420,7 +420,7 @@ class TutoringControllerTest {
                 null, List.of(),
                 List.of(new TutoringDetailResponse.TextbookItem(210L, "수능특강 영어", ProgressUnit.CUSTOM, "강", 6,
                         false)),
-                null,
+                null, new TutoringDetailResponse.CurriculumDraft(12L),
                 new TutoringDetailResponse.Settings(ParentUpdateFrequency.EVERY_SESSION, true, false,
                         PresetType.THOROUGH),
                 List.of(new TutoringDetailResponse.Receiver(140L, ParticipantRole.PARENT, ParticipantLabel.MOTHER,

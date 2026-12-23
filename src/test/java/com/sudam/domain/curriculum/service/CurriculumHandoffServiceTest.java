@@ -106,6 +106,21 @@ class CurriculumHandoffServiceTest {
     }
 
     @Test
+    @DisplayName("수업 중인 과외용 커리큘럼이면 409_5이고 넘긴 시각을 남기지 않는다")
+    void 기존_과외용이면_막음() {
+        // given
+        TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        curriculum = CurriculumFixtures.generated(CURRICULUM_ID, teacher, CurriculumFixtures.consultStudentFor(12L,
+                teacher, CurriculumFixtures.tutoring(10L, teacher)), NOW.minusDays(1));
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+
+        // when & then
+        assertThatThrownBy(() -> service.handOff(TEACHER_ID, CURRICULUM_ID)).isInstanceOf(CurriculumException.class)
+                .extracting("errorCode.code").isEqualTo("CURRICULUM409_5");
+        assertThat(curriculum.getHandedOffAt()).isNull();
+    }
+
+    @Test
     @DisplayName("남의 것 · 생성 전이면 404_1, 이미 과외로 만들었으면 409_3, 생성 중이면 409_1")
     void 막힘() {
         // given

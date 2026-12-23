@@ -11,10 +11,12 @@ import com.sudam.domain.consult.enums.PeriodChoice;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.CurriculumFixtures;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.user.repository.TeacherProfileRepository;
@@ -52,6 +54,7 @@ class ConsultStudentServiceTest {
     @Mock private ConsultStudentRepository consultStudentRepository;
     @Mock private TeacherProfileRepository teacherProfileRepository;
     @Mock private CurriculumRepository curriculumRepository;
+    @Mock private TutoringRepository tutoringRepository;
 
     private ConsultStudentService service;
     private TeacherProfile teacher;
@@ -59,7 +62,7 @@ class ConsultStudentServiceTest {
     @BeforeEach
     void setUp() {
         service = new ConsultStudentService(consultStudentRepository, teacherProfileRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository);
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository, tutoringRepository);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
 
@@ -96,6 +99,62 @@ class ConsultStudentServiceTest {
         assertThat(saved.getLessonsPerWeek()).isEqualTo(2);
         assertThat(saved.getUpcomingExam()).isNull();
         assertThat(saved.getConsultMemo()).isEqualTo("실수가 많아요.");
+    }
+
+    @Test
+    @DisplayName("이미 과외 중인 학생이면 어느 과외용인지 남기고, 조회에 targetTutoringId를 준다 (아직 연결은 아님)")
+    void 기존_과외용_저장() {
+        // given
+        Tutoring target = CurriculumFixtures.tutoring(10L, teacher);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(tutoringRepository.findById(10L)).willReturn(Optional.of(target));
+        given(consultStudentRepository.saveAndFlush(any(ConsultStudent.class))).willAnswer(invocation -> {
+            ConsultStudent student = invocation.getArgument(0);
+            ReflectionTestUtils.setField(student, "id", 12L);
+            return student;
+        });
+
+        // when
+        ConsultStudentSaveResponse response = service.create(TEACHER_ID, requestFor(10L));
+
+        // then
+        ArgumentCaptor<ConsultStudent> captor = ArgumentCaptor.forClass(ConsultStudent.class);
+        then(consultStudentRepository).should().saveAndFlush(captor.capture());
+        ConsultStudent saved = captor.getValue();
+        assertThat(saved.getTargetTutoring()).isSameAs(target);
+        assertThat(response.readOnly()).isFalse();
+        given(consultStudentRepository.findById(12L)).willReturn(Optional.of(saved));
+        assertThat(service.get(TEACHER_ID, 12L).targetTutoringId()).isEqualTo(10L);
+        assertThat(service.get(TEACHER_ID, 12L).tutoringId()).isNull();
+    }
+
+    @Test
+    @DisplayName("tutoringId가 없는 · 남의 · 지운 · 종료한 과외면 404_3, 이미 커리큘럼이 연결된 과외면 409_2이고 저장하지 않는다")
+    void 기존_과외용_막힘() {
+        // given
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        Tutoring ended = CurriculumFixtures.tutoring(11L, teacher);
+        ended.end(NOW);
+        Tutoring deleted = CurriculumFixtures.tutoring(12L, teacher);
+        deleted.delete(NOW);
+        given(tutoringRepository.findById(9L)).willReturn(Optional.empty());
+        given(tutoringRepository.findById(11L)).willReturn(Optional.of(ended));
+        given(tutoringRepository.findById(12L)).willReturn(Optional.of(deleted));
+        given(tutoringRepository.findById(13L)).willReturn(Optional.of(
+                CurriculumFixtures.tutoring(13L, PaymentFixtures.teacher(2L, "김민준"))));
+        Tutoring linkedTutoring = CurriculumFixtures.tutoring(14L, teacher);
+        given(tutoringRepository.findById(14L)).willReturn(Optional.of(linkedTutoring));
+        given(curriculumRepository.findByTutoringId(14L)).willReturn(Optional.of(CurriculumFixtures.generated(30L,
+                teacher, CurriculumFixtures.consultStudentFor(20L, teacher, linkedTutoring), NOW)));
+
+        // when & then
+        for (long tutoringId : new long[]{9L, 11L, 12L, 13L}) {
+            assertThatThrownBy(() -> service.create(TEACHER_ID, requestFor(tutoringId)))
+                    .extracting("errorCode.code").isEqualTo("CONSULT404_3");
+        }
+        assertThatThrownBy(() -> service.create(TEACHER_ID, requestFor(14L)))
+                .extracting("errorCode.code").isEqualTo("CONSULT409_2");
+        then(consultStudentRepository).should(never()).saveAndFlush(any());
     }
 
     @Test
@@ -210,7 +269,16 @@ class ConsultStudentServiceTest {
                                           IntroChoiceRequest<FrequencyChoice> frequency) {
         return new ConsultStudentRequest(" 이도윤 ", gradeLevel, gradeOther, subject, subjectOther,
                 new IntroChoiceRequest<>(CurrentLevel.MIDDLE, "버림"),
-                new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null), "  ", period, frequency, " 실수가 많아요. ");
+                new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null), "  ", period, frequency, " 실수가 많아요. ",
+                null);
+    }
+
+    private ConsultStudentRequest requestFor(Long tutoringId) {
+        return new ConsultStudentRequest("박도윤", 8, null, Subject.MATH, null,
+                new IntroChoiceRequest<>(CurrentLevel.MIDDLE, null),
+                new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null), null,
+                new IntroChoiceRequest<>(PeriodChoice.M3, null), new IntroChoiceRequest<>(FrequencyChoice.W2, null),
+                null, tutoringId);
     }
 
     private ConsultStudent.Values values() {

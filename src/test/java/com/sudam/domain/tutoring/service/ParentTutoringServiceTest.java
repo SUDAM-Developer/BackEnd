@@ -183,6 +183,23 @@ class ParentTutoringServiceTest {
     }
 
     @Test
+    @DisplayName("기존 과외에 연결한 커리큘럼은 연결하기 전에 고친 것을 '수정했어요'로 보이지 않는다")
+    void 기존_과외_연결_전_수정() {
+        // given — 과외는 오늘 아침에 만들었고, 10시에 고친 뒤 11시에 연결했다
+        givenTutoringData(null);
+        givenLessons(TODAY, List.of());
+        Curriculum curriculum = curriculumOf(tutoring);
+        curriculum.markContentEdited(TODAY.atTime(10, 0));
+        curriculum.linkTutoring(tutoring, TODAY.atTime(11, 0));
+        given(curriculumRepository.findByTutoringId(TUTORING_ID)).willReturn(Optional.of(curriculum));
+
+        // when & then
+        assertThat(parentTutoringService.get(TOKEN).plan().editedAt()).isNull();
+        curriculum.markContentEdited(TODAY.atTime(12, 0));
+        assertThat(parentTutoringService.get(TOKEN).plan().editedAt()).isEqualTo(TODAY.atTime(12, 0));
+    }
+
+    @Test
     @DisplayName("커리큘럼이 지워졌으면 수업 계획서 없이 과외 안내만 준다")
     void 지운_커리큘럼() {
         // given

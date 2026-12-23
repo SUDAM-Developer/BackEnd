@@ -147,7 +147,7 @@ class ConsultStudentControllerTest {
                 new ConsultStudentResponse.Choice("MIDDLE", null, "중위권"),
                 new ConsultStudentResponse.Choice("SCHOOL_EXAM", null, "내신 대비"), "12월 기말고사",
                 new ConsultStudentResponse.Choice("OTHER", "2개월", "2개월"),
-                new ConsultStudentResponse.Choice("W2", null, "주 2회"), 8, 2, "실수가 많아요.", null, null, false,
+                new ConsultStudentResponse.Choice("W2", null, "주 2회"), 8, 2, "실수가 많아요.", null, null, 10L, false,
                 NOW, NOW));
         given(consultStudentService.get(TEACHER_ID, 99L))
                 .willThrow(new ConsultException(ConsultErrorCode.CONSULT_STUDENT_NOT_FOUND));
@@ -161,6 +161,7 @@ class ConsultStudentControllerTest {
                 .andExpect(jsonPath("$.result.period.code").value("OTHER"))
                 .andExpect(jsonPath("$.result.period.other").value("2개월"))
                 .andExpect(jsonPath("$.result.periodWeeks").value(8))
+                .andExpect(jsonPath("$.result.targetTutoringId").value(10))
                 .andExpect(jsonPath("$.result.createdAt").value("2026-12-14T15:00:00"));
         mockMvc.perform(get(URL + "/99").with(teacher()))
                 .andExpect(status().isNotFound())

@@ -12,6 +12,7 @@ import java.util.List;
 /**
  * 커리큘럼 화면 (T-27 초안 · 학생 상세에서 보기). 상담 메모 원문은 담지 않는다.
  *
+ * @param targetTutoringId 이미 과외 중인 학생용이면 그 과외 (수업 중일 때만). tutoringId가 null이면 [과외 만들기] 대신 연결 버튼을 보인다
  * @param goalLine         '중위권 → 12월 기말고사 내신 대비'
  * @param periodLabel      '3개월' · 기타 입력
  * @param frequencyLabel   '주 2회' · 기타 입력
@@ -24,6 +25,7 @@ public record CurriculumResponse(
         Long curriculumId,
         Long consultStudentId,
         Long tutoringId,
+        Long targetTutoringId,
         String studentName,
         String gradeLabel,
         String subjectName,

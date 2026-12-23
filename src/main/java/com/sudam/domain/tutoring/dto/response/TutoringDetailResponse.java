@@ -30,7 +30,8 @@ import java.util.List;
  * @param scheduledPolicy 다음 사이클부터 적용될 수업료 ('OOO원 적용 예정' 배지). 없으면 null
  * @param policyHistory 정산 조건 변경 이력, 최신순 (예정 줄 포함). 1줄뿐이면 화면은 이력 칸을 숨긴다
  * @param textbooks     교재 (등록 순)
- * @param curriculum    커리큘럼 카드 (7.2.3). 커리큘럼으로 만든 과외가 아니면 null
+ * @param curriculum    커리큘럼 카드 (7.2.3). 확정 연결 전이면 linked=false, 커리큘럼이 없으면 null
+ * @param curriculumDraft 학생 정보만 저장하고 커리큘럼은 아직 없을 때(입금 확인 중) 이어갈 상담 학생. 없으면 null
  * @param settings      공유 설정
  * @param receivers     받는 사람. 학부모 먼저, 같은 역할은 등록 순
  * @param schedules     오늘 적용 중인 반복 일정. 요일 → 시작 시각 순
@@ -48,6 +49,7 @@ public record TutoringDetailResponse(
         List<PolicyHistoryItem> policyHistory,
         List<TextbookItem> textbooks,
         CurriculumCard curriculum,
+        CurriculumDraft curriculumDraft,
         Settings settings,
         List<Receiver> receivers,
         List<Schedule> schedules,
@@ -147,6 +149,11 @@ public record TutoringDetailResponse(
      * @param periodLabel    '3개월'
      * @param frequencyLabel '주 2회'
      */
-    public record CurriculumCard(Long curriculumId, String goalLine, String periodLabel, String frequencyLabel) {
+    public record CurriculumCard(Long curriculumId, String goalLine, String periodLabel, String frequencyLabel,
+                                 boolean linked) {
+    }
+
+    // [학생 정보로 커리큘럼 받기]를 이어갈 상담 학생 (GET /consult-students/{consultStudentId})
+    public record CurriculumDraft(Long consultStudentId) {
     }
 }
