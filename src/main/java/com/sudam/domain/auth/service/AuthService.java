@@ -36,7 +36,10 @@ public class AuthService {
         Role role = jwtUtil.getRole(claims);
 
         String stored = tokenStore.findRefreshToken(userId)
-                .orElseThrow(() -> new AuthException(AuthErrorCode.REFRESH_TOKEN_NOT_FOUND));
+                .orElseThrow(() -> {
+                    log.warn("[리프레시 토큰 없음] userId={}", userId);
+                    return new AuthException(AuthErrorCode.REFRESH_TOKEN_NOT_FOUND);
+                });
 
         // 이미 교체된 토큰이 다시 들어오면 탈취로 보고 그 회원의 세션을 모두 끊는다.
         if (!stored.equals(refreshToken)) {
