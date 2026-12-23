@@ -40,6 +40,7 @@ import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.TextbookItem;
 import com.sudam.domain.tutoring.dto.response.TutoringCreateResponse;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
+import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.entity.TutoringSetting;
 import com.sudam.domain.tutoring.enums.ParentUpdateFrequency;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -77,6 +78,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -271,6 +274,53 @@ class TutoringCreateServiceTest {
         service.create(1L, request());
 
         verify(subscriptionAccessReader, never()).check(any());
+    }
+
+    // ===== 기존 수업과 시간 겹침 =====
+
+    // 수업 중 과외 20번에 오늘 적용 중인 일정 하나를 둔다. 요청 픽스처 일정은 화요일(2) 17:00~18:30.
+    private void givenActiveSchedule(int dayOfWeek, LocalTime start, LocalTime end) {
+        Tutoring other = mock(Tutoring.class);
+        given(other.getId()).willReturn(20L);
+        given(tutoringRepository.findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(1L, TutoringStatus.ACTIVE))
+                .willReturn(List.of(other));
+        TutoringSchedule schedule = TutoringSchedule.builder()
+                .tutoring(other)
+                .dayOfWeek(dayOfWeek)
+                .startTime(start)
+                .endTime(end)
+                .effectiveFrom(LocalDate.of(2026, 11, 1))
+                .build();
+        given(scheduleRepository.findEffectiveIn(List.of(20L), NOW.toLocalDate(), NOW.toLocalDate()))
+                .willReturn(List.of(schedule));
+    }
+
+    @Test
+    @DisplayName("같은 요일에 수업 중 과외와 시간이 겹치면 TUTORING409_4이고 아무것도 저장하지 않는다")
+    void 기존_수업과_시간_겹침() {
+        // given
+        givenActiveSchedule(2, LocalTime.of(18, 0), LocalTime.of(19, 0));
+
+        // when & then
+        assertRejected(request(), TutoringErrorCode.SCHEDULE_OVERLAP);
+    }
+
+    @ParameterizedTest(name = "[{index}] 기존 요일 {0}, {1}~{2}")
+    @CsvSource({
+            "2, 18:30, 19:30", // 새 수업이 끝나는 시각에 기존 수업 시작 (맞닿음)
+            "2, 16:00, 17:00", // 기존 수업이 끝나는 시각에 새 수업 시작 (맞닿음)
+            "3, 17:00, 18:30"  // 시간은 같지만 다른 요일
+    })
+    @DisplayName("끝과 시작이 맞닿거나 요일이 다르면 겹치지 않아 만들 수 있다")
+    void 기존_수업과_겹치지_않음(int dayOfWeek, LocalTime start, LocalTime end) {
+        // given
+        givenActiveSchedule(dayOfWeek, start, end);
+
+        // when
+        TutoringCreateResponse response = service.create(1L, request());
+
+        // then
+        assertThat(response.tutoringId()).isEqualTo(31L);
     }
 
     @Test
