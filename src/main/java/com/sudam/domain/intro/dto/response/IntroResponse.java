@@ -2,6 +2,7 @@ package com.sudam.domain.intro.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.intro.dto.IntroDraftInputs;
 import com.sudam.domain.intro.dto.IntroInputs;
 import com.sudam.domain.intro.enums.IntroAiStatus;
 import com.sudam.domain.intro.enums.IntroCurrentStatus;
@@ -26,6 +27,7 @@ import java.util.List;
  * @param referenceCount 인기 선생님 소개서 N건. 확정 전이면 null
  * @param subjects       프로필 과목 (머리 카드 'OO대 · 영어 · 고등학생')
  * @param inputs         저장한 입력값. 아직 저장하지 않았으면 null
+ * @param draft          작성 중인 입력. 임시 저장이 없으면 null. 있으면 inputs보다 먼저 입력 화면에 채운다
  * @param totalLength    모든 칸 글자 수 합 (진단 '약 n자'). 길이 모드별 글자 수는 sections[].length로 계산한다
  * @param sections       칸 목록 (sortOrder 순). 생성 전이면 빈 배열
  */
@@ -36,6 +38,7 @@ public record IntroResponse(
         List<Subject> subjects,
         String subjectOther,
         Inputs inputs,
+        IntroDraftInputs draft,
         IntroAiStatus aiStatus,
         IntroLengthMode lengthMode,
         LocalDateTime copiedAt,

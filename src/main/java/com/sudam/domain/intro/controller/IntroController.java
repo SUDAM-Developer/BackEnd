@@ -1,5 +1,6 @@
 package com.sudam.domain.intro.controller;
 
+import com.sudam.domain.intro.dto.request.IntroDraftRequest;
 import com.sudam.domain.intro.dto.request.IntroInputRequest;
 import com.sudam.domain.intro.dto.request.IntroLengthRequest;
 import com.sudam.domain.intro.dto.request.IntroSectionEditRequest;
@@ -35,12 +36,22 @@ public class IntroController {
 
     @Operation(summary = "소개서 입력 저장",
             description = "T-24 입력값을 저장한다(덮어쓰기). [무료 진단 받기]는 이 저장 뒤에 생성을 부른다. "
-                    + "만든 칸은 다시 만들기 전까지 그대로다. 생성 중이면 INTRO409_1.")
+                    + "만든 칸은 다시 만들기 전까지 그대로다. 저장하면 임시 저장(draft)은 지워진다. 생성 중이면 INTRO409_1.")
     @PutMapping
     public ApiResponse<IntroResponse> saveInputs(@AuthenticationPrincipal CustomOAuth2User principal,
                                                  @Valid @RequestBody IntroInputRequest request) {
         return ApiResponse.onSuccess(IntroSuccessCode.INPUTS_SAVED,
                 introService.saveInputs(principal.getUserId(), request));
+    }
+
+    @Operation(summary = "소개서 입력 임시 저장",
+            description = "T-24에서 쓰다 만 값을 저장한다(덮어쓰기). 모든 칸이 선택이고 기타 내용이 비어 있어도 된다. "
+                    + "조회 응답의 draft로 돌려준다. 저장한 입력(inputs)과 만든 칸은 바꾸지 않는다. 생성 중이면 INTRO409_1.")
+    @PutMapping("/draft")
+    public ApiResponse<IntroResponse> saveDraft(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                @Valid @RequestBody IntroDraftRequest request) {
+        return ApiResponse.onSuccess(IntroSuccessCode.DRAFT_SAVED,
+                introService.saveDraft(principal.getUserId(), request));
     }
 
     @Operation(summary = "소개서 AI 생성 (진단 · 다시 만들기)",
@@ -55,7 +66,7 @@ public class IntroController {
 
     @Operation(summary = "소개서 조회",
             description = "status로 화면을 고른다: NONE 입력(T-24) / DIAGNOSED · PENDING 진단 미리보기(T-30) / UNLOCKED 전문(T-25). "
-                    + "결제 승인 전에는 관리 방식 칸만 body가 있고 나머지는 null(isLocked=true).")
+                    + "작성 중인 입력이 있으면 draft에 담긴다. 결제 승인 전에는 관리 방식 칸만 body가 있고 나머지는 null(isLocked=true).")
     @GetMapping
     public ApiResponse<IntroResponse> get(@AuthenticationPrincipal CustomOAuth2User principal) {
         return ApiResponse.onSuccess(IntroSuccessCode.INTRO_FOUND, introService.get(principal.getUserId()));

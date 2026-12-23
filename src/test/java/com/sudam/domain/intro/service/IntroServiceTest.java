@@ -2,10 +2,14 @@ package com.sudam.domain.intro.service;
 
 import com.sudam.domain.intro.IntroFixtures;
 import com.sudam.domain.intro.config.IntroProperties;
+import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.intro.dto.IntroDraftInputs;
 import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
+import com.sudam.domain.intro.dto.request.IntroDraftRequest;
 import com.sudam.domain.intro.dto.request.IntroInputRequest;
 import com.sudam.domain.intro.dto.response.IntroResponse;
 import com.sudam.domain.intro.entity.TeacherIntro;
+import com.sudam.domain.intro.entity.TeacherIntroInputDraft;
 import com.sudam.domain.intro.enums.IntroAiStatus;
 import com.sudam.domain.intro.enums.IntroCurrentStatus;
 import com.sudam.domain.intro.enums.IntroExperience;
@@ -17,6 +21,7 @@ import com.sudam.domain.intro.enums.IntroStyle;
 import com.sudam.domain.intro.enums.IntroTargetLevel;
 import com.sudam.domain.intro.exception.IntroException;
 import com.sudam.domain.intro.exception.code.IntroErrorCode;
+import com.sudam.domain.intro.repository.TeacherIntroInputDraftRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.payment.enums.IntroState;
@@ -57,6 +62,7 @@ class IntroServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 14, 15, 0);
 
     @Mock private TeacherIntroRepository introRepository;
+    @Mock private TeacherIntroInputDraftRepository draftRepository;
     @Mock private TeacherProfileRepository teacherProfileRepository;
     @Mock private PaymentRequestRepository paymentRequestRepository;
 
@@ -68,7 +74,7 @@ class IntroServiceTest {
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
         IntroProperties properties = new IntroProperties(1200, new IntroProperties.TypicalLength(900, 2300),
                 Map.of(IntroSectionKey.CARE, 70, IntroSectionKey.HEADLINE, 49));
-        service = new IntroService(introRepository, teacherProfileRepository, paymentRequestRepository, properties,
+        service = new IntroService(introRepository, draftRepository, teacherProfileRepository, paymentRequestRepository, properties,
                 new IntroReferenceCatalog(List.of()), clock);
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
     }
@@ -151,6 +157,122 @@ class IntroServiceTest {
                 .extracting("errorCode").isEqualTo(IntroErrorCode.INTRO_GENERATING);
     }
 
+    private static IntroDraftRequest draftRequest(String schoolMajor) {
+        return new IntroDraftRequest(schoolMajor,
+                new IntroDraftRequest.Choice<>(IntroCurrentStatus.ENROLLED, "버려질 값"),
+                null,
+                new IntroDraftRequest.Choice<>(null, null),
+                new IntroDraftRequest.Choice<>(IntroExperience.OTHER, " "),
+                null, null, null);
+    }
+
+    @Test
+    @DisplayName("일부 칸만 채워도 임시 저장하고, 고르지 않은 칸은 null로 돌려준다")
+    void 임시_저장_처음() {
+        // given
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.empty());
+        given(draftRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.empty());
+        given(draftRepository.save(any(TeacherIntroInputDraft.class))).willAnswer(call -> call.getArgument(0));
+        bundleNotPending();
+
+        // when
+        IntroResponse response = service.saveDraft(TEACHER_ID, draftRequest("이화여대 "));
+
+        // then
+        assertThat(response.draft()).isEqualTo(new IntroDraftInputs("이화여대 ",
+                new IntroChoice<>(IntroCurrentStatus.ENROLLED, null), null, null,
+                new IntroChoice<>(IntroExperience.OTHER, " "), List.of(), null, null));
+        assertThat(response.status()).isEqualTo(IntroState.NONE);
+        assertThat(response.inputs()).isNull();
+    }
+
+    @Test
+    @DisplayName("다시 임시 저장하면 같은 행을 덮어쓰고, 저장한 입력과 만든 칸은 바꾸지 않는다")
+    void 임시_저장_덮어쓰기() {
+        // given
+        TeacherIntro intro = IntroFixtures.diagnosedAll(teacher);
+        TeacherIntroInputDraft draft = TeacherIntroInputDraft.create(teacher, draftRequest("처음").toInputs());
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(intro));
+        given(draftRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(draft));
+        bundleNotPending();
+
+        // when
+        IntroResponse response = service.saveDraft(TEACHER_ID, draftRequest("다시"));
+
+        // then
+        then(draftRepository).should(never()).save(any());
+        assertThat(draft.getInputs().schoolMajor()).isEqualTo("다시");
+        assertThat(response.draft().schoolMajor()).isEqualTo("다시");
+        assertThat(response.inputs().schoolMajor()).isEqualTo("이화여대 영어교육과");
+        assertThat(response.sections()).hasSize(8);
+    }
+
+    @Test
+    @DisplayName("생성 중에는 임시 저장도 할 수 없다: INTRO409_1")
+    void 임시_저장_생성_중() {
+        // given
+        TeacherIntro intro = IntroFixtures.intro(teacher);
+        ReflectionTestUtils.setField(intro, "aiStatus", IntroAiStatus.PENDING);
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(intro));
+
+        // when & then
+        assertThatThrownBy(() -> service.saveDraft(TEACHER_ID, draftRequest("이화여대")))
+                .isInstanceOf(IntroException.class)
+                .extracting("errorCode").isEqualTo(IntroErrorCode.INTRO_GENERATING);
+        then(draftRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("임시 저장할 때 프로필이 없으면 INTRO404_3")
+    void 임시_저장_프로필_없음() {
+        // given
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> service.saveDraft(TEACHER_ID, draftRequest("이화여대")))
+                .isInstanceOf(IntroException.class)
+                .extracting("errorCode").isEqualTo(IntroErrorCode.TEACHER_PROFILE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("조회하면 작성 중인 입력을 draft로 돌려준다")
+    void 조회_임시_저장() {
+        // given
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.empty());
+        given(draftRepository.findByTeacherId(TEACHER_ID)).willReturn(
+                Optional.of(TeacherIntroInputDraft.create(teacher, draftRequest("이화여대").toInputs())));
+        bundleNotPending();
+
+        // when
+        IntroResponse response = service.get(TEACHER_ID);
+
+        // then
+        assertThat(response.draft().schoolMajor()).isEqualTo("이화여대");
+        assertThat(response.inputs()).isNull();
+    }
+
+    @Test
+    @DisplayName("입력을 정식으로 저장하면 임시 저장을 지우고 draft는 null이다")
+    void 입력_저장하면_임시_저장_삭제() {
+        // given
+        TeacherIntroInputDraft draft = TeacherIntroInputDraft.create(teacher, draftRequest("이화여대").toInputs());
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(introRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(IntroFixtures.intro(teacher)));
+        given(draftRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(draft));
+        bundleNotPending();
+
+        // when
+        IntroResponse response = service.saveInputs(TEACHER_ID, request());
+
+        // then
+        then(draftRepository).should().delete(draft);
+        assertThat(response.draft()).isNull();
+    }
+
     @Test
     @DisplayName("프로필이 없으면 INTRO404_3")
     void 프로필_없음() {
@@ -190,7 +312,7 @@ class IntroServiceTest {
         // given
         IntroProperties properties = new IntroProperties(1200, new IntroProperties.TypicalLength(900, 2300), Map.of());
         List<String> row = List.of("1", "수학", "고등", "구성", "강점", "방식", "있음", "장문");
-        IntroService withCatalog = new IntroService(introRepository, teacherProfileRepository, paymentRequestRepository,
+        IntroService withCatalog = new IntroService(introRepository, draftRepository, teacherProfileRepository, paymentRequestRepository,
                 properties, new IntroReferenceCatalog(List.of(row, row)),
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));

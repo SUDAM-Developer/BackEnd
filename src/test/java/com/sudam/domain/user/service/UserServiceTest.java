@@ -2,6 +2,7 @@ package com.sudam.domain.user.service;
 
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.intro.repository.TeacherIntroInputDraftRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
@@ -88,6 +89,8 @@ class UserServiceTest {
     private TutoringDraftRepository tutoringDraftRepository;
     @Mock
     private TeacherIntroRepository teacherIntroRepository;
+    @Mock
+    private TeacherIntroInputDraftRepository teacherIntroInputDraftRepository;
     @Mock
     private CalendarSubscriptionRepository calendarSubscriptionRepository;
     @Mock
@@ -375,6 +378,19 @@ class UserServiceTest {
         curriculumFirst.verify(consultStudentRepository).deleteByTeacherId(USER_ID);
         verify(calendarSubscriptionRepository).revokeAllByTeacherId(USER_ID);
         verify(consultStudentRepository).deleteByTeacherId(USER_ID);
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 작성 중이던 소개서 입력도 지운다")
+    void 탈퇴_소개서_임시_저장_삭제() {
+        // given
+        given(userRepository.findById(USER_ID)).willReturn(Optional.of(user));
+
+        // when
+        userService.withdraw(USER_ID);
+
+        // then
+        verify(teacherIntroInputDraftRepository).deleteByTeacherId(USER_ID);
     }
 
     @Test

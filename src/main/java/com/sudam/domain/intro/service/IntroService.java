@@ -1,14 +1,17 @@
 package com.sudam.domain.intro.service;
 
 import com.sudam.domain.intro.config.IntroProperties;
+import com.sudam.domain.intro.dto.request.IntroDraftRequest;
 import com.sudam.domain.intro.dto.request.IntroInputRequest;
 import com.sudam.domain.intro.dto.response.IntroResponse;
 import com.sudam.domain.intro.entity.TeacherIntro;
+import com.sudam.domain.intro.entity.TeacherIntroInputDraft;
 import com.sudam.domain.intro.entity.TeacherIntroSection;
 import com.sudam.domain.intro.enums.IntroLengthMode;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.intro.exception.IntroException;
 import com.sudam.domain.intro.exception.code.IntroErrorCode;
+import com.sudam.domain.intro.repository.TeacherIntroInputDraftRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.payment.enums.IntroState;
 import com.sudam.domain.payment.enums.PaymentProduct;
@@ -26,7 +29,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 첫 과외 소개서 중 AI를 부르지 않는 부분 (11.2.1 입력 저장 · 11.2.3 미리보기 조회 · 11.2.4 고치기 · 길이 · 복사).
+ * 첫 과외 소개서 중 AI를 부르지 않는 부분 (11.2.1 입력 저장 · 임시 저장 · 11.2.3 미리보기 조회 · 11.2.4 고치기 · 길이 · 복사).
  * 진단 · 초안 생성(11.2.2)은 따로 붙는다.
  */
 @Service
@@ -35,6 +38,7 @@ import java.util.Optional;
 public class IntroService {
 
     private final TeacherIntroRepository introRepository;
+    private final TeacherIntroInputDraftRepository draftRepository;
     private final TeacherProfileRepository teacherProfileRepository;
     private final PaymentRequestRepository paymentRequestRepository;
     private final IntroProperties introProperties;
@@ -43,28 +47,46 @@ public class IntroService {
 
     /***
      * 함수 기능: 소개서 입력을 저장한다 (선생님당 1개, 다시 저장하면 덮어씀). 만든 칸은 다시 만들기 전까지 그대로다.
+     *          작성을 마친 것이므로 임시 저장은 지운다.
      * @param teacherId 로그인한 선생님 (= users.id)
      * @throws IntroException 프로필 없음(404_3) · 생성 중(409_1)
      */
     @Transactional
     public IntroResponse saveInputs(Long teacherId, IntroInputRequest request) {
         // 같은 선생님의 첫 저장이 동시에 와도 행이 두 개 생기지 않게 프로필로 줄을 세운다.
-        TeacherProfile teacher = teacherProfileRepository.findByIdForUpdate(teacherId)
-                .orElseThrow(() -> new IntroException(IntroErrorCode.TEACHER_PROFILE_NOT_FOUND));
+        TeacherProfile teacher = findTeacherForUpdate(teacherId);
+        Optional<TeacherIntro> found = findEditableIntro(teacherId);
+        draftRepository.findByTeacherId(teacherId).ifPresent(draftRepository::delete);
 
-        Optional<TeacherIntro> found = introRepository.findByTeacherId(teacherId);
         if (found.isPresent()) {
             TeacherIntro intro = found.get();
-            if (intro.isGenerating(LocalDateTime.now(clock))) {
-                throw new IntroException(IntroErrorCode.INTRO_GENERATING);
-            }
             intro.updateInputs(request.normalizedSchoolMajor(), request.toInputs(),
                     request.normalizedAchievementLine());
-            return toResponse(teacher, intro);
+            return toResponse(teacher, intro, null);
         }
         TeacherIntro intro = introRepository.save(TeacherIntro.create(teacher, request.normalizedSchoolMajor(),
                 request.toInputs(), request.normalizedAchievementLine()));
-        return toResponse(teacher, intro);
+        return toResponse(teacher, intro, null);
+    }
+
+    /***
+     * 함수 기능: 작성 중인 입력을 임시 저장한다 (선생님당 1개, 덮어씀). 저장한 입력과 만든 칸은 바꾸지 않는다.
+     * @param teacherId 로그인한 선생님 (= users.id)
+     * @throws IntroException 프로필 없음(404_3) · 생성 중(409_1)
+     */
+    @Transactional
+    public IntroResponse saveDraft(Long teacherId, IntroDraftRequest request) {
+        // 자동 저장 요청이 겹쳐도 행이 두 개 생기지 않게 프로필로 줄을 세운다.
+        TeacherProfile teacher = findTeacherForUpdate(teacherId);
+        TeacherIntro intro = findEditableIntro(teacherId).orElse(null);
+
+        TeacherIntroInputDraft draft = draftRepository.findByTeacherId(teacherId).orElse(null);
+        if (draft == null) {
+            draft = draftRepository.save(TeacherIntroInputDraft.create(teacher, request.toInputs()));
+        } else {
+            draft.overwrite(request.toInputs());
+        }
+        return toResponse(teacher, intro, draft);
     }
 
     /***
@@ -73,7 +95,7 @@ public class IntroService {
      */
     public IntroResponse get(Long teacherId) {
         TeacherProfile teacher = findTeacher(teacherId);
-        return toResponse(teacher, introRepository.findByTeacherId(teacherId).orElse(null));
+        return toResponseWithDraft(teacher, introRepository.findByTeacherId(teacherId).orElse(null));
     }
 
     /***
@@ -90,7 +112,7 @@ public class IntroService {
         TeacherIntroSection section = intro.findSection(sectionKey)
                 .orElseThrow(() -> new IntroException(IntroErrorCode.SECTION_NOT_FOUND));
         section.edit(body.strip());
-        return toResponse(teacher, intro);
+        return toResponseWithDraft(teacher, intro);
     }
 
     /***
@@ -102,7 +124,7 @@ public class IntroService {
         TeacherProfile teacher = findTeacher(teacherId);
         TeacherIntro intro = findUnlockedIntro(teacher);
         intro.changeLength(lengthMode);
-        return toResponse(teacher, intro);
+        return toResponseWithDraft(teacher, intro);
     }
 
     /***
@@ -114,12 +136,26 @@ public class IntroService {
         TeacherProfile teacher = findTeacher(teacherId);
         TeacherIntro intro = findUnlockedIntro(teacher);
         intro.markCopied(LocalDateTime.now(clock));
-        return toResponse(teacher, intro);
+        return toResponseWithDraft(teacher, intro);
     }
 
     private TeacherProfile findTeacher(Long teacherId) {
         return teacherProfileRepository.findById(teacherId)
                 .orElseThrow(() -> new IntroException(IntroErrorCode.TEACHER_PROFILE_NOT_FOUND));
+    }
+
+    private TeacherProfile findTeacherForUpdate(Long teacherId) {
+        return teacherProfileRepository.findByIdForUpdate(teacherId)
+                .orElseThrow(() -> new IntroException(IntroErrorCode.TEACHER_PROFILE_NOT_FOUND));
+    }
+
+    // 생성 중에는 입력 저장 · 임시 저장을 받지 않는다.
+    private Optional<TeacherIntro> findEditableIntro(Long teacherId) {
+        Optional<TeacherIntro> found = introRepository.findByTeacherId(teacherId);
+        if (found.isPresent() && found.get().isGenerating(LocalDateTime.now(clock))) {
+            throw new IntroException(IntroErrorCode.INTRO_GENERATING);
+        }
+        return found;
     }
 
     // 고치기 · 길이 · 복사는 전문 화면(결제 승인 후)에서만 한다.
@@ -132,7 +168,11 @@ public class IntroService {
         return intro;
     }
 
-    private IntroResponse toResponse(TeacherProfile teacher, TeacherIntro intro) {
+    private IntroResponse toResponseWithDraft(TeacherProfile teacher, TeacherIntro intro) {
+        return toResponse(teacher, intro, draftRepository.findByTeacherId(teacher.getId()).orElse(null));
+    }
+
+    private IntroResponse toResponse(TeacherProfile teacher, TeacherIntro intro, TeacherIntroInputDraft draft) {
         boolean unlocked = teacher.isIntroUnlocked();
         boolean bundlePending = !unlocked && paymentRequestRepository
                 .findByTeacherIdAndProductAndStatus(teacher.getId(), PaymentProduct.BUNDLE, PaymentRequestStatus.PENDING)
@@ -153,6 +193,7 @@ public class IntroService {
                 teacher.getSubjectOther(),
                 intro == null ? null
                         : IntroResponse.Inputs.of(intro.getSchoolMajor(), intro.getInputs(), intro.getAchievementLine()),
+                draft == null ? null : draft.getInputs(),
                 intro == null ? null : intro.getAiStatus(),
                 intro == null ? null : intro.getLengthMode(),
                 intro == null ? null : intro.getCopiedAt(),
