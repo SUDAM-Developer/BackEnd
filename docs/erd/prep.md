@@ -37,6 +37,16 @@
 - 입력 코드: currentStatus = ENROLLED · ON_LEAVE · GRADUATED, targetLevel = ELEMENTARY · MIDDLE · HIGH, fitStudent = BASICS · LOWER_TO_MIDDLE · TOP_KEEP · SCHOOL_EXAM · SUNEUNG, experience = NONE · MENTORING · ACADEMY_ASSISTANT · ACADEMY_TEACHER, strengths(1~2개) = GRADES · EASY_EXPLAIN · EXAM_ANALYSIS · HOMEWORK_CARE · DIAGNOSIS · OWN_STRUGGLE, style = CONCEPT · PROBLEM · SCHOOL_EXAM · SUNEUNG. 모든 그룹에 OTHER(기타). 강점에서는 기타도 2개 중 1개로 셈.
 - 과목 · 이름은 프로필 값을 써요. 인공지능에는 연락처 · 실명을 보내지 않아요.
 
+### teacher_intro_input_drafts (소개서 입력 임시 저장)
+
+| 컬럼 | 타입 | 제약 | 설명 |
+| --- | --- | --- | --- |
+| `id` | BIGINT UNSIGNED | PK |  |
+| `teacher_id` | BIGINT UNSIGNED | NOT NULL, UNIQUE, FK → teacher_profiles | 선생님당 1개. 다시 임시 저장하면 덮어씀 |
+| `inputs` | JSON | NOT NULL | 쓰다 만 입력. {schoolMajor, 칩 6그룹, achievementLine}. 고르지 않은 칸은 null, [기타]의 other는 비어 있을 수 있음 |
+| `created_at / updated_at` | DATETIME | NOT NULL |  |
+- 필수 7개를 다 채우기 전에는 teacher_intros에 넣을 수 없어(NOT NULL) 따로 둬요. 입력을 정식으로 저장하거나 탈퇴하면 행을 지워요 (#207, V16).
+
 ### teacher_intro_sections (소개서 칸)
 
 `UT 이후`
