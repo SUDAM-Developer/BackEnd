@@ -178,7 +178,7 @@ class OnboardingServiceTest {
     }
 
     @Test
-    @DisplayName("소개서를 진단했으면 ①은 미리보기로 가고, 진단 카드에 채운 칸 수와 묶음 가격이 담긴다")
+    @DisplayName("소개서를 진단했으면 1/4이고 ①은 강조된 채 미리보기로 가며, 진단 카드에 채운 칸 수와 묶음 가격이 담긴다")
     void 진단_카드() {
         // given
         teacher.chooseStage(OnboardingStage.PREPARING);
@@ -193,12 +193,83 @@ class OnboardingServiceTest {
         OnboardingResponse response = service.get(TEACHER_ID);
 
         // then
+        assertThat(response.card().completedCount()).isEqualTo(1);
+        assertThat(response.card().steps()).extracting(OnboardingResponse.Step::done)
+                .containsExactly(true, false, false, false);
+        assertThat(response.card().steps()).extracting(OnboardingResponse.Step::highlight)
+                .containsExactly(true, false, false, false);
         assertThat(response.card().steps().getFirst().subtitle()).isEqualTo("진단 결과 보기 · 전문은 결제 후");
         assertThat(response.card().steps().getFirst().target().screen()).isEqualTo(OnboardingScreen.INTRO_PREVIEW);
         assertThat(response.introCard().state()).isEqualTo(IntroState.DIAGNOSED);
         assertThat(response.introCard().filledCount()).isEqualTo(2);
         assertThat(response.introCard().sectionCount()).isEqualTo(8);
         assertThat(response.introCard().price()).isEqualTo(12900);
+    }
+
+    @Test
+    @DisplayName("진단한 뒤 묶음 입금 확인을 기다리는 중에도 ①은 완료이고 강조가 유지된다")
+    void 진단_후_입금_대기() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.PENDING);
+        givenTutoring(false);
+        given(teacherIntroRepository.existsByTeacherIdAndDiagnosedAtIsNotNull(TEACHER_ID)).willReturn(true);
+
+        // when
+        OnboardingResponse response = service.get(TEACHER_ID);
+
+        // then
+        assertThat(response.card().completedCount()).isEqualTo(1);
+        assertThat(response.card().steps().getFirst().done()).isTrue();
+        assertThat(response.card().steps().getFirst().highlight()).isTrue();
+    }
+
+    @Test
+    @DisplayName("진단 없이 묶음 입금 확인만 기다리는 중이면 ①은 미완료다")
+    void 진단_없이_입금_대기() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.PENDING);
+        givenTutoring(false);
+        given(teacherIntroRepository.existsByTeacherIdAndDiagnosedAtIsNotNull(TEACHER_ID)).willReturn(false);
+
+        // when
+        OnboardingResponse response = service.get(TEACHER_ID);
+
+        // then
+        assertThat(response.card().completedCount()).isZero();
+        assertThat(response.card().steps().getFirst().done()).isFalse();
+        assertThat(response.card().steps().getFirst().highlight()).isTrue();
+    }
+
+    @Test
+    @DisplayName("전문을 열지 않아도 진단하고 나머지 세 단계를 마치면 4/4라 강조가 없고 카드를 숨길 수 있다")
+    void 진단만_하고_모두_완료() {
+        // given
+        teacher.chooseStage(OnboardingStage.PREPARING);
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenPayment(IntroState.DIAGNOSED);
+        givenTutoring(true);
+        Curriculum curriculum = mock(Curriculum.class);
+        given(curriculum.getId()).willReturn(30L);
+        given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(curriculum));
+        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
+                .willReturn(true);
+        given(curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(TEACHER_ID))
+                .willReturn(true);
+
+        // when
+        OnboardingResponse before = service.get(TEACHER_ID);
+        OnboardingResponse hidden = service.hidePrepCard(TEACHER_ID);
+
+        // then
+        assertThat(before.card().completedCount()).isEqualTo(4);
+        assertThat(before.card().canHide()).isTrue();
+        assertThat(before.card().steps()).noneMatch(OnboardingResponse.Step::highlight);
+        assertThat(hidden.card()).isNull();
     }
 
     @Test
