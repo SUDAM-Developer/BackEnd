@@ -3,6 +3,7 @@ package com.sudam.domain.consult.entity;
 import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.enums.CurrentLevel;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.entity.BaseTimeEntity;
@@ -105,6 +106,11 @@ public class ConsultStudent extends BaseTimeEntity {
     @JoinColumn(name = "tutoring_id", unique = true)
     private Tutoring tutoring;
 
+    // 이미 과외 중인 학생의 커리큘럼을 받을 때 그 과외 (7.2.3). 확정 연결하기 전까지는 tutoring이 비어 있다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "target_tutoring_id")
+    private Tutoring targetTutoring;
+
     private LocalDateTime deletedAt;
 
     private ConsultStudent(TeacherProfile teacher) {
@@ -114,6 +120,16 @@ public class ConsultStudent extends BaseTimeEntity {
     public static ConsultStudent create(TeacherProfile teacher, Values values) {
         ConsultStudent consultStudent = new ConsultStudent(teacher);
         consultStudent.update(values);
+        return consultStudent;
+    }
+
+    /***
+     * 함수 기능: 이미 과외 중인 학생용으로 만든다 (7.2.3). 커리큘럼을 받은 뒤 이 과외에 확정 연결한다.
+     * @param targetTutoring 커리큘럼을 받을 기존 과외 (내 수업 중 과외인지는 부르는 쪽이 확인한다)
+     */
+    public static ConsultStudent createFor(TeacherProfile teacher, Values values, Tutoring targetTutoring) {
+        ConsultStudent consultStudent = create(teacher, values);
+        consultStudent.targetTutoring = targetTutoring;
         return consultStudent;
     }
 
@@ -153,6 +169,18 @@ public class ConsultStudent extends BaseTimeEntity {
      */
     public void linkTutoring(Tutoring tutoring) {
         this.tutoring = tutoring;
+    }
+
+    /***
+     * 함수 기능: 이 상담 학생이 어느 기존 과외용인지 돌려준다. 과외가 끝났거나 지워졌으면 연결할 수 없으므로 null이다.
+     * @return 수업 중인 대상 과외 ID, 없으면 null
+     */
+    public Long activeTargetTutoringId() {
+        if (targetTutoring == null || targetTutoring.isDeleted()
+                || targetTutoring.getStatus() != TutoringStatus.ACTIVE) {
+            return null;
+        }
+        return targetTutoring.getId();
     }
 
     public boolean isReadOnly() {

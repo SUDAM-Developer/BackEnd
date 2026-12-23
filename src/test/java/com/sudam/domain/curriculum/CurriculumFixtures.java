@@ -8,6 +8,7 @@ import com.sudam.domain.curriculum.service.CurriculumDraft;
 import com.sudam.domain.curriculum.service.CurriculumInput;
 import com.sudam.domain.curriculum.service.CurriculumPlan;
 import com.sudam.domain.curriculum.service.CurriculumRule;
+import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -47,6 +48,26 @@ public final class CurriculumFixtures {
         ConsultStudent student = ConsultStudent.create(teacher, values(memo));
         ReflectionTestUtils.setField(student, "id", id);
         return student;
+    }
+
+    /***
+     * 함수 기능: 이미 과외 중인 학생용으로 넣은 상담 학생 (#211).
+     */
+    public static ConsultStudent consultStudentFor(long id, TeacherProfile teacher, Tutoring target) {
+        ConsultStudent student = ConsultStudent.createFor(teacher, values(null), target);
+        ReflectionTestUtils.setField(student, "id", id);
+        return student;
+    }
+
+    public static Tutoring tutoring(TeacherProfile teacher) {
+        return Tutoring.builder().teacher(teacher).subjects(List.of(Subject.MATH)).studentName("박도윤")
+                .gradeLevel(8).gradeSchoolYear(SCHOOL_YEAR).build();
+    }
+
+    public static Tutoring tutoring(long id, TeacherProfile teacher) {
+        Tutoring tutoring = tutoring(teacher);
+        ReflectionTestUtils.setField(tutoring, "id", id);
+        return tutoring;
     }
 
     public static CurriculumInput input(String memo) {
