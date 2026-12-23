@@ -98,6 +98,7 @@ public class TutoringCreateService {
      */
     @Transactional
     public TutoringCreateResponse create(Long teacherId, TutoringCreateRequest request) {
+        // 과외 만들기 요청 검증 (상담, 운영 방식, 학생, 교재, 일정, 전화번호, 은행)
         validate(request);
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -106,6 +107,9 @@ public class TutoringCreateService {
         // 같은 선생님의 첫 과외가 동시에 만들어져 isFirstTutoring이 둘 다 true가 되거나 교착되지 않도록 프로필을 먼저 잠근다 (잠금 순서: 프로필 → 과외).
         TeacherProfile teacher = teacherProfileRepository.findByIdForUpdate(teacherId)
                 .orElseThrow(() -> new TutoringException(TutoringErrorCode.TEACHER_PROFILE_NOT_FOUND));
+
+        // 새로운 과외 시간이 기존 과외 시간과 겹치지 않는지 확인
+        ensureNoScheduleOverlap(teacherId, request.schedules(), today);
 
         // 두 번째 학생부터는 구독 (1.2.2). 프로필 잠금 안에서 세므로 동시에 두 과외를 만들어도 둘 다 통과하지 않는다.
         ensureSubscriptionAllows(teacherId);
@@ -170,6 +174,33 @@ public class TutoringCreateService {
         if (access == SubscriptionAccess.REQUIRED) {
             throw new TutoringException(TutoringErrorCode.SUBSCRIPTION_REQUIRED);
         }
+    }
+
+    // 새 일정이 수업 중인 과외의 오늘 적용 중인 일정과 겹치면 막는다.
+    private void ensureNoScheduleOverlap(Long teacherId, List<ScheduleItem> schedules, LocalDate today) {
+        // 선생님의 과외를 전부 찾음
+        List<Long> tutoringIds = tutoringRepository
+                .findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(teacherId, TutoringStatus.ACTIVE).stream()
+                .map(Tutoring::getId)
+                .toList();
+
+        // 선생님의 첫 과외라면, 기존 과외 시간과 겹칠 일이 없으므로 바로 리턴
+        if (tutoringIds.isEmpty()) return;
+
+        // 새로 요청한 시간을 순회하며 선생님의 기존 과외 시간과 겹치는 지 확인
+        List<TutoringSchedule> taken = scheduleRepository.findEffectiveIn(tutoringIds, today, today);
+        for (ScheduleItem schedule : schedules) {
+            if (taken.stream().anyMatch(existing -> overlaps(existing, schedule))) {
+                throw new TutoringException(TutoringErrorCode.SCHEDULE_OVERLAP);
+            }
+        }
+    }
+
+    // 같은 요일이고 시간대가 겹치면 true -> 409
+    private boolean overlaps(TutoringSchedule existing, ScheduleItem schedule) {
+        return existing.getDayOfWeek().equals(schedule.dayOfWeek())
+                && existing.getStartTime().isBefore(schedule.endTime())
+                && schedule.startTime().isBefore(existing.getEndTime());
     }
 
     // [이어서 만들기]: 내 저장본(SAVED)만 받는다. 다른 선생님 것 · 이미 쓴 것은 TUTORING404_3.
