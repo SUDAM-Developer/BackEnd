@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.tutoring.enums.ParentUpdateFrequency;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -120,9 +121,11 @@ public record TutoringCreateRequest(
             Integer dayOfWeek,
 
             @NotNull(message = "시작 시간을 입력해 주세요.")
+            @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime startTime,
 
             @NotNull(message = "종료 시간을 입력해 주세요.")
+            @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime endTime
     ) {
     }
