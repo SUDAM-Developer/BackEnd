@@ -22,10 +22,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
-/**
- * 그날 일정 · 수업 응답 (5.1.1). 순서는 화면과 같다: 선생님 일정 → 그날 수업(시각순) → 오늘이면 다가오는 수업 3건.
- * 홈 화면 오늘 수업도 date 없이 불러 sessions만 쓴다.
- */
+// 그날 일정 · 수업 응답 (5.1.1). 화면 순서대로 선생님 일정 → 그날 수업 → 다가오는 수업이고, 홈 화면은 sessions만 쓴다.
 public record DailyScheduleResponse(
         LocalDate date,                           // 고른 날짜
         boolean isToday,                          // 목록 제목 '· 오늘' · 다가오는 수업 표시 여부
@@ -34,55 +31,47 @@ public record DailyScheduleResponse(
         List<Lesson> upcoming                     // 오늘일 때만 내일부터 수업 최대 3건 (8주 안, 휴강 포함). 오늘이 아니면 빈 배열
 ) {
 
-    /**
-     * 회차 카드 하나. 저장 전 회차는 (scheduleId, originalDate), 저장된 회차는 sessionId로 기록 · 휴강 · 시간 바꾸기 API에 보낸다.
-     */
+    // 회차 카드 하나. 저장 전 회차는 (scheduleId, originalDate), 저장된 회차는 sessionId로 기록 · 휴강 · 시간 바꾸기 API에 보낸다.
     @Schema(name = "DailyScheduleLesson")
     @Builder
     public record Lesson(
+            // 회차 식별
             Long sessionId,                         // 저장된 회차면 값, 계산된 예정 회차면 null
             Long scheduleId,                        // 반복 일정 회차면 값, 보강 · 추가 회차면 null
             LocalDate originalDate,                 // 반복 일정상 원래 날짜
+
+            // 일시
             LocalDate date,                         // 실제 수업 날짜 (시간을 바꾼 회차는 바뀐 날짜)
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime startTime,                    // 시작 시각 (HH:mm)
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime endTime,                      // 종료 시각 (HH:mm)
+            boolean timeChanged,                    // 시간을 바꾼 회차 ('· 시간 변경')
+            boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 누름)
+
+            // 학생
             Long tutoringId,                        // 과외 ID (점 색)
             String studentName,                     // 학생 이름
             String subjectName,                     // 과목 표시 이름 ('영어 · 수학')
+            @Schema(example = "8")
+            int gradeLevel,                         // 카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타, 13 이상 = 졸업)
+            @Schema(example = "중2")
+            String gradeLabel,                      // 학년 라벨 (초1~고3, 13 이상은 졸업, 기타는 직접 입력값)
+            List<RegularSchedule> regularSchedules, // 카드 날짜에 적용 중인 정규 일정, 요일 → 시작 시각순
+
+            // 상태
             SessionType sessionType,                // REGULAR · MAKEUP · EXTRA
             SessionStatus status,                   // SCHEDULED · COMPLETED · CANCELED
-            CancelReason cancelReason,              // 휴강 사유. 저장된 휴강 회차만 값, 나머지는 null
             boolean hasRecord,                      // 수업 기록이 있으면 true ('기록됨', [기록완료])
-            boolean timeChanged,                    // 시간을 바꾼 회차 ('· 시간 변경')
-            boolean pendingTimeChange,              // 시간 바꾸기를 요청했지만 아직 반영 전(카톡을 안 보냈거나 보냈어요를 안 누름)
+            CancelReason cancelReason,              // 휴강 사유. 저장된 휴강 회차만 값, 나머지는 null
             Makeup makeup,                          // 휴강 회차에 걸린 보강 요청. 휴강이 아니거나 요청이 없으면 null
-            @Schema(description = "카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타). 3월마다 하나씩 오르고 13 이상은 고3을 넘김(졸업)",
-                    example = "8")
-            int gradeLevel,                         // 카드 날짜 기준 현재 학년 (1~12 = 초1~고3, 0 = 기타, 13 이상 = 졸업)
-            @Schema(description = "학년 라벨 (초1~고3, 13 이상은 졸업, 기타는 직접 입력값)", example = "중2")
-            String gradeLabel,                      // 학년 라벨 (초1~고3, 13 이상은 졸업, 기타는 직접 입력값)
-            @Schema(description = "카드 날짜에 적용 중인 과외의 정규 일정, 요일 → 시작 시각순. 홈 카드의 '매주 월 · 금 18:00'")
-            List<RegularSchedule> regularSchedules, // 카드 날짜에 적용 중인 정규 일정, 요일 → 시작 시각순
+
+            // 사이클 · 버튼
             Cycle cycle,                            // 'n/N회차' · '새 사이클 n회차'
             LessonAction action                     // 오른쪽 버튼
     ) {
 
-        /***
-         * 함수 기능: 계산기 회차 하나와 그 과외 정보를 회차 카드로 만든다. 학년은 카드 날짜 기준으로 계산한다.
-         *          cancelReason · makeup은 저장된 휴강 회차에만 채운다.
-         * @param slot             회차
-         * @param tutoring         회차의 과외
-         * @param cycle            회차의 사이클 정보 (CycleTimeline#cycleOf)
-         * @param regularSchedules 카드 날짜에 적용 중인 정규 일정 (정렬된 것)
-         * @param hasRecord        수업 기록이 있는지
-         * @param action           오른쪽 버튼
-         * @param pendingTimeChange 반영 전 시간 바꾸기 요청이 있는지
-         * @param cancelReason     휴강 사유. 휴강 회차가 아니면 null
-         * @param makeup           휴강 회차에 걸린 보강 요청. 없으면 null
-         * @return 회차 카드
-         */
+        // 계산기 회차와 그 과외 정보로 회차 카드를 만든다. 학년은 카드 날짜 기준이고, cancelReason · makeup은 저장된 휴강 회차에만 채운다.
         public static Lesson of(LessonSlot slot, Tutoring tutoring, SlotCycle cycle,
                                 List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action,
                                 boolean pendingTimeChange, CancelReason cancelReason, Makeup makeup) {
@@ -114,11 +103,7 @@ public record DailyScheduleResponse(
         }
     }
 
-    /**
-     * 휴강 회차에 걸린 보강 요청 ('휴강 · 보강 12/18 20:00' / '휴강 · 선택 대기').
-     * 학생 상세 일정 카드의 makeup과 같은 모양에 isExpired를 더했다. 상세는 진행 중인 요청 하나만 보여 주지만
-     * 이 카드는 그 휴강 회차의 요청을 그대로 보여 주므로, 지난 보강 · 후보가 모두 지난 요청도 내려 준다.
-     */
+    // 휴강 회차에 걸린 보강 요청. 학생 상세 makeup과 달리 그 휴강 회차의 요청을 그대로 보여 주어 지난 보강 · 만료된 요청도 내려 준다.
     @Schema(name = "DailyScheduleMakeup")
     public record Makeup(
             Long makeupRequestId,                          // 보강 요청 ID
@@ -129,12 +114,7 @@ public record DailyScheduleResponse(
             @JsonProperty("isExpired") boolean isExpired   // SENT인데 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료')
     ) {
 
-        /***
-         * 함수 기능: 보강 요청을 휴강 카드의 보강 표시로 만든다. 만료는 서버 시각으로 계산한다.
-         * @param request 보강 요청 (확정이면 보강 회차를 함께 읽은 것)
-         * @param now     서버 현재 시각
-         * @return 보강 표시
-         */
+        // 보강 요청을 휴강 카드의 보강 표시로 만든다. 만료는 서버 시각으로 계산한다.
         public static Makeup of(MakeupRequest request, LocalDateTime now) {
             Session makeupSession = request.selectedMakeupSession().orElse(null);
             return new Makeup(request.getId(), request.getStatus(),
@@ -144,16 +124,14 @@ public record DailyScheduleResponse(
         }
     }
 
-    /**
-     * 과외의 정규 일정 하나 ('매주 월 18:00').
-     */
+    // 과외의 정규 일정 하나 ('매주 월 18:00').
     public record RegularSchedule(
-            @Schema(description = "요일 1(월)~7(일)", example = "1")
+            @Schema(example = "1")
             int dayOfWeek,       // 1(월)~7(일)
-            @Schema(description = "시작 시각 (HH:mm)", type = "string", example = "18:00")
+            @Schema(type = "string", example = "18:00")
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime startTime, // 시작 시각 (HH:mm)
-            @Schema(description = "종료 시각 (HH:mm)", type = "string", example = "19:30")
+            @Schema(type = "string", example = "19:30")
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime endTime    // 종료 시각 (HH:mm)
     ) {
@@ -163,9 +141,7 @@ public record DailyScheduleResponse(
         }
     }
 
-    /**
-     * 회차의 사이클 정보.
-     */
+    // 회차의 사이클 정보 ('n/N회차' · '새 사이클 n회차').
     @Schema(name = "DailyScheduleCycle")
     public record Cycle(
             int cycleNo,                                     // 소속(예측이면 예상) 사이클 번호
