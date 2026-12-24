@@ -8,12 +8,12 @@
 
 | 단계 | 완료 조건 |
 | --- | --- |
-| ① 소개서 만들기 | teacher_profiles.intro_unlocked_at IS NOT NULL (소개서 전문 승인) |
+| ① 소개서 만들기 | teacher_intros.diagnosed_at IS NOT NULL (무료 진단 완료) 또는 teacher_profiles.intro_unlocked_at IS NOT NULL (소개서 전문 승인) |
 | ② 학생 정보 넣기 | 삭제되지 않은 curricula 행 1개 이상 (커리큘럼을 받음) 또는 커리큘럼으로 만든 과외(curricula.tutoring_id 있음) |
 | ③ 커리큘럼 받기 | curricula.handed_off_at IS NOT NULL ([이 커리큘럼으로 과외 만들기]를 누름) 또는 커리큘럼으로 만든 과외 |
 | ④ 과외 만들기 | curricula.tutoring_id IS NOT NULL인 행 1개 이상 (커리큘럼으로 만든 과외 저장) |
 
-명세 문구상 ②의 완료가 ’커리큘럼을 받음’이라 ②와 ③이 거의 같이 끝나요. 표시는 명세 그대로 따라요.
+명세 문구상 ②의 완료가 ’커리큘럼을 받음’이라 ②와 ③이 거의 같이 끝나요. 표시는 명세 그대로 따라요. ①은 명세 문구가 '전문 승인'이지만 HI-FI T-29('저장O / 입금안함' 1/4)를 따라 진단만 마쳐도 완료예요 (#209).
 
 구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ②는 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ③ · ④는 #151에서 위 조건대로 채웠어요.
 

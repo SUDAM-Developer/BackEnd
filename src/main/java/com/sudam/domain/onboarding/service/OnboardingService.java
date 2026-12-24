@@ -43,7 +43,7 @@ import java.util.List;
  * 가입 단계 선택(1.1.5)과 첫 과외 준비 상태(11.1.1 준비 카드 · 11.1.2 준비 중 홈 · 탭 잠금).
  * 단계 완료 · 잠금은 저장하지 않고 조회 때 계산한다 (ERD prep.md · account.md).
  *
- * <p>② 학생 정보는 커리큘럼을 받으면(#149), ③은 [이 커리큘럼으로 과외 만들기]를 누르면, ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
+ * <p>① 소개서는 무료 진단을 마치면(#209), ② 학생 정보는 커리큘럼을 받으면(#149), ③은 [이 커리큘럼으로 과외 만들기]를 누르면, ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
  */
 @Slf4j
 @Service
@@ -147,7 +147,7 @@ public class OnboardingService {
                 .map(Curriculum::getId)
                 .orElse(null);
 
-        boolean[] done = {introState == IntroState.UNLOCKED, lastCurriculumId != null, handedOff,
+        boolean[] done = {isIntroDone(profile, introState), lastCurriculumId != null, handedOff,
                 tutoringFromCurriculum};
         String[] subtitles = {
                 introSubtitle(introState),
@@ -162,14 +162,7 @@ public class OnboardingService {
                 lastCurriculumId != null ? OnboardingScreen.CURRICULUM : OnboardingScreen.STUDENT_INFO,
                 tutoringStepScreen(hasTutoring, pendingHandoffId, lastCurriculumId)};
 
-        // 강조는 아직 안 한 첫 단계 하나 (순서대로 하지 않아도 된다).
-        int highlight = -1;
-        for (int i = 0; i < STEP_COUNT; i++) {
-            if (!done[i]) {
-                highlight = i;
-                break;
-            }
-        }
+        int highlight = highlightIndex(done, introState);
         List<Step> steps = new ArrayList<>();
         // ② 학생 정보는 마지막으로 넣은 상담 학생을 다시 연다 (없으면 빈 화면).
         Long lastConsultStudentId = consultStudentRepository
@@ -197,6 +190,25 @@ public class OnboardingService {
             steps.add(new Step(i + 1, done[i], i == highlight, subtitles[i], target));
         }
         return List.copyOf(steps);
+    }
+
+    // ① 무료 진단을 마쳤으면 완료다 (HI-FI T-29 '저장O / 입금안함' 1/4). 묶음 결제 대기는 진단 없이도 생길 수 있어 진단했는지 따로 본다.
+    private boolean isIntroDone(TeacherProfile profile, IntroState state) {
+        return switch (state) {
+            case NONE -> false;
+            case PENDING -> teacherIntroRepository.existsByTeacherIdAndDiagnosedAtIsNotNull(profile.getId());
+            case DIAGNOSED, UNLOCKED -> true;
+        };
+    }
+
+    // 강조는 아직 안 한 첫 단계 하나 (순서대로 하지 않아도 된다). ①은 진단을 마쳐도 전문이 열릴 때까지 강조한다. 모두 마쳤으면 -1.
+    private static int highlightIndex(boolean[] done, IntroState introState) {
+        for (int i = 0; i < STEP_COUNT; i++) {
+            if (!done[i]) {
+                return introState == IntroState.UNLOCKED ? i : 0;
+            }
+        }
+        return -1;
     }
 
     // ④ 과외 만들기: 과외가 있으면 학생 탭, 넘기기만 눌렀으면 과외 만들기 다시 시작, 커리큘럼만 있으면 그 커리큘럼, 없으면 학생 정보.
