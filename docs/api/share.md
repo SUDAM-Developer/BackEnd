@@ -42,7 +42,7 @@
 - 같은 종류 · 같은 원인 · 같은 받는 사람의 이전 `REQUESTED`는 `DISMISSED`로 바뀐다 (공유 창을 여러 번 열어도 할 일은 1건). 같은 회차의 근황과 숙제는 서로 정리하지 않는다. 초대처럼 원인이 `NULL`이면 `NULL`끼리 같은 원인으로 본다.
 - 받는 사람: 그 과외의 삭제되지 않은 학부모이고 링크 토큰이 있어야 한다. 학생은 `INVITE` · `INVITE_RESEND` · `HOMEWORK`만 받을 수 있고, 다른 종류를 학생에게 보내면 `SHARE404_1`이다. 받지 않기(`receive_method = NONE`) · 수신 거부(`notification_consent = REJECTED`)면 보낼 수 없다. 초대 수락 대기(`PENDING`)는 보낼 수 있다.
 - 학생 숙제 조건 (#167): 학생 상세 공유 설정의 학생 숙제 알림(`homework_notify_enabled`)이 켜져 있어야 하고, 현재 학년이 초1~중2(1~8)면 보호자 동의(`guardian_consent_at`)도 있어야 한다. 아니면 `SHARE409_5`. 학부모에게 보내는 숙제는 이 조건을 보지 않는다.
-- 학생 초대 조건: 현재 학년이 초1~중2(1~8)인 학생에게 `INVITE` · `INVITE_RESEND`를 보내려면 보호자 동의(`guardian_consent_at`)가 있어야 한다. 아니면 `SHARE409_6`이고 공유 기록을 남기지 않는다. 그래서 과외 만들기 응답의 `studentInviteQueued`도 이 학생은 `false`다 ([tutoring.md](./tutoring.md)). 학생 상세 받는 사람의 학생 `receiveStatus`가 `GUARDIAN_CONSENT_PENDING`이면 이 상태다.
+- 학생 초대 조건: 현재 학년이 초1~중2(1~8)인 학생에게는 `INVITE` · `INVITE_RESEND`를 보내지 않는다. 보호자 동의 여부와 상관없이 `SHARE409_6`이고 공유 기록을 남기지 않는다. 이 학생은 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다 ([link.md](./link.md) '학부모 자녀 알림 동의'). 그래서 과외 만들기 응답의 `studentInviteQueued`도 이 학생은 `false`다 ([tutoring.md](./tutoring.md)). 중3 이상(또는 학년 기타) 학생은 지금처럼 초대 링크를 열 때 수락된다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -59,7 +59,7 @@
 | 다음 숙제가 빈 회차로 `HOMEWORK` | 409 | `SHARE409_2` |
 | 첫 청구(`FIRST`)가 아닌 청구로 `FIRST_INVOICE` | 409 | `SHARE409_3` |
 | 학생 숙제 알림이 꺼진 학생 · 보호자 동의가 없는 초1~중2 학생에게 `HOMEWORK` | 409 | `SHARE409_5` |
-| 보호자 동의가 없는 초1~중2 학생에게 `INVITE` · `INVITE_RESEND` | 409 | `SHARE409_6` |
+| 초1~중2 학생에게 `INVITE` · `INVITE_RESEND` (보호자 동의 여부와 상관없음) | 409 | `SHARE409_6` |
 
 ### 공유 보냄 처리 — `POST /api/v1/shares/{shareId}/sent` (`200`, `SHARE200_1`)
 
