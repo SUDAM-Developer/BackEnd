@@ -25,7 +25,7 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
 
     private static final String INVITE_BUTTON = "수업계획서 보기";
     private static final String STUDENT_INVITE_BUTTON = "수업 보기";
-    // 만 14세 미만은 보호자 동의 전에 학생에게 초대를 보내지 않는다.
+    // 만 14세 미만(현재 학년 초1~중2)은 보호자 동의로 바로 연결돼 학생에게 초대를 보내지 않는다.
     private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final ParticipantRepository participantRepository;
@@ -53,9 +53,9 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
         Participant recipient = recipientFinder.find(tutoring, request.participantId(),
                 Set.of(ParticipantRole.PARENT, ParticipantRole.STUDENT));
 
-        // 과외 학생이 만 14세 미만이고 보호자 동의를 받지 못했다면 초대 발송 불가
+        // 과외 학생이 만 14세 미만이면 보호자 동의가 곧 초대 수락이라 초대를 보내지 않는다.
         boolean student = recipient.getRole() == ParticipantRole.STUDENT;
-        if (student && needsGuardianConsent(tutoring) && recipient.getGuardianConsentAt() == null) {
+        if (student && needsGuardianConsent(tutoring)) {
             throw new ShareException(ShareErrorCode.STUDENT_INVITE_BLOCKED);
         }
 

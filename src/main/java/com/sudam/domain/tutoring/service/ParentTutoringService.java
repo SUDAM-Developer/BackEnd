@@ -5,8 +5,6 @@ import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.intro.enums.IntroSectionKey;
 import com.sudam.domain.intro.entity.TeacherIntroSection;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
-import com.sudam.domain.curriculum.enums.CurriculumTextbookRole;
-import com.sudam.domain.curriculum.entity.CurriculumTextbook;
 import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantRole;
@@ -20,7 +18,6 @@ import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.tutoring.dto.response.GuardianConsentResponse;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.dto.response.StudentTutoringResponse;
-import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -61,7 +58,7 @@ public class ParentTutoringService {
 
     // 다가오는 수업 · 첫 회차를 찾는 범위. 휴강이 이어져도 찾도록 daily '다가오는 수업'과 같은 8주로 둔다.
     private static final int LESSON_SEARCH_DAYS = 56;
-    // 숙제 알림 동의 칸은 중2(만 14세 미만)까지만 보인다. 그 위는 학생 본인 동의로 받는다.
+    // 숙제 알림 동의 칸은 중2(만 14세 미만)까지만 보인다.
     private static final int HOMEWORK_CONSENT_MAX_GRADE = 8;
 
     private final ParticipantLinkService participantLinkService;
@@ -90,10 +87,14 @@ public class ParentTutoringService {
         Tutoring tutoring = parent.getTutoring();
         LocalDate today = LocalDate.now(clock);
 
-        ParentTutoringResponse.Header header = new ParentTutoringResponse.Header(
-                tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName());
-        return new ParentTutoringResponse(tutoring.getStatus(), header, plan(tutoring), info(tutoring, today),
-                upcoming(tutoring, today), homeworkConsent(tutoring, today));
+        return ParentTutoringResponse.builder()
+                .tutoringStatus(tutoring.getStatus())
+                .header(ParentTutoringResponse.Header.from(tutoring))
+                .plan(plan(tutoring))
+                .info(info(tutoring, today))
+                .upcoming(upcoming(tutoring, today))
+                .homeworkConsent(homeworkConsent(tutoring, today))
+                .build();
     }
 
     // 학생 링크 토큰으로 선생님 · 과목 · 학생과 다가오는 수업을 돌려준다. 처음 열면 초대 수락으로 처리한다 (#167).
@@ -105,10 +106,52 @@ public class ParentTutoringService {
         Tutoring tutoring = student.getTutoring();
         return StudentTutoringResponse.builder()
                 .tutoringStatus(tutoring.getStatus())
-                .header(new ParentTutoringResponse.Header(
-                        tutoring.getTeacher().getName(), tutoring.subjectNames(), tutoring.getStudentName()))
+                .header(ParentTutoringResponse.Header.from(tutoring))
                 .upcoming(upcoming(tutoring, LocalDate.now(clock)))
                 .build();
+    }
+
+    // 학부모가 링크(L-07)에서 자녀 숙제 알림에 동의한다. 동의 칸이 보이는 과외만 된다 (#125).
+    @Transactional
+    public GuardianConsentResponse agreeGuardianConsent(String linkToken) {
+        Participant parent = participantLinkService.resolveParent(linkToken);
+        Tutoring tutoring = parent.getTutoring();
+
+        // 학부모가 자녀(만 14세 미만 학생) 알림에 동의한다.
+        Participant consented = lockConsentTarget(tutoring);
+        consented.agreeGuardianConsent(parent, LocalDateTime.now(clock));
+        log.info("[자녀 알림 동의] tutoringId={}, studentId={}, parentId={}", tutoring.getId(), consented.getId(), parent.getId());
+
+        return GuardianConsentResponse.builder()
+                .agreed(true)
+                .agreedAt(consented.getGuardianConsentAt())
+                .build();
+    }
+
+    // 학부모가 링크(L-07)에서 자녀 숙제 알림 동의를 철회한다. 동의하지 않은 상태여도 같은 결과다. 선생님 알림은 없다.
+    @Transactional
+    public GuardianConsentResponse withdrawGuardianConsent(String linkToken) {
+        Participant parent = participantLinkService.resolveParent(linkToken);
+        Tutoring tutoring = parent.getTutoring();
+
+        Participant withdrawn = lockConsentTarget(tutoring);
+        withdrawn.withdrawGuardianConsent();
+        log.info("[자녀 알림 동의 철회] tutoringId={}, studentId={}, parentId={}", tutoring.getId(), withdrawn.getId(), parent.getId());
+
+        return GuardianConsentResponse.builder()
+                .agreed(false)
+                .agreedAt(null)
+                .build();
+    }
+
+    // 동의 · 철회 대상 만 14세 미만 학생.
+    private Participant lockConsentTarget(Tutoring tutoring) {
+        Optional<Participant> student = participantRepository
+                .findActiveByTutoringIdAndRoleForUpdate(tutoring.getId(), ParticipantRole.STUDENT);
+        if (!needsGuardianConsent(student, tutoring, LocalDate.now(clock))) {
+            throw new TutoringException(TutoringErrorCode.GUARDIAN_CONSENT_NOT_NEEDED);
+        }
+        return student.get();
     }
 
     private ParentTutoringResponse.Info info(Tutoring tutoring, LocalDate today) {
@@ -116,14 +159,12 @@ public class ParentTutoringService {
                 .findEffectiveIn(List.of(tutoring.getId()), today, today).stream()
                 .sorted(Comparator.comparing(TutoringSchedule::getDayOfWeek)
                         .thenComparing(TutoringSchedule::getStartTime))
-                .map(schedule -> new ParentTutoringResponse.Schedule(schedule.getDayOfWeek(),
-                        schedule.getStartTime(), schedule.getEndTime()))
+                .map(ParentTutoringResponse.Schedule::from)
                 .toList();
         List<ParentTutoringResponse.TextbookItem> textbooks = textbookRepository
                 .findAllByTutoringIdOrderById(tutoring.getId()).stream()
                 .filter(textbook -> textbook.getEndedAt() == null)
-                .map(Textbook::getName)
-                .map(ParentTutoringResponse.TextbookItem::new)
+                .map(ParentTutoringResponse.TextbookItem::from)
                 .toList();
 
         // 진행 중 사이클에 적용되는 정책. 과외 만들기가 1사이클 정책을 항상 만들므로 없으면 버그다.
@@ -187,31 +228,9 @@ public class ParentTutoringService {
                 .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
         boolean visible = needsGuardianConsent(student, tutoring, today);
         boolean agreed = student.map(Participant::getGuardianConsentAt).isPresent();
-        return new ParentTutoringResponse.HomeworkConsent(visible, agreed);
-    }
-
-    // 학부모가 링크(L-07)에서 자녀 숙제 알림에 동의한다. 동의 칸이 보이는 과외만 된다 (#125).
-    @Transactional
-    public GuardianConsentResponse agreeGuardianConsent(String linkToken) {
-        Participant parent = participantLinkService.resolveParent(linkToken);
-        Tutoring tutoring = parent.getTutoring();
-        // 두 학부모가 동시에 동의해도 처음 동의만 남도록 학생 행을 잠근 뒤 읽는다.
-        Optional<Participant> student = participantRepository
-                .findActiveByTutoringIdAndRoleForUpdate(tutoring.getId(), ParticipantRole.STUDENT);
-        if (!needsGuardianConsent(student, tutoring, LocalDate.now(clock))) {
-            throw new TutoringException(TutoringErrorCode.GUARDIAN_CONSENT_NOT_NEEDED);
-        }
-
-        Participant consented = student.get();
-        consented.agreeGuardianConsent(parent, LocalDateTime.now(clock));
-
-        // 보호자가 동의하면 학생 초대도 수락으로 본다.
-        participantLinkService.acceptInvite(consented);
-        log.info("[보호자 동의] tutoringId={}, participantId={}", tutoring.getId(), parent.getId());
-
-        return GuardianConsentResponse.builder()
-                .agreed(true)
-                .agreedAt(consented.getGuardianConsentAt())
+        return ParentTutoringResponse.HomeworkConsent.builder()
+                .visible(visible)
+                .agreed(agreed)
                 .build();
     }
 
@@ -234,14 +253,6 @@ public class ParentTutoringService {
             return null;
         }
         Curriculum curriculum = found.get();
-        String main = curriculum.getTextbooks().stream()
-                .filter(textbook -> textbook.getRole() == CurriculumTextbookRole.MAIN_CANDIDATE && textbook.isSelected())
-                .map(CurriculumTextbook::getName)
-                .findFirst().orElse(null);
-        String sub = curriculum.getTextbooks().stream()
-                .filter(textbook -> textbook.getRole() == CurriculumTextbookRole.SUB)
-                .map(CurriculumTextbook::getName)
-                .findFirst().orElse(null);
         LocalDateTime editedAt = curriculum.getContentUpdatedAt();
         LocalDateTime visibleFrom = tutoring.getCreatedAt();
         if (curriculum.getHandedOffAt() != null && curriculum.getHandedOffAt().isAfter(visibleFrom)) {
@@ -250,18 +261,7 @@ public class ParentTutoringService {
         if (editedAt != null && !editedAt.isAfter(visibleFrom)) {
             editedAt = null;
         }
-        return new ParentTutoringResponse.Plan(
-                curriculum.getConsultStudent().getPeriodLabel(),
-                curriculum.getConsultStudent().getFrequencyLabel(),
-                curriculum.getTotalWeeks() * curriculum.getLessonsPerWeek(),
-                curriculum.getGoal(),
-                new ParentTutoringResponse.PlanTextbooks(main, sub),
-                curriculum.getStages().stream()
-                        .map(stage -> new ParentTutoringResponse.PlanStage(stage.getSortOrder(), stage.getPeriodLabel(),
-                                stage.getName(), stage.getContent()))
-                        .toList(),
-                teacherIntro(tutoring.getTeacher()),
-                editedAt);
+        return ParentTutoringResponse.Plan.of(curriculum, teacherIntro(tutoring.getTeacher()), editedAt);
     }
 
     // 소개서 '한 줄 소개'(HEADLINE). 소개서 전문은 유료라 결제 승인 전에는 학부모에게도 보내지 않는다.

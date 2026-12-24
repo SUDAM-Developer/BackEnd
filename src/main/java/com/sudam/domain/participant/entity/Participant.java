@@ -170,12 +170,26 @@ public class Participant extends BaseTimeEntity {
         }
     }
 
-    // 학부모가 자녀(학생) 알림에 동의한다 (STUDENT 행만). 이미 동의했으면 처음 동의를 그대로 둔다 (#125).
+    // 학부모가 자녀(학생) 알림에 동의한다.
     public void agreeGuardianConsent(Participant parent, LocalDateTime agreedAt) {
+        if (this.notificationConsent == NotificationConsent.PENDING) {
+            this.notificationConsent = NotificationConsent.AGREED;
+            this.notificationConsentAt = agreedAt;
+        }
         if (this.guardianConsentAt != null) {
             return;
         }
         this.guardianConsentAt = agreedAt;
         this.guardianConsentBy = parent;
+    }
+
+    // 학부모가 자녀 알림 동의를 철회한다.
+    public void withdrawGuardianConsent() {
+        this.guardianConsentAt = null;
+        this.guardianConsentBy = null;
+        if (this.notificationConsent == NotificationConsent.AGREED) {
+            this.notificationConsent = NotificationConsent.PENDING;
+            this.notificationConsentAt = null;
+        }
     }
 }
