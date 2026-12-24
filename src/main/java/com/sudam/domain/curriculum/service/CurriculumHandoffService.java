@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * [이 커리큘럼으로 과외 만들기] (11.4.3). 준비 카드 ③을 완료로 남기고 과외 만들기에 미리 채울 값을 돌려준다.
+ * [이 커리큘럼으로 과외 만들기] (11.4.3). 넘긴 시각을 남기고 과외 만들기에 미리 채울 값을 돌려준다.
  * 실제 연결은 과외를 저장할 때({@code POST /tutorings}의 curriculumId) {@link CurriculumLinker}가 한다.
  */
 @Slf4j

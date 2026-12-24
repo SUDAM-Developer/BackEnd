@@ -66,7 +66,7 @@ public class CurriculumController {
     }
 
     @Operation(summary = "이 커리큘럼으로 과외 만들기",
-            description = "준비 카드 ③을 완료로 남기고(처음 한 번), 과외 만들기 1~4단계에 미리 채울 값을 POST /tutorings 요청 모양으로 준다. "
+            description = "넘긴 시각을 남기고(처음 한 번), 과외 만들기 1~4단계에 미리 채울 값을 POST /tutorings 요청 모양으로 준다. "
                     + "여러 번 불러도 같은 값이다(중간에 나갔다가 준비 카드 ④에서 다시 시작). 저장할 때 curriculumId를 함께 보내면 연결된다. "
                     + "이미 과외로 만듦 CURRICULUM409_3 · 생성 중 409_1 · 수업 중인 과외용 409_5 · 없음 404_1.")
     @PostMapping("/api/v1/curricula/{curriculumId}/handoff")
