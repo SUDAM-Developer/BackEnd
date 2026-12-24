@@ -12,7 +12,7 @@
 | `POST` | `/api/v1/consult-students/{consultStudentId}/curriculum` | `CURRICULUM200_1` | 초안 받기 · 다시 만들기 · (승인 후) 커리큘럼 받기 |
 | `GET` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_2` | 커리큘럼 보기 (T-27 · 학생 상세) |
 | `PATCH` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_3` | 주교재 선택 · 기간별 계획 고치기 |
-| `POST` | `/api/v1/curricula/{curriculumId}/handoff` | `CURRICULUM200_4` | [이 커리큘럼으로 과외 만들기]: 준비 카드 ③ + 미리 채움 값 |
+| `POST` | `/api/v1/curricula/{curriculumId}/handoff` | `CURRICULUM200_4` | [이 커리큘럼으로 과외 만들기]: 넘긴 시각 + 미리 채움 값 |
 | `POST` | `/api/v1/curricula/{curriculumId}/tutoring-link` | `CURRICULUM200_5` | 이미 과외 중인 학생의 커리큘럼을 그 과외에 연결 |
 
 초안 받기 · 보기 · 고치기 · 기존 과외에 연결은 성공하면 아래 **커리큘럼 응답**을 돌려준다. 넘기기는 아래 '과외로 넘기기' 응답이다.
@@ -124,7 +124,7 @@
 
 [이 커리큘럼으로 과외 만들기]를 누르면 부른다. 요청 본문은 없다.
 
-- 처음 한 번 넘긴 시각(`handed_off_at`)을 남긴다 → 준비 카드 ③ 완료. 여러 번 불러도 같은 값이고 시각은 처음 것을 유지한다(과외 만들기 중간에 나갔다가 준비 카드 ④에서 다시 시작).
+- 처음 한 번 넘긴 시각(`handed_off_at`)을 남긴다 → 과외를 저장하지 않고 나가면 준비 카드 ④가 과외 만들기를 다시 시작한다(③은 커리큘럼을 받을 때 이미 완료, #213). 여러 번 불러도 같은 값이고 시각은 처음 것을 유지한다(과외 만들기 중간에 나갔다가 준비 카드 ④에서 다시 시작).
 - 응답은 과외 만들기(`POST /api/v1/tutorings`) 요청과 **같은 모양**이다. 1~4단계에 미리 채우고(모두 고칠 수 있음, 안내 '커리큘럼에서 학생 정보, 교재, 요일을 채워 두었어요.'), 저장할 때 `curriculumId`를 함께 보낸다.
 
 ```json
