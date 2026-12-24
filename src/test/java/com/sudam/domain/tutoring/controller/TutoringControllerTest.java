@@ -464,13 +464,26 @@ class TutoringControllerTest {
     }
 
     private static TutoringCreateResponse response() {
-        return new TutoringCreateResponse(5L, 6L, PresetType.SIMPLE, true,
-                new TutoringCreateResponse.FirstLesson(LocalDate.of(2026, 11, 30), 1, LocalTime.of(16, 0)),
-                List.of(new TutoringCreateResponse.ParticipantItem(31L, ParticipantRole.PARENT,
-                        ParticipantLabel.GUARDIAN, "https://sudam.app/p/x")),
-                false,
-                new TutoringCreateResponse.FirstInvoice(10L, "첫 8회차", 360_000, "088", "Bank", "6789", "Kim"),
-                false);
+        return TutoringCreateResponse.builder()
+                .tutoringId(5L)
+                .cycleId(6L)
+                .presetType(PresetType.SIMPLE)
+                .isFirstTutoring(true)
+                .firstLesson(new TutoringCreateResponse.FirstLesson(LocalDate.of(2026, 11, 30), 1, LocalTime.of(16, 0)))
+                .participants(List.of(new TutoringCreateResponse.ParticipantItem(31L, ParticipantRole.PARENT,
+                        ParticipantLabel.GUARDIAN, "https://sudam.app/p/x")))
+                .hasPlan(false)
+                .firstInvoice(TutoringCreateResponse.FirstInvoice.builder()
+                        .invoiceId(10L)
+                        .invoiceName("첫 8회차")
+                        .amount(360_000)
+                        .bankCode("088")
+                        .bankName("Bank")
+                        .accountLast4("6789")
+                        .accountHolder("Kim")
+                        .build())
+                .studentInviteQueued(false)
+                .build();
     }
 
     @Test
