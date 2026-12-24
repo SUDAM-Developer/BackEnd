@@ -91,7 +91,7 @@
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
 - `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었으면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167).
-- `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`. 구독 검사(402)가 먼저다.
+- `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`, 이미 과외 중인 학생용 `CURRICULUM409_5`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -215,7 +215,8 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
     { "policyId": 77, "effectiveCycleNo": 1, "effectiveFromDate": "2026-09-01", "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000, "scheduled": false }
   ],
   "textbooks": [ { "textbookId": 210, "name": "수능특강 영어", "progressUnit": "CUSTOM", "customUnitLabel": "강", "lastPosition": 6, "ended": false } ],
-  "curriculum": { "curriculumId": 30, "goalLine": "중위권 → 12월 기말고사 내신 대비", "periodLabel": "3개월", "frequencyLabel": "주 2회" },
+  "curriculum": { "curriculumId": 30, "goalLine": "중위권 → 12월 기말고사 내신 대비", "periodLabel": "3개월", "frequencyLabel": "주 2회", "linked": true },
+  "curriculumDraft": null,
   "settings": { "parentUpdateFrequency": "EVERY_SESSION", "homeworkNotifyEnabled": true, "unpaidReminderEnabled": false, "presetType": "THOROUGH" },
   "receivers": [
     { "participantId": 140, "role": "PARENT", "label": "MOTHER", "receiveStatus": "LINK" },
@@ -238,7 +239,8 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `currentPolicy` | Object | **진행 중 사이클에 적용되는** 정책 ('8회차 · 선불', '360,000원 · 회당 45,000원', 학생 당일 취소 인정 여부). `unitPrice` = 수업료 ÷ 정산 회차(원 미만 버림) |
 | `currentPolicy.account` | Object | 선생님 본인 계좌라 **전체 번호**(숫자만). `bankName`은 은행 목록에 있으면 목록 표시 이름, '기타' 은행이면 입력값(`bankCode` null) |
 | `textbooks[]` | Array | 등록 순. `lastPosition`: 오늘까지 기록한 마지막 진도, 기록이 없으면 시작 진도. `ended`: 사용 종료 |
-| `curriculum` | object | 커리큘럼 카드(7.2.3, T-17 '목표 · 기간 · 커리큘럼 보기'). 커리큘럼으로 만든 과외가 아니면 `null`. [커리큘럼 보기]는 `GET /api/v1/curricula/{curriculumId}`(`readOnly=true`) |
+| `curriculum` | object | 커리큘럼 카드(7.2.3, T-17 '목표 · 기간 · 커리큘럼 보기'). 커리큘럼으로 만들었거나 연결했으면 `linked: true`, 이 과외용으로 받았지만 아직 연결 전이면 `linked: false`(학부모에게 보이지 않음), 없으면 `null`. [커리큘럼 보기]는 `GET /api/v1/curricula/{curriculumId}` |
+| `curriculumDraft` | object | 이 과외용 학생 정보만 저장하고 커리큘럼은 아직 없을 때(입금 확인 중) `{ "consultStudentId": 12 }`. [학생 정보로 커리큘럼 받기]를 누르면 빈 화면 대신 이 상담 학생을 연다. 커리큘럼이 있거나 끝난 과외면 `null` |
 | `settings` | Object | 공유 설정 카드 (근황 빈도 · 학생 숙제 알림 · 미입금 알림 · 기록 방식) |
 | `receivers[]` | Array | 삭제되지 않은 학부모 · 학생. 학부모 먼저, 같은 역할은 등록 순. 번호 · 링크는 화면에 없어 담지 않는다 ([초대 링크 다시 보내기]는 `POST /shares`). 학생은 번호를 넣고 만든 과외에만 있다. **STUDENT 행이 없으면 프론트가 '학생 · 초대 안 함'을 그린다** |
 | `schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일 → 시작 시각 순 |

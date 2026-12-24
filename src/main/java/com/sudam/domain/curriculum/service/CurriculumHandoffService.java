@@ -49,7 +49,8 @@ public class CurriculumHandoffService {
     /***
      * 함수 기능: 넘긴 시각을 처음 한 번만 남기고 미리 채울 값을 만든다. 여러 번 불러도 같은 값이다
      *          (과외 만들기 중간에 나갔다가 준비 카드 ④에서 다시 시작, 11.4.3).
-     * @throws CurriculumException 없음 · 남의 것 · 생성 전(404_1) · 이미 과외로 만듦(409_3) · 생성 중(409_1)
+     * @throws CurriculumException 없음 · 남의 것 · 생성 전(404_1) · 이미 과외로 만듦(409_3) · 생성 중(409_1) ·
+     *                             수업 중인 과외용이라 새 과외를 만들 수 없음(409_5)
      */
     @Transactional
     public CurriculumHandoffResponse handOff(Long teacherId, Long curriculumId) {
@@ -63,6 +64,9 @@ public class CurriculumHandoffService {
         }
         if (curriculum.isGenerating(now)) {
             throw new CurriculumException(CurriculumErrorCode.GENERATING);
+        }
+        if (curriculum.getConsultStudent().activeTargetTutoringId() != null) {
+            throw new CurriculumException(CurriculumErrorCode.FOR_EXISTING_TUTORING);
         }
         curriculum.handOff(now);
 

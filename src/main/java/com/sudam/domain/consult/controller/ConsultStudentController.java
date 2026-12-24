@@ -42,7 +42,9 @@ public class ConsultStudentController {
 
     @Operation(summary = "상담 학생 정보 저장",
             description = "T-26 [커리큘럼 초안 받기]를 누르면 먼저 저장한다(이미 저장한 학생이면 PATCH). "
-                    + "필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수), 기타는 입력칸 필수.")
+                    + "필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수), 기타는 입력칸 필수. "
+                    + "이미 과외 중인 학생이면 tutoringId를 함께 보낸다: 내 수업 중 과외가 아니면 CONSULT404_3, 이미 커리큘럼이 있으면 CONSULT409_2, "
+                    + "그 과외용으로 준비 중인 상담 학생이 있으면 CONSULT409_3(학생 상세의 curriculumDraft · curriculum으로 이어 간다).")
     @Parameter(name = IdempotencyInterceptor.HEADER, in = ParameterIn.HEADER, required = true,
             description = "중복 저장을 막는 멱등 키(UUID). 재시도에는 같은 값을 보낸다.",
             schema = @Schema(type = "string", format = "uuid"))

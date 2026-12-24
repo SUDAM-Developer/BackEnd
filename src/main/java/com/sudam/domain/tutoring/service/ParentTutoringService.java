@@ -220,7 +220,8 @@ public class ParentTutoringService {
 
     /***
      * 함수 기능: 커리큘럼으로 만든 과외면 수업 계획서를 만든다 (L-07 '초대 페이지 겸용', 9.2.5). 아니면 null.
-     *          수정 표시는 과외를 만든 뒤(학부모가 처음 본 뒤)에 고친 경우만이다. 연결 · 넘기기는 내용 수정이 아니다.
+     *          수정 표시는 학부모가 볼 수 있게 된 뒤에 고친 경우만이다. 과외를 만든 시각과 커리큘럼을 과외로 넘긴 시각 중
+     *          나중을 기준으로 한다 (기존 과외에 연결하면 과외 생성이 훨씬 앞선다, 7.2.3).
      */
     private ParentTutoringResponse.Plan plan(Tutoring tutoring) {
         Optional<Curriculum> found = curriculumRepository.findByTutoringId(tutoring.getId())
@@ -238,7 +239,11 @@ public class ParentTutoringService {
                 .map(CurriculumTextbook::getName)
                 .findFirst().orElse(null);
         LocalDateTime editedAt = curriculum.getContentUpdatedAt();
-        if (editedAt != null && !editedAt.isAfter(tutoring.getCreatedAt())) {
+        LocalDateTime visibleFrom = tutoring.getCreatedAt();
+        if (curriculum.getHandedOffAt() != null && curriculum.getHandedOffAt().isAfter(visibleFrom)) {
+            visibleFrom = curriculum.getHandedOffAt();
+        }
+        if (editedAt != null && !editedAt.isAfter(visibleFrom)) {
             editedAt = null;
         }
         return new ParentTutoringResponse.Plan(

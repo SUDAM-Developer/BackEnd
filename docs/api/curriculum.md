@@ -6,7 +6,6 @@
 
 **아직 없는 것:**
 - 상담 단계(과외 만들기 전) 수업 계획서 링크 · 계획서 캘린더 구독(PLAN): 디자인 · 데모에 없어 만들지 않았다. 계획서는 과외에 연결된 학부모 링크(L-07)에서 보인다(아래 '수업 계획서').
-- 이미 과외 중인 학생용 커리큘럼(상담 학생 없이)은 입력값 출처가 명세에 없어 미룬다.
 
 | 메서드 | 경로 | 코드 | 설명 |
 | --- | --- | --- | --- |
@@ -14,8 +13,9 @@
 | `GET` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_2` | 커리큘럼 보기 (T-27 · 학생 상세) |
 | `PATCH` | `/api/v1/curricula/{curriculumId}` | `CURRICULUM200_3` | 주교재 선택 · 기간별 계획 고치기 |
 | `POST` | `/api/v1/curricula/{curriculumId}/handoff` | `CURRICULUM200_4` | [이 커리큘럼으로 과외 만들기]: 준비 카드 ③ + 미리 채움 값 |
+| `POST` | `/api/v1/curricula/{curriculumId}/tutoring-link` | `CURRICULUM200_5` | 이미 과외 중인 학생의 커리큘럼을 그 과외에 연결 |
 
-초안 받기 · 보기 · 고치기는 성공하면 아래 **커리큘럼 응답**을 돌려준다. 넘기기는 아래 '과외로 넘기기' 응답이다.
+초안 받기 · 보기 · 고치기 · 기존 과외에 연결은 성공하면 아래 **커리큘럼 응답**을 돌려준다. 넘기기는 아래 '과외로 넘기기' 응답이다.
 
 ## 초안 받기 · 다시 만들기
 
@@ -45,7 +45,7 @@
 
 ```json
 {
-  "curriculumId": 30, "consultStudentId": 12, "tutoringId": null,
+  "curriculumId": 30, "consultStudentId": 12, "tutoringId": null, "targetTutoringId": null,
   "studentName": "박도윤", "gradeLabel": "중2", "subjectName": "수학",
   "goalLine": "중위권 → 12월 기말고사 내신 대비",
   "periodLabel": "3개월", "frequencyLabel": "주 2회",
@@ -75,6 +75,7 @@
 | `goalLine` | 제목 한 줄 '성적 → (시험) 목표' |
 | `periodLabel` · `frequencyLabel` · `minutesPerLesson` · `totalLessons` | '3개월 · 주 2회 · 1회 90분 · 총 24회' |
 | `readOnly` | 과외로 만들었으면 `true`. 제목 '커리큘럼', [다시 만들기] · [이 커리큘럼으로 과외 만들기] 대신 [학부모님께 수업 계획서 다시 보내기] |
+| `targetTutoringId` | 이미 과외 중인 학생용이면 그 과외(수업 중일 때만). 값이 있고 `tutoringId`가 `null`이면 [이 커리큘럼으로 과외 만들기] 대신 연결 버튼을 보인다 |
 | `isAiDraft` | 'AI 추천' · 안내 문구 표시. 고치면 `false` |
 | `textbooks[]` | 주교재 후보 2개(`MAIN_CANDIDATE`, `isSelected`가 고른 것) + 부교재 1개(`SUB`). 처음에는 첫 후보를 고른 상태 |
 | `progressUnit` | 진도 단위. 영어 `UNIT`(Unit), 그 밖 `SECTION`(단원) |
@@ -153,15 +154,38 @@
 | 없음 · 남의 것 · 생성 전 | `CURRICULUM404_1` |
 | 이미 과외로 만듦 | `CURRICULUM409_3` |
 | 생성 중 | `CURRICULUM409_1` |
+| 이미 과외 중인 학생용(`targetTutoringId` 있음) | `CURRICULUM409_5` |
 
 **저장 (`POST /api/v1/tutorings` + `curriculumId`)** — 같은 트랜잭션에서 커리큘럼 · 상담 학생에 과외를 연결한다([tutoring.md](./tutoring.md)).
 - 연결 뒤: 상담 학생은 고칠 수 없고(`CONSULT409_1`), 커리큘럼은 다시 만들 수 없다(`CURRICULUM409_2`). 커리큘럼 [고치기]는 계속 된다.
 - 커리큘럼 응답의 `tutoringId` · `readOnly=true`, 학생 상세 `curriculum` 카드, 준비 카드 ④ 완료, 과외 만들기 응답 `hasPlan=true`.
 - 잠금 순서는 프로필 → 상담 학생 → 커리큘럼 → 과외다. 커리큘럼 생성 완료도 프로필을 먼저 잠근다.
 
+## 기존 과외에 연결 (7.2.3)
+
+이미 과외 중인 학생의 커리큘럼은 새 과외를 만들지 않고 그 과외에 연결한다.
+
+1. 학생 상세 [학생 정보로 커리큘럼 받기] → `POST /consult-students`에 `tutoringId`를 함께 보낸다([consult.md](./consult.md)).
+2. 이용권이 없으면 결제로 간다. 입금 확인을 기다리는 동안 학생 상세 `curriculumDraft.consultStudentId`로 입력을 이어 간다([tutoring.md](./tutoring.md)).
+3. 초안을 받으면 학생 상세 `curriculum`에 바로 보인다(`linked: false`). 고치기 · 다시 만들기를 할 수 있고 **학부모에게는 아직 보이지 않는다**.
+4. 선생님이 확인하고 `POST /api/v1/curricula/{curriculumId}/tutoring-link`를 부르면 연결된다. 요청 본문은 없고 응답은 커리큘럼 응답이다(`tutoringId` 있음, `readOnly: true`).
+
+- 연결하면 학부모 링크에 수업 계획서가 보이고, 다시 만들 수 없다(`CURRICULUM409_2`). 고치기는 계속 된다. 생성하자마자 연결하지 않는 것은 이 때문이다.
+- 과외의 교재 · 일정 · 수업료는 바뀌지 않는다.
+- 과외 하나에 준비 중인(연결 전) 상담 학생은 하나만 둔다. 더 저장하면 `CONSULT409_3`이라 같은 과외에 이용권을 두 번 쓰지 않는다. 초안이 마음에 안 들면 고치거나 다시 만든다(이용권 추가 차감 없음).
+- 이 커리큘럼으로는 새 과외를 만들 수 없다(`handoff` · `POST /tutorings` 모두 `CURRICULUM409_5`). 같은 학생의 과외가 두 개 생기지 않게 한다. 그 과외가 끝난 뒤에는 만들 수 있다.
+
+| 상황 | 코드 |
+| --- | --- |
+| 없음 · 남의 것 · 생성 전 | `CURRICULUM404_1` |
+| 기존 과외용이 아님 · 그 과외가 끝남 | `CURRICULUM404_2` |
+| 생성 중 | `CURRICULUM409_1` |
+| 이미 연결한 커리큘럼 (두 번 누름 포함) | `CURRICULUM409_3` |
+| 그 과외에 다른 커리큘럼이 연결됨 | `CURRICULUM409_4` |
+
 ## 수업 계획서 (9.2.5 · 11.4.4)
 
 - 학부모는 초대 카톡의 [수업 계획서 보기]로 L-07(`GET /api/v1/links/{token}`)을 연다. 커리큘럼으로 만든 과외면 응답의 `plan`에 기간 · 목표 · 교재 · 단계별 계획 · 선생님 한 줄 소개 · 수정 시각이 담긴다 ([link.md](./link.md)).
 - [학부모님께 수업 계획서 다시 보내기]: `POST /api/v1/shares` `{ "kind": "LESSON_PLAN", "sourceId": curriculumId, "participantId": 학부모 }` → 카카오 공유 창 → [보냈어요] ([share.md](./share.md)).
-- 과외를 만든 뒤 고치면(`contentUpdatedAt`) 계획서에 '선생님이 계획을 수정했어요'가 보인다.
+- 과외를 만들거나 연결한 뒤 고치면(`contentUpdatedAt`) 계획서에 '선생님이 계획을 수정했어요'가 보인다.
 

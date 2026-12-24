@@ -31,7 +31,8 @@
   "upcomingExam": "12월 기말고사",
   "period": { "code": "OTHER", "other": "2개월" },
   "frequency": { "code": "W2" },
-  "consultMemo": "어머님: 실수가 많아요. 숙제는 너무 많으면 안 해요."
+  "consultMemo": "어머님: 실수가 많아요. 숙제는 너무 많으면 안 해요.",
+  "tutoringId": null
 }
 ```
 
@@ -59,6 +60,12 @@
 | 횟수 칩 | 주 1~3회 |
 | 횟수 기타 | 처음 나오는 숫자를 읽는다('주 4회' → 4). 못 읽거나 1~7 밖이면 주 2회 |
 
+- `tutoringId`(선택): **이미 과외 중인 학생**의 커리큘럼이면 그 과외 ID를 보낸다(학생 상세 [학생 정보로 커리큘럼 받기], 7.2.3). 내 수업 중 과외여야 하고(`CONSULT404_3`), 이미 커리큘럼이 연결된 과외(`CONSULT409_2`)나 이미 준비 중인 과외(`CONSULT409_3`)면 받지 않는다. 저장할 때만 쓰고 `PATCH`에서는 무시한다. 새 학생이면 보내지 않는다.
+  - 이 값이 있으면 받은 커리큘럼이 바로 학생 상세에 보이고, 선생님이 확인한 뒤 그 과외에 연결한다([curriculum.md](./curriculum.md) '기존 과외에 연결').
+  - `CONSULT409_3`: 같은 과외용으로 저장했지만 아직 연결하지 않은 상담 학생이 있다. 이용권을 상담 학생마다 쓰므로 하나만 둔다. 새로 저장하지 말고 학생 상세(`GET /tutorings/{tutoringId}`)를 다시 조회해 이어 간다.
+    - 커리큘럼을 받기 전: `curriculumDraft.consultStudentId`의 상담 학생을 연다(수정은 `PATCH`).
+    - 받은 뒤: `curriculum.curriculumId`의 커리큘럼을 연다. 고치기 · [다시 만들기]는 이용권을 더 쓰지 않는다.
+
 ### 저장 · 수정 응답
 
 ```json
@@ -84,7 +91,7 @@
   "frequency": { "code": "W2", "other": null, "label": "주 2회" },
   "periodWeeks": 8, "lessonsPerWeek": 2,
   "consultMemo": "어머님: 실수가 많아요. 숙제는 너무 많으면 안 해요.",
-  "curriculumId": null, "tutoringId": null, "readOnly": false,
+  "curriculumId": null, "tutoringId": null, "targetTutoringId": null, "readOnly": false,
   "createdAt": "2026-12-14T20:50:00", "updatedAt": "2026-12-14T21:03:00"
 }
 ```
@@ -97,7 +104,8 @@
 | `currentLevel` · `goal` · `period` · `frequency` | `code`(칩), `other`(기타 입력값, 칩이면 null), `label`(화면 문구, 기타면 입력값) |
 | `periodWeeks` · `lessonsPerWeek` | 위 계산값 |
 | `curriculumId` | 받은 커리큘럼. 값이 있으면 하단 버튼을 [커리큘럼 보기]로 바꾼다. 생성에 성공한 커리큘럼이 없으면 null |
-| `tutoringId` · `readOnly` | 과외로 만들었으면 값 · `true`(수정 불가) |
+| `tutoringId` · `readOnly` | 과외로 만들었거나 기존 과외에 연결했으면 값 · `true`(수정 불가) |
+| `targetTutoringId` | 이미 과외 중인 학생용이면 그 과외. 그 과외가 끝났거나 새 학생이면 null |
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
@@ -105,7 +113,10 @@
 | 저장에 멱등 키가 없거나 UUID가 아님 | 400 | `IDEMPOTENCY400_1` |
 | 없거나 지웠거나 내 상담 학생이 아님 | 404 | `CONSULT404_1` |
 | 선생님 프로필 없음 (저장) | 404 | `CONSULT404_2` |
+| `tutoringId`가 내 수업 중 과외가 아님 (저장) | 404 | `CONSULT404_3` |
 | 과외로 만든 뒤 수정 | 409 | `CONSULT409_1` |
+| `tutoringId`의 과외에 이미 커리큘럼이 연결됨 (저장) | 409 | `CONSULT409_2` |
+| `tutoringId`의 과외용으로 준비 중인(연결 전) 상담 학생이 있음 (저장) | 409 | `CONSULT409_3` |
 
 - 준비 카드 ②의 `target.consultStudentId`(마지막으로 넣은 상담 학생)로 T-26을 다시 연다 ([onboarding.md](./onboarding.md)).
 - 탈퇴하면 그 선생님의 상담 학생 정보를 지운다 (학생 이름 · 상담 메모).

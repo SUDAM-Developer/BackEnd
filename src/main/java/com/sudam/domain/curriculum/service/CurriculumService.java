@@ -86,6 +86,7 @@ public class CurriculumService {
                 curriculum.getId(),
                 student.getId(),
                 curriculum.getTutoring() == null ? null : curriculum.getTutoring().getId(),
+                student.activeTargetTutoringId(),
                 student.getStudentName(),
                 input.gradeLabel(),
                 input.subjectName(),

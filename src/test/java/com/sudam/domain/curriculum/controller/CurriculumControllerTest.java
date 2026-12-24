@@ -1,5 +1,6 @@
 package com.sudam.domain.curriculum.controller;
 
+import com.sudam.domain.curriculum.service.CurriculumTutoringLinkService;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.curriculum.dto.response.CurriculumHandoffResponse;
@@ -66,9 +67,10 @@ class CurriculumControllerTest {
     @MockitoBean private CurriculumGenerationService curriculumGenerationService;
     @MockitoBean private CurriculumService curriculumService;
     @MockitoBean private CurriculumHandoffService curriculumHandoffService;
+    @MockitoBean private CurriculumTutoringLinkService curriculumTutoringLinkService;
 
     private static CurriculumResponse response() {
-        return new CurriculumResponse(30L, 12L, null, "박도윤", "중2", "수학", "중위권 → 12월 기말고사 내신 대비", "3개월",
+        return new CurriculumResponse(30L, 12L, null, 10L, "박도윤", "중2", "수학", "중위권 → 12월 기말고사 내신 대비", "3개월",
                 "주 2회", 12, 2, 90, 24, CurriculumAiStatus.DONE, true, false, ProgressUnit.SECTION,
                 List.of(new CurriculumResponse.Textbook(11L, "개념원리 중2", CurriculumTextbookRole.MAIN_CANDIDATE, true)),
                 List.of(new CurriculumResponse.Stage(1, "1~2주", 2, "진단과 개념", "진단 테스트로 약한 단원 찾기", null)),
@@ -178,6 +180,24 @@ class CurriculumControllerTest {
         mockMvc.perform(post("/api/v1/curricula/30/handoff").with(teacher()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CURRICULUM409_3"));
+    }
+
+    @Test
+    @DisplayName("기존 과외에 연결은 200 · CURRICULUM200_5, 이미 다른 커리큘럼이 연결됐으면 409 · CURRICULUM409_4")
+    void 기존_과외에_연결() throws Exception {
+        // given
+        given(curriculumTutoringLinkService.link(TEACHER_ID, 30L))
+                .willReturn(response())
+                .willThrow(new CurriculumException(CurriculumErrorCode.TUTORING_HAS_CURRICULUM));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/curricula/30/tutoring-link").with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("CURRICULUM200_5"))
+                .andExpect(jsonPath("$.result.targetTutoringId").value(10));
+        mockMvc.perform(post("/api/v1/curricula/30/tutoring-link").with(teacher()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CURRICULUM409_4"));
     }
 
     private static RequestPostProcessor teacher() {

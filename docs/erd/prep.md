@@ -91,7 +91,8 @@
 | `frequency_label` | VARCHAR(20) | NOT NULL | 수업 횟수 칩(주 1~3회) 또는 기타 입력 |
 | `lessons_per_week` | TINYINT UNSIGNED | NOT NULL | 계산용 주 n회. 기타는 숫자를 읽음(‘주 4회’ → 4), 못 읽으면 2 |
 | `consult_memo` | TEXT | NULL | 상담 메모. 학부모 · 학생에게 공개하지 않음 |
-| `tutoring_id` | BIGINT UNSIGNED | NULL, UNIQUE, FK → tutorings | 11.4.3으로 과외를 등록하면 연결 |
+| `tutoring_id` | BIGINT UNSIGNED | NULL, UNIQUE, FK → tutorings | 11.4.3으로 과외를 등록하거나 기존 과외에 확정하면(7.2.3) 연결 |
+| `target_tutoring_id` | BIGINT UNSIGNED | NULL, FK → tutorings | 이미 과외 중인 학생용이면 그 과외 (7.2.3, V17). 확정 전 단계의 행은 과외 하나에 하나만 둠 (서비스가 프로필을 잠그고 확인, CONSULT409_3) |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 | `deleted_at` | DATETIME | NULL | 논리 삭제 |
 - 앱 검증: 필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수). 칩 그룹 6개의 [기타]는 입력칸이 채워져야 선택으로 봐요. subject = OTHER일 때만 subject_other 필수.
@@ -124,13 +125,14 @@
 | `deleted_at` | DATETIME | NULL | 논리 삭제. plan_token도 NULL |
 - 앱 검증: consult_student_id와 tutoring_id 중 하나 이상. 과외를 만든 뒤(tutoring_id 있음)에는 읽기 전용 (11.4.2, 수정은 P1).
 - 구현 메모 (#149, V12): 엔티티 `com.sudam.domain.curriculum.entity.Curriculum`. API는 [docs/api/curriculum.md](../api/curriculum.md).
-  - 이번에는 상담 학생에서만 만들어 `consult_student_id`는 NOT NULL이에요. 이미 과외 중인 학생용(tutoring_id만)은 입력값 출처가 없어 미뤘어요.
+  - 이번에는 상담 학생에서만 만들어 `consult_student_id`는 NOT NULL이에요. 이미 과외 중인 학생용도 상담 학생을 거쳐요 (#211, 아래).
   - 표에 없는 열 2개를 더했어요: `generated_at`(처음 생성 성공 시각, 준비 카드 ② 기준이고 없으면 화면에 보이지 않음), `content_updated_at`(선생님이 고친 시각, 계획서 '수정했어요'용 — `updated_at`은 연결 · 넘기기에도 바뀌어 오탐해요).
   - **과외를 만든 뒤에도 고칠 수 있어요**(데모 기준, 사용자 결정 12-16). 다시 만들기만 막아요(CURRICULUM409_2).
   - 생성은 소개서와 같은 구조예요: 상담 학생 잠금 → PENDING → 트랜잭션 밖 AI 호출 → 커리큘럼 잠금 후 저장. 처음이면 같은 트랜잭션에서 프로필을 잠그고 이용권을 써요. 2분 지난 PENDING은 멈춘 생성으로 봐요.
   - 다시 만들면 단계 · 교재를 sort_order 기준으로 제자리에서 덮어써요. 그래서 curriculum_stages · curriculum_textbooks에 UNIQUE(curriculum_id, sort_order)를 뒀어요.
   - 진도 단위는 tutoring의 `ProgressUnit`을 같이 써요. boolean은 다른 테이블처럼 bit(1)이에요.
-- 구현 메모 (#153): 수업 계획서는 과외에 연결된 학부모 링크(L-07 `GET /links/{token}`의 plan)로만 보여요. 상담 단계 계획서 링크는 디자인 · 데모에 없어 `plan_token` · `plan_token_issued_at` · `plan_shared_at`은 아직 쓰지 않아요(NULL). 수정 표시는 `content_updated_at`이 과외 생성 시각보다 늦을 때예요.
+- 구현 메모 (#153): 수업 계획서는 과외에 연결된 학부모 링크(L-07 `GET /links/{token}`의 plan)로만 보여요. 상담 단계 계획서 링크는 디자인 · 데모에 없어 `plan_token` · `plan_token_issued_at` · `plan_shared_at`은 아직 쓰지 않아요(NULL). 수정 표시는 `content_updated_at`이 과외 생성 시각과 `handed_off_at` 중 나중보다 늦을 때예요.
+- 구현 메모 (#211, V17): 이미 과외 중인 학생(7.2.3)은 `consult_students.target_tutoring_id`에 어느 과외용인지 남기고, `POST /curricula/{id}/tutoring-link`로 확정하면 `tutoring_id`를 채워요. 확정 전에는 학부모 계획서에 보이지 않아요.
 - 구현 메모 (#151): [이 커리큘럼으로 과외 만들기]가 `handed_off_at`(처음 한 번), 과외 저장(`POST /tutorings`의 curriculumId)이 `curricula.tutoring_id` · `consult_students.tutoring_id`를 채워요. 준비 카드 ③ = handed_off_at 있음, ④ = tutoring_id 있음. 학생 상세 카드는 `findByTutoringId`.
 - 수업 계획서 토큰을 참여자 링크와 따로 둔 이유는 상담 단계에서는 학부모가 아직 참여자가 아니기 때문이에요(9.2.5, 11.4.4). 계획서 화면에는 교육비 · 연락처 · 상담 메모를 넣지 않아요.
 

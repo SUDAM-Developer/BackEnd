@@ -82,6 +82,29 @@ class CurriculumServiceTest {
     }
 
     @Test
+    @DisplayName("수업 중인 과외용이면 targetTutoringId를 주고, 그 과외가 끝났거나 과외용이 아니면 null이다")
+    void 어느_과외용인지() {
+        // given
+        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        assertThat(service.get(TEACHER_ID, CURRICULUM_ID).targetTutoringId()).isNull();
+        TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        Tutoring target = CurriculumFixtures.tutoring(10L, teacher);
+        Curriculum forTutoring = CurriculumFixtures.generated(CURRICULUM_ID, teacher,
+                CurriculumFixtures.consultStudentFor(12L, teacher, target), NOW.minusDays(1));
+        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(forTutoring));
+
+        // when
+        CurriculumResponse response = service.get(TEACHER_ID, CURRICULUM_ID);
+
+        // then
+        assertThat(response.targetTutoringId()).isEqualTo(10L);
+        assertThat(response.tutoringId()).isNull();
+        assertThat(response.readOnly()).isFalse();
+        target.end(NOW);
+        assertThat(service.get(TEACHER_ID, CURRICULUM_ID).targetTutoringId()).isNull();
+    }
+
+    @Test
     @DisplayName("남의 커리큘럼이거나 한 번도 생성에 성공하지 못했으면 CURRICULUM404_1")
     void 없음() {
         // given

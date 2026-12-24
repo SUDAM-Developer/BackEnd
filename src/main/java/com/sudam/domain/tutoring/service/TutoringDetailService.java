@@ -1,10 +1,13 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
+import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.cycle.enums.CycleStatus;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 import com.sudam.domain.cycle.repository.CycleRepository;
@@ -87,6 +90,7 @@ public class TutoringDetailService {
     private final InvoiceRepository invoiceRepository;
     private final Clock clock;
     private final CurriculumRepository curriculumRepository;
+    private final ConsultStudentRepository consultStudentRepository;
 
     /***
      * 함수 기능: 선생님 본인 과외의 학생 상세를 돌려준다.
@@ -112,6 +116,8 @@ public class TutoringDetailService {
         List<Participant> participants = participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(
                 tutoring.getId());
 
+        TutoringDetailResponse.CurriculumCard curriculumCard = curriculumCard(tutoring);
+
         return new TutoringDetailResponse(
                 tutoring.getId(),
                 tutoring.getStatus(),
@@ -125,7 +131,8 @@ public class TutoringDetailService {
                 scheduledPolicy(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
                 policyHistory(tutoring, policies, timeline.currentCycleNo(), nextCycleStart),
                 textbooks(tutoring, today),
-                curriculumCard(tutoring),
+                curriculumCard,
+                curriculumDraft(tutoring, curriculumCard),
                 settings(tutoring),
                 receivers(participants, needsGuardianConsent),
                 schedules(tutoring, today),
@@ -330,13 +337,39 @@ public class TutoringDetailService {
                 makeupSession == null ? null : makeupSession.getStartTime());
     }
 
-    // 커리큘럼으로 만든 과외면 카드를 준다 (쿼리 1개, 상담 학생은 같은 영속성 컨텍스트에서 지연 로딩).
+    // 연결된 커리큘럼이 있으면 그것을, 없으면 이 과외용으로 받아 확인을 기다리는 커리큘럼을 준다 (7.2.3).
+    // 끝난 과외에는 새로 연결할 수 없으므로 연결된 것만 본다.
     private TutoringDetailResponse.CurriculumCard curriculumCard(Tutoring tutoring) {
-        return curriculumRepository.findByTutoringId(tutoring.getId())
-                .filter(curriculum -> curriculum.getDeletedAt() == null)
-                .map(curriculum -> new TutoringDetailResponse.CurriculumCard(curriculum.getId(), curriculum.getGoal(),
-                        curriculum.getConsultStudent().getPeriodLabel(),
-                        curriculum.getConsultStudent().getFrequencyLabel()))
+        Optional<Curriculum> linked = curriculumRepository.findByTutoringId(tutoring.getId())
+                .filter(curriculum -> curriculum.getDeletedAt() == null);
+        if (linked.isPresent()) {
+            return toCurriculumCard(linked.get(), true);
+        }
+        if (tutoring.getStatus() != TutoringStatus.ACTIVE) {
+            return null;
+        }
+        return curriculumRepository
+                .findTopByConsultStudentTargetTutoringIdAndTutoringIsNullAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(
+                        tutoring.getId())
+                .map(curriculum -> toCurriculumCard(curriculum, false))
+                .orElse(null);
+    }
+
+    private static TutoringDetailResponse.CurriculumCard toCurriculumCard(Curriculum curriculum, boolean linked) {
+        return new TutoringDetailResponse.CurriculumCard(curriculum.getId(), curriculum.getGoal(),
+                curriculum.getConsultStudent().getPeriodLabel(), curriculum.getConsultStudent().getFrequencyLabel(),
+                linked);
+    }
+
+    // 입금 확인을 기다리는 동안에는 커리큘럼 행이 없다. 다시 들어왔을 때 빈 입력 화면이 열리지 않게 상담 학생을 준다.
+    private TutoringDetailResponse.CurriculumDraft curriculumDraft(Tutoring tutoring,
+                                                                  TutoringDetailResponse.CurriculumCard card) {
+        if (card != null || tutoring.getStatus() != TutoringStatus.ACTIVE) {
+            return null;
+        }
+        return consultStudentRepository
+                .findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(tutoring.getId())
+                .map(student -> new TutoringDetailResponse.CurriculumDraft(student.getId()))
                 .orElse(null);
     }
 }

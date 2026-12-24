@@ -3,6 +3,8 @@ package com.sudam.domain.consult.repository;
 import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.enums.CurrentLevel;
+import com.sudam.domain.curriculum.CurriculumFixtures;
+import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -20,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -89,6 +92,29 @@ class ConsultStudentRepositoryTest {
         // when & then
         assertThat(repository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(teacher.getId()))
                 .get().extracting(ConsultStudent::getId).isEqualTo(first.getId());
+    }
+
+    @Test
+    @DisplayName("기존 과외용 상담 학생은 과외 하나에 여러 명일 수 있고, 지우거나 연결한 것을 뺀 가장 최근 것을 찾는다")
+    void 기존_과외용_상담_학생() {
+        // given
+        Tutoring target = em.persist(CurriculumFixtures.tutoring(teacher));
+        repository.save(ConsultStudent.create(teacher, values("새 학생")));
+        ConsultStudent waiting = repository.save(ConsultStudent.createFor(teacher, values("입력 중"), target));
+        ConsultStudent linked = repository.save(ConsultStudent.createFor(teacher, values("연결됨"), target));
+        linked.linkTutoring(target);
+        ConsultStudent deleted = repository.save(ConsultStudent.createFor(teacher, values("지움"), target));
+        ReflectionTestUtils.setField(deleted, "deletedAt", LocalDateTime.of(2026, 12, 24, 15, 0));
+        em.flush();
+        em.clear();
+
+        // when
+        Optional<ConsultStudent> found = repository
+                .findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(target.getId());
+
+        // then
+        assertThat(found).map(ConsultStudent::getId).contains(waiting.getId());
+        assertThat(found.orElseThrow().activeTargetTutoringId()).isEqualTo(target.getId());
     }
 
     @Test

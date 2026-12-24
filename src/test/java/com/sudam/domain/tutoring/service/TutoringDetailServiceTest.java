@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.service;
 
+import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.curriculum.CurriculumFixtures;
@@ -108,6 +109,7 @@ class TutoringDetailServiceTest {
     @Mock private NextCycleStartFinder nextCycleStartFinder;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private CurriculumRepository curriculumRepository;
+    @Mock private ConsultStudentRepository consultStudentRepository;
 
     private TutoringDetailService tutoringDetailService;
     private Tutoring tutoring;
@@ -119,7 +121,7 @@ class TutoringDetailServiceTest {
                 tutoringScheduleRepository, tutoringSettingRepository, textbookRepository, sessionProgressRepository,
                 participantRepository, makeupRequestRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
                 invoiceRepository,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository);
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository, consultStudentRepository);
         tutoring = tutoring(TEACHER_ID, 10);
         participants = new ArrayList<>(List.of(parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED)));
         givenTutoringData();
@@ -164,7 +166,46 @@ class TutoringDetailServiceTest {
 
         // then
         assertThat(response.curriculum()).isEqualTo(new TutoringDetailResponse.CurriculumCard(30L,
-                "중위권 → 12월 기말고사 내신 대비", "3개월", "주 2회"));
+                "중위권 → 12월 기말고사 내신 대비", "3개월", "주 2회", true));
+        assertThat(response.curriculumDraft()).isNull();
+    }
+
+    @Test
+    @DisplayName("이 과외용으로 받은 커리큘럼은 확정 전에도 linked=false로 보여 주고, 끝난 과외면 보여 주지 않는다")
+    void 확정_전_커리큘럼_카드() {
+        // given
+        TeacherProfile owner = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        Curriculum curriculum = CurriculumFixtures.generated(30L, owner,
+                CurriculumFixtures.consultStudentFor(12L, owner, tutoring), NOW.minusDays(1));
+        given(curriculumRepository
+                .findTopByConsultStudentTargetTutoringIdAndTutoringIsNullAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(
+                        TUTORING_ID)).willReturn(Optional.of(curriculum));
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.curriculum()).isEqualTo(new TutoringDetailResponse.CurriculumCard(30L,
+                "중위권 → 12월 기말고사 내신 대비", "3개월", "주 2회", false));
+        assertThat(response.curriculumDraft()).isNull();
+        tutoring.end(NOW);
+        assertThat(tutoringDetailService.get(TEACHER_ID, TUTORING_ID).curriculum()).isNull();
+    }
+
+    @Test
+    @DisplayName("학생 정보만 저장하고 커리큘럼은 아직 없으면(입금 확인 중) curriculumDraft로 이어갈 상담 학생을 준다")
+    void 입금_확인_중_이어가기() {
+        // given
+        TeacherProfile owner = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        given(consultStudentRepository.findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(
+                TUTORING_ID)).willReturn(Optional.of(CurriculumFixtures.consultStudentFor(12L, owner, tutoring)));
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.curriculum()).isNull();
+        assertThat(response.curriculumDraft()).isEqualTo(new TutoringDetailResponse.CurriculumDraft(12L));
     }
 
     @Test
