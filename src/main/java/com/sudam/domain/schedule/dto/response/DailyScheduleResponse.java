@@ -71,7 +71,6 @@ public record DailyScheduleResponse(
             LessonAction action                     // 오른쪽 버튼
     ) {
 
-        // 계산기 회차와 그 과외 정보로 회차 카드를 만든다. 학년은 카드 날짜 기준이고, cancelReason · makeup은 저장된 휴강 회차에만 채운다.
         public static Lesson of(LessonSlot slot, Tutoring tutoring, SlotCycle cycle,
                                 List<RegularSchedule> regularSchedules, boolean hasRecord, LessonAction action,
                                 boolean pendingTimeChange, CancelReason cancelReason, Makeup makeup) {
@@ -114,7 +113,6 @@ public record DailyScheduleResponse(
             @JsonProperty("isExpired") boolean isExpired   // SENT인데 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료')
     ) {
 
-        // 보강 요청을 휴강 카드의 보강 표시로 만든다. 만료는 서버 시각으로 계산한다.
         public static Makeup of(MakeupRequest request, LocalDateTime now) {
             Session makeupSession = request.selectedMakeupSession().orElse(null);
             return new Makeup(request.getId(), request.getStatus(),
