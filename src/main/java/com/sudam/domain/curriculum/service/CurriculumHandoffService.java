@@ -88,12 +88,14 @@ public class CurriculumHandoffService {
         // 해가 바뀌어 고3을 넘긴 학생도 과외 만들기 제약(0~12)에 맞춘다. 화면에서 고칠 수 있다.
         int gradeLevel = Math.min(MAX_GRADE_LEVEL, GradeLabel.currentLevel(student.getGradeLevel(),
                 student.getGradeSchoolYear(), now.toLocalDate()));
-        return new TutoringCreateRequest.Student(
-                student.getStudentName(),
-                gradeLevel,
-                CurriculumRule.cut(student.getGradeOther(), OTHER_MAX),
-                List.of(student.getSubject()),
-                student.getSubject() == Subject.OTHER ? CurriculumRule.cut(student.getSubjectOther(), OTHER_MAX) : null);
+        return TutoringCreateRequest.Student.builder()
+                .name(student.getStudentName())
+                .gradeLevel(gradeLevel)
+                .gradeOther(CurriculumRule.cut(student.getGradeOther(), OTHER_MAX))
+                .subjects(List.of(student.getSubject()))
+                .subjectOther(student.getSubject() == Subject.OTHER
+                        ? CurriculumRule.cut(student.getSubjectOther(), OTHER_MAX) : null)
+                .build();
     }
 
     // 고른 주교재를 먼저, 그다음 부교재 (데모와 같이 2권). 시작 진도는 1.
