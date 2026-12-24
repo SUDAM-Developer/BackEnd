@@ -92,7 +92,7 @@
 | `lessons_per_week` | TINYINT UNSIGNED | NOT NULL | 계산용 주 n회. 기타는 숫자를 읽음(‘주 4회’ → 4), 못 읽으면 2 |
 | `consult_memo` | TEXT | NULL | 상담 메모. 학부모 · 학생에게 공개하지 않음 |
 | `tutoring_id` | BIGINT UNSIGNED | NULL, UNIQUE, FK → tutorings | 11.4.3으로 과외를 등록하거나 기존 과외에 확정하면(7.2.3) 연결 |
-| `target_tutoring_id` | BIGINT UNSIGNED | NULL, FK → tutorings | 이미 과외 중인 학생용이면 그 과외 (7.2.3, V17). 확정 전 단계라 과외 하나에 여러 행이 있을 수 있음 |
+| `target_tutoring_id` | BIGINT UNSIGNED | NULL, FK → tutorings | 이미 과외 중인 학생용이면 그 과외 (7.2.3, V17). 확정 전 단계의 행은 과외 하나에 하나만 둠 (서비스가 프로필을 잠그고 확인, CONSULT409_3) |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 | `deleted_at` | DATETIME | NULL | 논리 삭제 |
 - 앱 검증: 필수 7개(이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수). 칩 그룹 6개의 [기타]는 입력칸이 채워져야 선택으로 봐요. subject = OTHER일 때만 subject_other 필수.
