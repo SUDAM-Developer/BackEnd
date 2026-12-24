@@ -32,7 +32,6 @@ import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
-import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -116,7 +115,7 @@ class ScheduleServiceTest {
         void 시간_바꾸기_요청_중() {
             // given
             LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
             givenTimelines(timeline(seoa, 8, List.of(today)));
             SessionTimeChange pending = org.mockito.Mockito.mock(SessionTimeChange.class);
@@ -137,7 +136,7 @@ class ScheduleServiceTest {
         void 오늘_미기록_회차는_기록하기() {
             // given
             LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
             givenTimelines(timeline(seoa, 8, List.of(today)));
 
@@ -165,7 +164,7 @@ class ScheduleServiceTest {
             // given
             LocalDate friday = TODAY.plusDays(2);
             LessonSlot future = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, friday, 20, 30);
-            givenActiveTutorings(doyun);
+            givenTutorings(doyun);
             given(lessonCalendar.lessonsOf(List.of(doyun), friday, friday)).willReturn(List.of(future));
             given(lessonCalendar.timelines(List.of(doyun), friday))
                     .willReturn(Map.of(DOYUN_ID, timeline(doyun, 4, List.of(future))));
@@ -194,7 +193,7 @@ class ScheduleServiceTest {
                     SessionStatus.CANCELED, false);
             LessonSlot makeup = stored(103L, DOYUN_ID, null, monday, 20, 0, SessionType.MAKEUP,
                     SessionStatus.SCHEDULED, null);
-            givenActiveTutorings(seoa, doyun);
+            givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(seoa, doyun), monday, monday))
                     .willReturn(List.of(unrecorded, recorded, canceled, makeup));
             given(lessonCalendar.timelines(List.of(seoa, doyun), TODAY)).willReturn(Map.of(
@@ -219,6 +218,36 @@ class ScheduleServiceTest {
         }
 
         @Test
+        @DisplayName("종료한 과외는 저장한 기록 · 휴강만 보이고, 기록하지 않은 회차는 빠진다")
+        void 종료한_과외는_기록과_휴강만_보인다() {
+            // given
+            LocalDate monday = TODAY.minusDays(2);
+            doyun.end(TODAY.minusDays(1).atTime(21, 0));
+            LessonSlot recorded = stored(121L, DOYUN_ID, DOYUN_SCHEDULE_ID, monday, 17, 0, SessionType.REGULAR,
+                    SessionStatus.COMPLETED, true);
+            LessonSlot canceled = stored(122L, DOYUN_ID, DOYUN_SCHEDULE_ID, monday, 19, 0, SessionType.REGULAR,
+                    SessionStatus.CANCELED, false);
+            LessonSlot unrecorded = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, monday, 20, 30);
+            givenTutorings(doyun);
+            given(lessonCalendar.lessonsOf(List.of(doyun), monday, monday))
+                    .willReturn(List.of(recorded, canceled, unrecorded));
+            given(lessonCalendar.timelines(List.of(doyun), TODAY)).willReturn(Map.of(
+                    DOYUN_ID, timeline(doyun, 4, List.of(), new RecognizedSession(DOYUN_ID, 121L, cycleIdOf(doyun),
+                            monday))));
+            given(sessionRecordRepository.findRecordedSessionIds(anyCollection())).willReturn(Set.of(121L));
+
+            // when
+            DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, monday, null);
+
+            // then
+            assertThat(response.sessions())
+                    .extracting(DailyScheduleResponse.Lesson::startTime, DailyScheduleResponse.Lesson::action)
+                    .containsExactly(
+                            tuple(LocalTime.of(17, 0), LessonAction.NONE),
+                            tuple(LocalTime.of(19, 0), LessonAction.NONE));
+        }
+
+        @Test
         @DisplayName("오늘이면 내일부터 수업 3건을 다가오는 수업으로 담고, 오늘 수업은 시작 전이어도 뺀다")
         void 오늘이면_내일부터_다가오는_수업_3건() {
             // given
@@ -229,7 +258,7 @@ class ScheduleServiceTest {
             LessonSlot nextMonday = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY.plusDays(5), 16, 0);
             LessonSlot nextWednesday = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY.plusDays(7), 16, 0);
             List<LessonSlot> slots = List.of(started, tonight, canceledFriday, nextMonday, nextWednesday);
-            givenActiveTutorings(seoa, doyun);
+            givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(seoa, doyun), TODAY, TODAY.plusWeeks(8))).willReturn(slots);
             given(lessonCalendar.timelines(List.of(seoa, doyun), TODAY.plusWeeks(8))).willReturn(Map.of(
                     SEOA_ID, timeline(seoa, 8, List.of(started, nextMonday, nextWednesday)),
@@ -254,7 +283,7 @@ class ScheduleServiceTest {
         @DisplayName("tutoringId를 주면 그 과외만 계산기에 넘긴다")
         void 과외_하나만_조회() {
             // given
-            givenActiveTutorings(seoa, doyun);
+            givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(doyun), TODAY, TODAY.plusWeeks(8))).willReturn(List.of());
             given(lessonCalendar.timelines(List.of(doyun), TODAY.plusWeeks(8)))
                     .willReturn(Map.of(DOYUN_ID, timeline(doyun, 4, List.of())));
@@ -274,7 +303,7 @@ class ScheduleServiceTest {
         void 정규_일정은_요일_시각순() {
             // given
             LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
             givenTimelines(timeline(seoa, 8, List.of(today)));
             given(tutoringScheduleRepository.findEffectiveIn(Set.of(SEOA_ID), TODAY, TODAY.plusWeeks(8)))
@@ -303,7 +332,7 @@ class ScheduleServiceTest {
             LocalDate oldRuleEnd = TODAY.plusDays(6);
             LessonSlot tonight = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
             LessonSlot nextThursday = planned(SEOA_ID, 8L, TODAY.plusDays(8), 18, 0);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8)))
                     .willReturn(List.of(tonight, nextThursday));
             givenTimelines(timeline(seoa, 8, List.of(tonight, nextThursday)));
@@ -333,7 +362,7 @@ class ScheduleServiceTest {
             // given
             LocalDate nextSchoolYear = LocalDate.of(2027, 3, 3);
             LessonSlot march = planned(SEOA_ID, SEOA_SCHEDULE_ID, nextSchoolYear, 18, 0);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), nextSchoolYear, nextSchoolYear)).willReturn(List.of(march));
             given(lessonCalendar.timelines(List.of(seoa), nextSchoolYear))
                     .willReturn(Map.of(SEOA_ID, timeline(seoa, 8, List.of(march))));
@@ -349,10 +378,10 @@ class ScheduleServiceTest {
         }
 
         @Test
-        @DisplayName("내 수업 중 과외가 아닌 tutoringId면 SCHEDULE404_1 예외가 발생한다")
+        @DisplayName("내 과외가 아닌 tutoringId면 SCHEDULE404_1 예외가 발생한다")
         void 내_과외가_아니면_예외() {
             // given
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
 
             // when & then
             assertThatThrownBy(() -> scheduleService.daily(TEACHER_ID, null, 999L))
@@ -377,7 +406,7 @@ class ScheduleServiceTest {
             LessonSlot regular = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY, 20, 30);
             LessonSlot makeup = stored(302L, SEOA_ID, null, TODAY.plusDays(2), 18, 0, SessionType.MAKEUP,
                     SessionStatus.SCHEDULED, null);
-            givenActiveTutorings(seoa, doyun);
+            givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(seoa, doyun), november.atDay(1), november.atEndOfMonth()))
                     .willReturn(List.of(canceled, regular, makeup));
 
@@ -402,12 +431,39 @@ class ScheduleServiceTest {
         }
 
         @Test
+        @DisplayName("종료한 과외는 저장한 기록만 달력에 남고, 기록하지 않은 회차와 범례에서는 빠진다")
+        void 종료한_과외는_기록만_남고_범례에서_빠진다() {
+            // given
+            YearMonth november = YearMonth.of(2026, 11);
+            doyun.end(TODAY.minusDays(1).atTime(21, 0));
+            LessonSlot recorded = stored(311L, DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY.minusDays(7), 20, 30,
+                    SessionType.REGULAR, SessionStatus.COMPLETED, true);
+            LessonSlot unrecorded = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY.minusDays(5), 20, 30);
+            LessonSlot active = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
+            givenTutorings(seoa, doyun);
+            given(lessonCalendar.lessonsOf(List.of(seoa, doyun), november.atDay(1), november.atEndOfMonth()))
+                    .willReturn(List.of(recorded, unrecorded, active));
+
+            // when
+            MonthlyScheduleResponse response = scheduleService.monthly(TEACHER_ID, november);
+
+            // then
+            assertThat(response.days()).extracting(MonthlyScheduleResponse.Day::date,
+                    MonthlyScheduleResponse.Day::lessonCount)
+                    .containsExactly(tuple(TODAY.minusDays(7), 1), tuple(TODAY, 1));
+            assertThat(response.days().getFirst().lessons()).containsExactly(
+                    new MonthlyScheduleResponse.Lesson(DOYUN_ID, false, false));
+            assertThat(response.students()).extracting(MonthlyScheduleResponse.Student::tutoringId)
+                    .containsExactly(SEOA_ID);
+        }
+
+        @Test
         @DisplayName("일정만 있는 날도 담고, 일정 종류는 등록순 중복 없이 2개까지, 링크 있는 학부모가 있으면 hasParentLink다")
         void 일정_네모와_학부모_링크() {
             // given
             YearMonth november = YearMonth.of(2026, 11);
             LocalDate eventOnly = TODAY.plusDays(5);
-            givenActiveTutorings(seoa, doyun);
+            givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(seoa, doyun), november.atDay(1), november.atEndOfMonth()))
                     .willReturn(List.of(planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0)));
             TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
@@ -439,7 +495,7 @@ class ScheduleServiceTest {
         void 그날_일정() {
             // given
             LocalDate past = TODAY.minusDays(3);
-            givenActiveTutorings();
+            givenTutorings();
             TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
             given(eventRepository.findActiveIn(TEACHER_ID, past, past, null)).willReturn(List.of(
                     TeacherEvent.create(teacher, seoa, EventCategory.TEXTBOOK_FEE, past, "교재 2권", true)));
@@ -461,7 +517,7 @@ class ScheduleServiceTest {
         void 과외가_없으면_빈_달력() {
             // given
             YearMonth november = YearMonth.of(2026, 11);
-            givenActiveTutorings();
+            givenTutorings();
             given(lessonCalendar.lessonsOf(eq(List.of()), any(), any())).willReturn(List.of());
 
             // when
@@ -485,7 +541,7 @@ class ScheduleServiceTest {
         void givenCanceledMonday() {
             LessonSlot canceled = stored(canceledId, SEOA_ID, SEOA_SCHEDULE_ID, monday, 18, 0, SessionType.REGULAR,
                     SessionStatus.CANCELED, false);
-            givenActiveTutorings(seoa);
+            givenTutorings(seoa);
             given(lessonCalendar.lessonsOf(List.of(seoa), monday, monday)).willReturn(List.of(canceled));
             given(lessonCalendar.timelines(List.of(seoa), TODAY)).willReturn(Map.of(SEOA_ID, timeline(seoa, 8,
                     List.of())));
@@ -581,7 +637,7 @@ class ScheduleServiceTest {
     void 휴강이_없으면_보강_조회_안_함() {
         // given
         LessonSlot today = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
-        givenActiveTutorings(seoa);
+        givenTutorings(seoa);
         given(lessonCalendar.lessonsOf(List.of(seoa), TODAY, TODAY.plusWeeks(8))).willReturn(List.of(today));
         givenTimelines(timeline(seoa, 8, List.of(today)));
 
@@ -597,9 +653,10 @@ class ScheduleServiceTest {
         then(makeupRequestRepository).should(never()).findAllByCanceledSessionIdIn(anyCollection());
     }
 
-    private void givenActiveTutorings(Tutoring... tutorings) {
-        given(tutoringRepository.findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(TEACHER_ID,
-                TutoringStatus.ACTIVE)).willReturn(List.of(tutorings));
+    // 일정 탭은 삭제하지 않은 과외 전체(종료 포함)를 읽는다.
+    private void givenTutorings(Tutoring... tutorings) {
+        given(tutoringRepository.findAllByTeacherIdAndDeletedAtIsNullOrderById(TEACHER_ID))
+                .willReturn(List.of(tutorings));
     }
 
     private void givenTimelines(CycleTimeline timeline) {
