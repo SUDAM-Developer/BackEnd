@@ -52,11 +52,14 @@ public class ConsultStudentService {
      * @param request 학생 정보 (필수 7개는 검증을 마친 값)
      * @return 상담 학생 ID · 커리큘럼 ID(없음) · 읽기 전용 여부 · 저장 시각
      * @throws ConsultException 선생님 프로필 없음(404_2) · tutoringId가 내 수업 중 과외가 아님(404_3) ·
-     *                          그 과외에 이미 커리큘럼이 있음(409_2)
+     *                          그 과외에 이미 커리큘럼이 있음(409_2) · 그 과외용으로 준비 중인 상담 학생이 있음(409_3)
      */
     @Transactional
     public ConsultStudentSaveResponse create(Long teacherId, ConsultStudentRequest request) {
-        TeacherProfile teacher = teacherProfileRepository.findById(teacherId)
+        // 기존 과외용이면 프로필을 먼저 잠가, 화면 두 개에서 동시에 저장해도 하나만 통과하게 한다 (findTarget의 중복 확인).
+        TeacherProfile teacher = (request.tutoringId() == null
+                ? teacherProfileRepository.findById(teacherId)
+                : teacherProfileRepository.findByIdForUpdate(teacherId))
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.TEACHER_PROFILE_NOT_FOUND));
         ConsultStudent consultStudent = request.tutoringId() == null
                 ? ConsultStudent.create(teacher, values(request))
@@ -129,7 +132,8 @@ public class ConsultStudentService {
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.CONSULT_STUDENT_NOT_FOUND));
     }
 
-    // 이미 과외 중인 학생 (7.2.3): 내 수업 중 과외이고 아직 커리큘럼이 연결되지 않았을 때만 받는다.
+    // 이미 과외 중인 학생 (7.2.3): 내 수업 중 과외이고, 연결된 커리큘럼도 준비 중인 상담 학생도 없을 때만 받는다.
+    // 이용권은 상담 학생마다 쓰므로 과외 하나에 준비 중인 상담 학생은 하나만 둔다. 고칠 때는 수정 · [다시 만들기]를 쓴다.
     private Tutoring findTarget(Long teacherId, Long tutoringId) {
         Tutoring target = tutoringRepository.findById(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getStatus() == TutoringStatus.ACTIVE
@@ -137,6 +141,10 @@ public class ConsultStudentService {
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.TARGET_TUTORING_NOT_FOUND));
         if (curriculumRepository.findByTutoringId(tutoringId).isPresent()) {
             throw new ConsultException(ConsultErrorCode.TARGET_TUTORING_HAS_CURRICULUM);
+        }
+        if (consultStudentRepository
+                .findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(tutoringId).isPresent()) {
+            throw new ConsultException(ConsultErrorCode.TARGET_TUTORING_IN_PROGRESS);
         }
         return target;
     }

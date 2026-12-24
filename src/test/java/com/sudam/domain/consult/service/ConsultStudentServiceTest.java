@@ -99,6 +99,9 @@ class ConsultStudentServiceTest {
         assertThat(saved.getLessonsPerWeek()).isEqualTo(2);
         assertThat(saved.getUpcomingExam()).isNull();
         assertThat(saved.getConsultMemo()).isEqualTo("실수가 많아요.");
+        then(teacherProfileRepository).should(never()).findByIdForUpdate(any());
+        then(consultStudentRepository).should(never())
+                .findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(any());
     }
 
     @Test
@@ -106,7 +109,7 @@ class ConsultStudentServiceTest {
     void 기존_과외용_저장() {
         // given
         Tutoring target = CurriculumFixtures.tutoring(10L, teacher);
-        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
         given(tutoringRepository.findById(10L)).willReturn(Optional.of(target));
         given(consultStudentRepository.saveAndFlush(any(ConsultStudent.class))).willAnswer(invocation -> {
             ConsultStudent student = invocation.getArgument(0);
@@ -132,7 +135,7 @@ class ConsultStudentServiceTest {
     @DisplayName("tutoringId가 없는 · 남의 · 지운 · 종료한 과외면 404_3, 이미 커리큘럼이 연결된 과외면 409_2이고 저장하지 않는다")
     void 기존_과외용_막힘() {
         // given
-        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
         Tutoring ended = CurriculumFixtures.tutoring(11L, teacher);
         ended.end(NOW);
         Tutoring deleted = CurriculumFixtures.tutoring(12L, teacher);
@@ -154,6 +157,23 @@ class ConsultStudentServiceTest {
         }
         assertThatThrownBy(() -> service.create(TEACHER_ID, requestFor(14L)))
                 .extracting("errorCode.code").isEqualTo("CONSULT409_2");
+        then(consultStudentRepository).should(never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("같은 과외용으로 준비 중인(연결 전) 상담 학생이 있으면 409_3이고 저장하지 않는다 (이용권을 또 쓰지 않게)")
+    void 기존_과외용_중복_준비_막힘() {
+        // given
+        Tutoring target = CurriculumFixtures.tutoring(10L, teacher);
+        given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
+        given(tutoringRepository.findById(10L)).willReturn(Optional.of(target));
+        given(consultStudentRepository
+                .findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(10L))
+                .willReturn(Optional.of(CurriculumFixtures.consultStudentFor(20L, teacher, target)));
+
+        // when & then
+        assertThatThrownBy(() -> service.create(TEACHER_ID, requestFor(10L)))
+                .extracting("errorCode.code").isEqualTo("CONSULT409_3");
         then(consultStudentRepository).should(never()).saveAndFlush(any());
     }
 

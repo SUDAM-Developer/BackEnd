@@ -43,7 +43,7 @@ import java.util.List;
  * 가입 단계 선택(1.1.5)과 첫 과외 준비 상태(11.1.1 준비 카드 · 11.1.2 준비 중 홈 · 탭 잠금).
  * 단계 완료 · 잠금은 저장하지 않고 조회 때 계산한다 (ERD prep.md · account.md).
  *
- * <p>① 소개서는 무료 진단을 마치면(#209), ② 학생 정보는 커리큘럼을 받으면(#149), ③은 [이 커리큘럼으로 과외 만들기]를 누르면, ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
+ * <p>① 소개서는 무료 진단을 마치면(#209), ② 학생 정보는 저장하면, ③ 커리큘럼은 받으면(#213), ④는 커리큘럼으로 만든 과외가 저장되면(#151) 완료다.
  */
 @Slf4j
 @Service
@@ -129,15 +129,19 @@ public class OnboardingService {
         boolean hasTutoring = tutoringRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(profile.getId())
                 .isPresent();
 
-        // ② 커리큘럼을 받음 = 한 번이라도 생성에 성공한 커리큘럼 (ERD prep.md). 실패만 한 행은 세지 않는다.
+        // ② 학생 정보를 저장함 = 상담 학생이 있음. 누르면 마지막으로 넣은 상담 학생을 다시 연다 (없으면 빈 화면).
+        Long lastConsultStudentId = consultStudentRepository
+                .findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(profile.getId())
+                .map(ConsultStudent::getId)
+                .orElse(null);
+
+        // ③ 커리큘럼을 받음 = 한 번이라도 생성에 성공한 커리큘럼 (ERD prep.md). 실패만 한 행은 세지 않는다.
         Long lastCurriculumId = curriculumRepository
                 .findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(profile.getId())
                 .map(Curriculum::getId)
                 .orElse(null);
 
-        // ③ [이 커리큘럼으로 과외 만들기]를 누름(과외로 만들었으면 넘긴 시각도 있다), ④ 커리큘럼으로 만든 과외가 저장됨 (11.1.1).
-        boolean handedOff = curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(
-                profile.getId());
+        // ④ 커리큘럼으로 만든 과외가 저장됨 (11.1.1).
         boolean tutoringFromCurriculum = curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(
                 profile.getId());
         // ④ 이동: 넘기기를 눌렀지만 과외를 저장하지 않은 커리큘럼이 있으면 과외 만들기를 다시 시작한다 (11.4.3 '중간에 나감').
@@ -147,8 +151,8 @@ public class OnboardingService {
                 .map(Curriculum::getId)
                 .orElse(null);
 
-        boolean[] done = {isIntroDone(profile, introState), lastCurriculumId != null, handedOff,
-                tutoringFromCurriculum};
+        boolean[] done = {isIntroDone(profile, introState), lastConsultStudentId != null,
+                lastCurriculumId != null, tutoringFromCurriculum};
         String[] subtitles = {
                 introSubtitle(introState),
                 pass == null ? "학생을 찾으면 상담에서 들은 내용으로"
@@ -164,11 +168,6 @@ public class OnboardingService {
 
         int highlight = highlightIndex(done, introState);
         List<Step> steps = new ArrayList<>();
-        // ② 학생 정보는 마지막으로 넣은 상담 학생을 다시 연다 (없으면 빈 화면).
-        Long lastConsultStudentId = consultStudentRepository
-                .findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(profile.getId())
-                .map(ConsultStudent::getId)
-                .orElse(null);
         for (int i = 0; i < STEP_COUNT; i++) {
             Target target;
             if (i == STUDENT_INFO_STEP) {
