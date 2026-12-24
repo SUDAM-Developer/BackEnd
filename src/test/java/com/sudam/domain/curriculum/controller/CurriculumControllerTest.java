@@ -174,7 +174,7 @@ class CurriculumControllerTest {
                 .andExpect(jsonPath("$.result.student.subjects[0]").value("MATH"))
                 .andExpect(jsonPath("$.result.textbooks[0].startPosition").value(1))
                 .andExpect(jsonPath("$.result.schedules[0].dayOfWeek").value(3))
-                .andExpect(jsonPath("$.result.schedules[0].startTime").value("18:00:00"))
+                .andExpect(jsonPath("$.result.schedules[0].startTime").value("18:00"))
                 .andExpect(jsonPath("$.result.policy.settlementSessionCount").value(8))
                 .andExpect(jsonPath("$.result.account").isEmpty());
         mockMvc.perform(post("/api/v1/curricula/30/handoff").with(teacher()))
