@@ -56,9 +56,7 @@ public ResponseEntity<ApiResponse<UserCreateResponse>> create(@Valid @RequestBod
 
 ## DTO
 
-- 요청은 `dto/request`, 응답은 `dto/response`에 두고 이름은 `<행위><자원>Request` / `...Response`.
-- DTO는 `record` 또는 `@Getter` + `@Builder` 클래스로 만들고 불변으로 둔다. 엔티티를 요청/응답 타입으로 쓰지 않는다.
-- 엔티티 → 응답 변환은 응답 DTO의 정적 팩토리(`public static XxxResponse from(Xxx entity)`)에 둔다.
+- 위치 · 이름 · 필드 주석 · `@Builder`와 정적 팩토리 기준 · 시간 형식은 `dto-convention.md`를 따른다.
 - 응답에 비밀번호·토큰·소셜 ID 같은 민감 값을 넣지 않는다.
   - **예외: 토큰 재발급 응답의 액세스 토큰**(`TokenReissueResponse`). 로그인은 리다이렉트라 URI 프래그먼트로 보내지만 재발급은 일반 요청이어서 본문이 유일한 전달 경로다. 리프레시 토큰은 이때도 본문에 넣지 않고 `HttpOnly` 쿠키로만 내려준다.
 
