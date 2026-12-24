@@ -12,6 +12,9 @@ import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.repository.TutoringRepository;
 import com.sudam.domain.tutoring.service.GradeLabel;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
@@ -41,19 +44,24 @@ public class ConsultStudentService {
     private final TeacherProfileRepository teacherProfileRepository;
     private final Clock clock;
     private final CurriculumRepository curriculumRepository;
+    private final TutoringRepository tutoringRepository;
 
     /***
      * 함수 기능: 상담 학생 정보를 새로 저장한다.
      * @param teacherId 로그인한 선생님
      * @param request 학생 정보 (필수 7개는 검증을 마친 값)
      * @return 상담 학생 ID · 커리큘럼 ID(없음) · 읽기 전용 여부 · 저장 시각
-     * @throws ConsultException 선생님 프로필 없음(404_2)
+     * @throws ConsultException 선생님 프로필 없음(404_2) · tutoringId가 내 수업 중 과외가 아님(404_3) ·
+     *                          그 과외에 이미 커리큘럼이 있음(409_2)
      */
     @Transactional
     public ConsultStudentSaveResponse create(Long teacherId, ConsultStudentRequest request) {
         TeacherProfile teacher = teacherProfileRepository.findById(teacherId)
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.TEACHER_PROFILE_NOT_FOUND));
-        ConsultStudent saved = consultStudentRepository.saveAndFlush(ConsultStudent.create(teacher, values(request)));
+        ConsultStudent consultStudent = request.tutoringId() == null
+                ? ConsultStudent.create(teacher, values(request))
+                : ConsultStudent.createFor(teacher, values(request), findTarget(teacherId, request.tutoringId()));
+        ConsultStudent saved = consultStudentRepository.saveAndFlush(consultStudent);
         log.info("[상담 학생 등록] consultStudentId={}", saved.getId());
         return toSaveResponse(saved);
     }
@@ -92,6 +100,7 @@ public class ConsultStudentService {
                 consultStudent.getConsultMemo(),
                 curriculumIdOf(consultStudent.getId()),
                 consultStudent.getTutoring() == null ? null : consultStudent.getTutoring().getId(),
+                consultStudent.activeTargetTutoringId(),
                 consultStudent.isReadOnly(),
                 consultStudent.getCreatedAt(),
                 consultStudent.getUpdatedAt());
@@ -99,6 +108,7 @@ public class ConsultStudentService {
 
     /***
      * 함수 기능: 상담 학생 정보를 덮어쓴다. 이미 받은 커리큘럼은 바뀌지 않는다 ([다시 만들기]로 반영).
+     *          어느 과외용인지(tutoringId)는 저장할 때 정해지고 여기서 바꾸지 않는다.
      * @throws ConsultException 없거나 내 상담 학생이 아님(404_1), 과외로 만든 뒤(409_1)
      */
     @Transactional
@@ -117,6 +127,18 @@ public class ConsultStudentService {
         return consultStudentRepository.findById(consultStudentId)
                 .filter(found -> !found.isDeleted() && found.isOwnedBy(teacherId))
                 .orElseThrow(() -> new ConsultException(ConsultErrorCode.CONSULT_STUDENT_NOT_FOUND));
+    }
+
+    // 이미 과외 중인 학생 (7.2.3): 내 수업 중 과외이고 아직 커리큘럼이 연결되지 않았을 때만 받는다.
+    private Tutoring findTarget(Long teacherId, Long tutoringId) {
+        Tutoring target = tutoringRepository.findById(tutoringId)
+                .filter(found -> !found.isDeleted() && found.getStatus() == TutoringStatus.ACTIVE
+                        && found.getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new ConsultException(ConsultErrorCode.TARGET_TUTORING_NOT_FOUND));
+        if (curriculumRepository.findByTutoringId(tutoringId).isPresent()) {
+            throw new ConsultException(ConsultErrorCode.TARGET_TUTORING_HAS_CURRICULUM);
+        }
+        return target;
     }
 
     // 칩이면 기타 입력값을 버리고, 기타면 앞뒤 공백을 지운다. 학년도는 오늘 기준으로 남겨 학년이 해마다 오르게 한다.

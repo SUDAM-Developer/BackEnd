@@ -15,6 +15,10 @@ public interface ConsultStudentRepository extends JpaRepository<ConsultStudent, 
     // 선생님이 가장 최근에 넣은 상담 학생 (지운 것 제외). 준비 카드 ②가 다시 열 학생이다.
     Optional<ConsultStudent> findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(Long teacherId);
 
+    // 학생 상세에서 이어갈 상담 학생: 이 과외용으로 넣었고 아직 연결하지 않은 가장 최근 것 (입금 확인 중).
+    Optional<ConsultStudent> findTopByTargetTutoringIdAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(
+            Long targetTutoringId);
+
     // 탈퇴하면 상담 학생 정보를 지운다 (학생 이름 · 상담 메모가 들어 있다).
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from ConsultStudent c where c.teacher.id = :teacherId")

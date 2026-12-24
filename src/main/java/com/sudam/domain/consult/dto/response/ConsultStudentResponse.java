@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
  * @param consultMemo    상담 메모 (학부모 · 학생에게 공유하지 않음)
  * @param curriculumId   받은 커리큘럼. 커리큘럼 작업 전까지 항상 null
  * @param tutoringId     과외로 만들었으면 값
+ * @param targetTutoringId 이미 과외 중인 학생용이면 그 과외 (수업 중일 때만). 아니면 null
  * @param readOnly       과외로 만든 뒤면 true
  */
 public record ConsultStudentResponse(
@@ -35,6 +36,7 @@ public record ConsultStudentResponse(
         String consultMemo,
         Long curriculumId,
         Long tutoringId,
+        Long targetTutoringId,
         boolean readOnly,
         LocalDateTime createdAt,
         LocalDateTime updatedAt

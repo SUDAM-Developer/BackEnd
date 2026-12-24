@@ -9,6 +9,7 @@ import com.sudam.domain.payment.entity.CurriculumPass;
 import com.sudam.domain.payment.entity.PaymentRequest;
 import com.sudam.domain.payment.enums.PaymentProduct;
 import com.sudam.domain.payment.repository.CurriculumPassRepository;
+import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -25,6 +26,7 @@ import org.springframework.context.annotation.Import;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -134,6 +136,38 @@ class CurriculumRepositoryTest {
         assertThat(passRepository.existsByTeacherIdAndUsedAtIsNullAndExpiresAtAfter(teacher.getId(), NOW)).isTrue();
         assertThat(passRepository.findFirstByTeacherIdAndUsedAtIsNullAndExpiresAtAfterOrderByExpiresAtAscIdAsc(
                 teacher.getId(), NOW)).map(CurriculumPass::getId).contains(nearest.getId());
+    }
+
+    @Test
+    @DisplayName("기존 과외용 커리큘럼은 확정 전에는 과외 기준으로 찾히지 않고, 과외용 조회로만 최신 것이 나온다")
+    void 기존_과외용_조회() {
+        // given
+        Tutoring target = em.persist(CurriculumFixtures.tutoring(teacher));
+        generated();
+        student = em.persist(ConsultStudent.createFor(teacher, CurriculumFixtures.values(null), target));
+        generated();
+        student = em.persist(ConsultStudent.createFor(teacher, CurriculumFixtures.values(null), target));
+        Long latest = generated().getId();
+        student = em.persist(ConsultStudent.createFor(teacher, CurriculumFixtures.values(null), target));
+        repository.save(Curriculum.startFor(teacher, student, CurriculumFixtures.plan()));
+        em.flush();
+        em.clear();
+
+        // when & then
+        assertThat(repository.findByTutoringId(target.getId())).isEmpty();
+        assertThat(forTutoring(target.getId())).map(Curriculum::getId).contains(latest);
+
+        Curriculum linked = repository.findById(latest).orElseThrow();
+        linked.linkTutoring(em.find(Tutoring.class, target.getId()), NOW);
+        em.flush();
+        assertThat(repository.findByTutoringId(target.getId())).map(Curriculum::getId).contains(latest);
+        assertThat(forTutoring(target.getId())).map(Curriculum::getId).isPresent().get().isNotEqualTo(latest);
+    }
+
+    private Optional<Curriculum> forTutoring(Long tutoringId) {
+        return repository
+                .findTopByConsultStudentTargetTutoringIdAndTutoringIsNullAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(
+                        tutoringId);
     }
 
     @Test

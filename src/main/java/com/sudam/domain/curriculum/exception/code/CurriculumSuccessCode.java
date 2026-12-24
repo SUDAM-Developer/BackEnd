@@ -13,6 +13,7 @@ public enum CurriculumSuccessCode implements BaseSuccessCode {
     FOUND(HttpStatus.OK, "CURRICULUM200_2", "커리큘럼을 조회했습니다."),
     EDITED(HttpStatus.OK, "CURRICULUM200_3", "커리큘럼을 고쳤습니다."),
     HANDED_OFF(HttpStatus.OK, "CURRICULUM200_4", "과외 만들기에 채울 값을 조회했습니다."),
+    TUTORING_LINKED(HttpStatus.OK, "CURRICULUM200_5", "커리큘럼을 과외에 연결했습니다."),
     ;
 
     private final HttpStatus status;

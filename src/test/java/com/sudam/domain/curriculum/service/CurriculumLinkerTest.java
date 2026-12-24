@@ -93,6 +93,25 @@ class CurriculumLinkerTest {
     }
 
     @Test
+    @DisplayName("수업 중인 과외용 커리큘럼으로 새 과외를 만들면 409_5, 그 과외가 끝났으면 만들 수 있다")
+    void 기존_과외용이면_새_과외를_막음() {
+        // given
+        TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
+        Tutoring target = CurriculumFixtures.tutoring(10L, teacher);
+        curriculum = CurriculumFixtures.generated(CURRICULUM_ID, teacher,
+                CurriculumFixtures.consultStudentFor(12L, teacher, target), NOW.minusDays(1));
+        found();
+
+        // when & then
+        assertThatThrownBy(() -> linker.lockForTutoring(TEACHER_ID, CURRICULUM_ID, NOW))
+                .isInstanceOf(CurriculumException.class).extracting("errorCode.code").isEqualTo("CURRICULUM409_5");
+        assertThat(linker.lockForExistingTutoring(TEACHER_ID, CURRICULUM_ID, NOW)).isSameAs(curriculum);
+
+        target.end(NOW);
+        assertThat(linker.lockForTutoring(TEACHER_ID, CURRICULUM_ID, NOW)).isSameAs(curriculum);
+    }
+
+    @Test
     @DisplayName("연결하면 커리큘럼 · 상담 학생에 과외가 붙고, 넘긴 시각이 없으면 함께 남으며 상담 학생은 읽기 전용이 된다")
     void 연결() {
         // given

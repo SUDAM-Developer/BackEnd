@@ -15,6 +15,8 @@ import jakarta.validation.constraints.Size;
 /**
  * 상담 학생 정보 (11.3.1 T-26). 저장 · 수정 본문이 같다 (수정은 전체 덮어쓰기).
  * 필수 7개: 이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수. 칩 그룹의 [기타]는 입력칸이 채워져야 선택으로 본다.
+ *
+ * @param tutoringId 이미 과외 중인 학생이면 그 과외 (7.2.3). 저장할 때만 쓰고 수정에서는 무시한다
  */
 public record ConsultStudentRequest(
 
@@ -51,7 +53,9 @@ public record ConsultStudentRequest(
         IntroChoiceRequest<FrequencyChoice> frequency,
 
         @Size(max = 2000, message = "상담 메모는 2,000자까지 쓸 수 있어요.")
-        String consultMemo
+        String consultMemo,
+
+        Long tutoringId
 ) {
 
     private static final int OTHER_GRADE = 0;

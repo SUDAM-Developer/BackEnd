@@ -31,6 +31,10 @@ public class DemoSeedResetter {
     private static final List<String> STATEMENTS = List.of(
             // 공유 기록은 과외 · 참여자를 가리키고 원인(리포트 · 청구)은 ID로만 들고 있어 가장 먼저 지운다.
             "delete from LinkShare s where s.tutoring.id in :ids",
+            // 커리큘럼 · 상담 학생은 과외에 딸린 데이터가 아니라 지우지 않고, 과외를 가리키는 참조만 비운다.
+            "update Curriculum c set c.tutoring = null where c.tutoring.id in :ids",
+            "update ConsultStudent c set c.tutoring = null where c.tutoring.id in :ids",
+            "update ConsultStudent c set c.targetTutoring = null where c.targetTutoring.id in :ids",
             "delete from InvoiceAmountAdjustment a where a.invoice.id in " + INVOICE_IDS,
             "delete from InvoicePayment p where p.invoice.id in " + INVOICE_IDS,
             "delete from Invoice i where i.tutoring.id in :ids",
