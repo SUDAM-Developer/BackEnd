@@ -123,7 +123,7 @@ public class ScheduleService {
     }
 
     /***
-     * 함수 기능: 그날 수업 목록과, 오늘이면 지금 이후 다가오는 수업 3건을 만든다.
+     * 함수 기능: 그날 수업 목록과, 오늘이면 내일부터 다가오는 수업 3건을 만든다.
      * @param teacherId 선생님 ID
      * @param date 고른 날짜. null이면 오늘
      * @param tutoringId 한 과외만 볼 때. null이면 수업 중 과외 전체
@@ -142,7 +142,7 @@ public class ScheduleService {
         List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, target, until);
         List<LessonSlot> daySlots = slots.stream().filter(slot -> slot.date().equals(target)).toList();
         List<LessonSlot> upcomingSlots = isToday
-                ? slots.stream().filter(slot -> isAfter(slot, now)).limit(UPCOMING_LIMIT).toList()
+                ? slots.stream().filter(slot -> slot.date().isAfter(today)).limit(UPCOMING_LIMIT).toList()
                 : List.of();
 
         // 지난 날짜면 예측할 미래 회차가 없으니 오늘까지만 타임라인을 만든다.
@@ -271,13 +271,5 @@ public class ScheduleService {
         Set<Long> storedIds = slots.filter(LessonSlot::isStored).map(LessonSlot::sessionId)
                 .collect(Collectors.toSet());
         return storedIds.isEmpty() ? Set.of() : sessionRecordRepository.findRecordedSessionIds(storedIds);
-    }
-
-    // 지금 시각 이후에 시작하는 회차. 시각이 없는 회차는 날짜만으로 판단한다.
-    private static boolean isAfter(LessonSlot slot, LocalDateTime now) {
-        if (!slot.date().equals(now.toLocalDate())) {
-            return slot.date().isAfter(now.toLocalDate());
-        }
-        return slot.startTime() != null && slot.startTime().isAfter(now.toLocalTime());
     }
 }

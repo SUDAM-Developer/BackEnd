@@ -31,7 +31,7 @@ public record DailyScheduleResponse(
         boolean isToday,                          // 목록 제목 '· 오늘' · 다가오는 수업 표시 여부
         List<TeacherEventResponse> events,        // 그날 선생님 일정 (등록순). tutoringId로 거르면 그 과외 일정만
         List<Lesson> sessions,                    // 그날 수업. 없으면 빈 배열 → '수업이 없는 날이에요'
-        List<Lesson> upcoming                     // 오늘일 때만 지금 이후 수업 최대 3건 (8주 안, 휴강 포함). 오늘이 아니면 빈 배열
+        List<Lesson> upcoming                     // 오늘일 때만 내일부터 수업 최대 3건 (8주 안, 휴강 포함). 오늘이 아니면 빈 배열
 ) {
 
     /**
