@@ -451,8 +451,8 @@ class ParentTutoringServiceTest {
     }
 
     @Test
-    @DisplayName("동의 칸이 보이는 과외면 학생 행에 동의 시각 · 동의한 학부모를 남기고 초대 수락은 하지 않는다")
-    void 자녀_알림_동의() {
+    @DisplayName("동의 칸이 보이는 과외면 학생 행에 동의 시각 · 동의한 학부모를 남기고 학생 초대를 수락으로 바꾼다")
+    void 자녀_알림_동의하면_학생_초대도_수락() {
         // given
         Participant student = givenConsentTarget(8, "01000000003");
 
@@ -463,7 +463,7 @@ class ParentTutoringServiceTest {
         assertThat(response).isEqualTo(new GuardianConsentResponse(true, NOW));
         assertThat(student.getGuardianConsentAt()).isEqualTo(NOW);
         assertThat(student.getGuardianConsentBy()).isSameAs(parent);
-        then(participantLinkService).should(never()).acceptInvite(any());
+        then(participantLinkService).should().acceptInvite(student);
     }
 
     @Test
