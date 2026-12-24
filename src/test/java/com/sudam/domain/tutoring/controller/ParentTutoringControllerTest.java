@@ -3,6 +3,7 @@ package com.sudam.domain.tutoring.controller;
 import com.sudam.domain.participant.exception.ParticipantException;
 import com.sudam.domain.participant.exception.code.ParticipantErrorCode;
 import com.sudam.domain.schedule.enums.EventCategory;
+import com.sudam.domain.tutoring.dto.response.GuardianConsentResponse;
 import com.sudam.domain.tutoring.dto.response.ParentTutoringResponse;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
@@ -28,6 +29,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -57,7 +59,7 @@ class ParentTutoringControllerTest {
                 .andExpect(jsonPath("$.result.tutoringStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$.result.header.teacherName").value("한서윤"))
                 .andExpect(jsonPath("$.result.plan").value(nullValue()))
-                .andExpect(jsonPath("$.result.info.schedules[0].startTime").value("18:00:00"))
+                .andExpect(jsonPath("$.result.info.schedules[0].startTime").value("18:00"))
                 .andExpect(jsonPath("$.result.info.settlementSessionCount").value(8))
                 .andExpect(jsonPath("$.result.info.paymentTiming").value("PREPAID"))
                 .andExpect(jsonPath("$.result.upcoming[0].type").value("FIRST_LESSON"))
@@ -97,6 +99,22 @@ class ParentTutoringControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("PARTICIPANT404_1"));
+    }
+
+    @Test
+    @DisplayName("로그인 없이 동의를 철회하면 200 · TUTORING200_12이고 agreed=false, agreedAt=null이다")
+    void 동의_철회는_200_TUTORING200_12() throws Exception {
+        // given
+        given(parentTutoringService.withdrawGuardianConsent("mother-token"))
+                .willReturn(new GuardianConsentResponse(false, null));
+
+        // when & then
+        mockMvc.perform(delete("/api/v1/links/mother-token/guardian-consent"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true))
+                .andExpect(jsonPath("$.code").value("TUTORING200_12"))
+                .andExpect(jsonPath("$.result.agreed").value(false))
+                .andExpect(jsonPath("$.result.agreedAt").value(nullValue()));
     }
 
     private ParentTutoringResponse response() {

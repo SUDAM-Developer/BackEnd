@@ -30,6 +30,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * 학부모 자녀 알림 동의를 실제 MySQL로 확인한다. 동의 저장이 학생 초대 수락(벌크 UPDATE)을 덮어쓰지 않는지 본다.
@@ -62,9 +63,47 @@ class ParentTutoringServiceIntegrationTest {
     @MockitoBean private PushNotificationService pushNotificationService;
 
     @Test
-    @DisplayName("학부모가 동의하면 학생 행에 동의가 남고 초대 수락(AGREED)도 함께 저장된다")
+    @DisplayName("학부모가 동의하면 학생 행에 동의가 남고 초대 수락(AGREED)도 함께 저장된다. 선생님 알림은 없다")
     void 동의하면_학생_초대도_수락으로_저장() {
         // given
+        Participant student = givenConsentTarget();
+
+        // when
+        service.agreeGuardianConsent(PARENT_TOKEN);
+        em.flush();
+        em.clear();
+
+        // then
+        Participant saved = em.find(Participant.class, student.getId());
+        assertThat(saved.getGuardianConsentAt()).isNotNull();
+        assertThat(saved.getNotificationConsent()).isEqualTo(NotificationConsent.AGREED);
+        verifyNoInteractions(pushNotificationService);
+    }
+
+    @Test
+    @DisplayName("동의한 뒤 철회하면 학생 행의 동의가 비고 초대 수락도 대기(PENDING)로 저장된다")
+    void 동의_뒤_철회하면_대기로_저장() {
+        // given
+        Participant student = givenConsentTarget();
+        service.agreeGuardianConsent(PARENT_TOKEN);
+        em.flush();
+        em.clear();
+
+        // when
+        service.withdrawGuardianConsent(PARENT_TOKEN);
+        em.flush();
+        em.clear();
+
+        // then
+        Participant saved = em.find(Participant.class, student.getId());
+        assertThat(saved.getGuardianConsentAt()).isNull();
+        assertThat(saved.getGuardianConsentBy()).isNull();
+        assertThat(saved.getNotificationConsent()).isEqualTo(NotificationConsent.PENDING);
+        assertThat(saved.getNotificationConsentAt()).isNull();
+    }
+
+    // 중2 과외에 링크가 있는 학부모 · 번호가 있는 학생을 저장하고 학생을 돌려준다.
+    private Participant givenConsentTarget() {
         LocalDateTime issuedAt = LocalDateTime.of(2026, 11, 1, 9, 0);
         User user = em.persist(User.createTeacher(Provider.KAKAO, "guardian-consent-it", "gc@sudam.app"));
         TeacherProfile teacher = em.persist(TeacherProfile.create(user, "한서윤", List.of(Subject.MATH), null));
@@ -83,15 +122,6 @@ class ParentTutoringServiceIntegrationTest {
         em.persist(student);
         em.flush();
         em.clear();
-
-        // when
-        service.agreeGuardianConsent(PARENT_TOKEN);
-        em.flush();
-        em.clear();
-
-        // then
-        Participant saved = em.find(Participant.class, student.getId());
-        assertThat(saved.getGuardianConsentAt()).isNotNull();
-        assertThat(saved.getNotificationConsent()).isEqualTo(NotificationConsent.AGREED);
+        return student;
     }
 }

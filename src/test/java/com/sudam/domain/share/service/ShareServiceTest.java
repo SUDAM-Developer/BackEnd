@@ -800,20 +800,17 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("중2 이하 학생도 보호자 동의가 있으면 학생 링크로 초대를 다시 보낸다")
-        void 학생_초대_동의함() {
+        @DisplayName("중2 이하 학생은 보호자 동의가 있어도 초대를 보내지 않아 SHARE409_6이다 (동의가 곧 초대 수락)")
+        void 학생_초대_동의해도_차단() {
             // given
             ReflectionTestUtils.setField(tutoring, "gradeLevel", 8);
             ReflectionTestUtils.setField(student, "guardianConsentAt", NOW.minusDays(1));
             given(participantRepository.findById(STUDENT_ID)).willReturn(Optional.of(student));
-            givenSavedShareId(904L);
 
-            // when
-            ShareResponse response = shareService.create(TEACHER_ID,
-                    new CreateShareRequest(ShareKind.INVITE_RESEND, null, STUDENT_ID));
-
-            // then
-            assertThat(response.url()).isEqualTo("https://sudam.app/s/student-token");
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE_RESEND, null, STUDENT_ID)), "SHARE409_6");
+            then(linkShareRepository).should(never()).save(any());
         }
 
         @Test
