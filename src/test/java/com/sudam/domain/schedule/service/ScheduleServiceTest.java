@@ -219,8 +219,8 @@ class ScheduleServiceTest {
         }
 
         @Test
-        @DisplayName("오늘이면 지금 이후 수업 3건을 다가오는 수업으로 담고, 이미 시작한 오늘 수업은 뺀다")
-        void 오늘이면_다가오는_수업_3건() {
+        @DisplayName("오늘이면 내일부터 수업 3건을 다가오는 수업으로 담고, 오늘 수업은 시작 전이어도 뺀다")
+        void 오늘이면_내일부터_다가오는_수업_3건() {
             // given
             LessonSlot started = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 16, 0);
             LessonSlot tonight = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY, 20, 30);
@@ -245,9 +245,9 @@ class ScheduleServiceTest {
             assertThat(response.upcoming())
                     .extracting(DailyScheduleResponse.Lesson::date, DailyScheduleResponse.Lesson::status)
                     .containsExactly(
-                            tuple(TODAY, SessionStatus.SCHEDULED),
                             tuple(TODAY.plusDays(2), SessionStatus.CANCELED),
-                            tuple(TODAY.plusDays(5), SessionStatus.SCHEDULED));
+                            tuple(TODAY.plusDays(5), SessionStatus.SCHEDULED),
+                            tuple(TODAY.plusDays(7), SessionStatus.SCHEDULED));
         }
 
         @Test
@@ -321,8 +321,8 @@ class ScheduleServiceTest {
                     .containsExactly(3);
             assertThat(response.upcoming())
                     .extracting(DailyScheduleResponse.Lesson::date)
-                    .containsExactly(TODAY, TODAY.plusDays(8));
-            assertThat(response.upcoming().get(1).regularSchedules())
+                    .containsExactly(TODAY.plusDays(8));
+            assertThat(response.upcoming().getFirst().regularSchedules())
                     .extracting(DailyScheduleResponse.RegularSchedule::dayOfWeek)
                     .containsExactly(4);
         }
