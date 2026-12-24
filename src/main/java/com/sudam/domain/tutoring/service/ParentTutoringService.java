@@ -204,7 +204,11 @@ public class ParentTutoringService {
 
         Participant consented = student.get();
         consented.agreeGuardianConsent(parent, LocalDateTime.now(clock));
+
+        // 보호자가 동의하면 학생 초대도 수락으로 본다.
+        participantLinkService.acceptInvite(consented);
         log.info("[보호자 동의] tutoringId={}, participantId={}", tutoring.getId(), parent.getId());
+
         return GuardianConsentResponse.builder()
                 .agreed(true)
                 .agreedAt(consented.getGuardianConsentAt())
