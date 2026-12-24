@@ -90,6 +90,13 @@ class OnboardingServiceTest {
                 .willReturn(exists ? Optional.of(mock(Tutoring.class)) : Optional.empty());
     }
 
+    private void givenConsultStudent(Long id) {
+        ConsultStudent last = mock(ConsultStudent.class);
+        given(last.getId()).willReturn(id);
+        given(consultStudentRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
+                .willReturn(Optional.of(last));
+    }
+
     @Test
     @DisplayName("'첫 과외 준비'를 고르면 저장하고, 과외를 만든 적이 없으니 탭이 잠기고 카드 0/4 · ① 소개서 입력이 강조된다")
     void 첫_과외_준비() {
@@ -119,26 +126,27 @@ class OnboardingServiceTest {
     }
 
     @Test
-    @DisplayName("상담 학생을 넣었으면 커리큘럼이 없는 동안 ② · ③은 마지막 상담 학생을 다시 열고, ①에는 상담 학생 ID가 없다")
+    @DisplayName("학생 정보를 저장하면 ②가 완료되고, 커리큘럼이 없는 동안 ② · ③ · ④는 마지막 상담 학생을 다시 연다")
     void 상담_학생_다시_열기() {
         // given
         teacher.chooseStage(OnboardingStage.PREPARING);
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         givenPayment(IntroState.NONE);
         givenTutoring(false);
-        ConsultStudent last = mock(ConsultStudent.class);
-        given(last.getId()).willReturn(12L);
-        given(consultStudentRepository.findTopByTeacherIdAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
-                .willReturn(Optional.of(last));
+        givenConsultStudent(12L);
 
         // when
         OnboardingResponse response = service.get(TEACHER_ID);
 
-        // then — 완료 판정은 커리큘럼 기준이라 아직 미완료다
+        // then
+        assertThat(response.card().completedCount()).isEqualTo(1);
+        assertThat(response.card().steps()).extracting(OnboardingResponse.Step::done)
+                .containsExactly(false, true, false, false);
         OnboardingResponse.Step second = response.card().steps().get(1);
         assertThat(second.target()).isEqualTo(OnboardingResponse.Target.consultStudent(OnboardingScreen.STUDENT_INFO, 12L));
-        assertThat(second.done()).isFalse();
         assertThat(response.card().steps().get(2).target())
+                .isEqualTo(OnboardingResponse.Target.consultStudent(OnboardingScreen.STUDENT_INFO, 12L));
+        assertThat(response.card().steps().get(3).target())
                 .isEqualTo(OnboardingResponse.Target.consultStudent(OnboardingScreen.STUDENT_INFO, 12L));
         assertThat(response.card().steps().get(0).target().consultStudentId()).isNull();
     }
@@ -245,19 +253,21 @@ class OnboardingServiceTest {
     }
 
     @Test
-    @DisplayName("전문을 열지 않아도 진단하고 나머지 세 단계를 마치면 4/4라 강조가 없고 카드를 숨길 수 있다")
+    @DisplayName("진단만 하고 나머지 세 단계를 마치면 4/4라 카드를 숨길 수 있고, 진단 결과 카드는 결제 전까지 계속 준다")
     void 진단만_하고_모두_완료() {
         // given
         teacher.chooseStage(OnboardingStage.PREPARING);
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         givenPayment(IntroState.DIAGNOSED);
         givenTutoring(true);
+        TeacherIntro intro = mock(TeacherIntro.class);
+        given(intro.isDiagnosed()).willReturn(true);
+        given(teacherIntroRepository.findByTeacherId(TEACHER_ID)).willReturn(Optional.of(intro));
+        givenConsultStudent(12L);
         Curriculum curriculum = mock(Curriculum.class);
         given(curriculum.getId()).willReturn(30L);
         given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
                 .willReturn(Optional.of(curriculum));
-        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
-                .willReturn(true);
         given(curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(TEACHER_ID))
                 .willReturn(true);
 
@@ -269,7 +279,9 @@ class OnboardingServiceTest {
         assertThat(before.card().completedCount()).isEqualTo(4);
         assertThat(before.card().canHide()).isTrue();
         assertThat(before.card().steps()).noneMatch(OnboardingResponse.Step::highlight);
+        assertThat(before.introCard()).isNotNull();
         assertThat(hidden.card()).isNull();
+        assertThat(hidden.introCard()).isNotNull();
     }
 
     @Test
@@ -332,13 +344,14 @@ class OnboardingServiceTest {
     }
 
     @Test
-    @DisplayName("커리큘럼을 받았으면 ②가 완료되고 ③은 그 커리큘럼(T-27)을 연다. ③ · ④ 완료는 과외로 넘기기 작업에서")
+    @DisplayName("커리큘럼을 받으면 과외 만들기를 누르지 않아도 ③이 완료되고, ③ · ④는 그 커리큘럼(T-27)을 연다")
     void 커리큘럼_받음() {
         // given
         teacher.chooseStage(OnboardingStage.PREPARING);
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         givenPayment(IntroState.UNLOCKED);
         givenTutoring(false);
+        givenConsultStudent(12L);
         Curriculum curriculum = mock(Curriculum.class);
         given(curriculum.getId()).willReturn(30L);
         given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
@@ -348,27 +361,27 @@ class OnboardingServiceTest {
         OnboardingResponse response = service.get(TEACHER_ID);
 
         // then
-        assertThat(response.card().completedCount()).isEqualTo(2);
-        assertThat(response.card().steps().get(1).done()).isTrue();
-        assertThat(response.card().steps().get(2).done()).isFalse();
-        assertThat(response.card().steps().get(2).highlight()).isTrue();
+        assertThat(response.card().completedCount()).isEqualTo(3);
+        assertThat(response.card().steps()).extracting(OnboardingResponse.Step::done)
+                .containsExactly(true, true, true, false);
+        assertThat(response.card().steps().get(3).highlight()).isTrue();
         assertThat(response.card().steps().get(2).target()).isEqualTo(OnboardingResponse.Target.curriculum(30L));
+        assertThat(response.card().steps().get(3).target()).isEqualTo(OnboardingResponse.Target.curriculum(30L));
     }
 
     @Test
-    @DisplayName("[이 커리큘럼으로 과외 만들기]만 눌렀으면 ③ 완료, ④는 그 커리큘럼으로 과외 만들기를 다시 시작한다")
+    @DisplayName("[이 커리큘럼으로 과외 만들기]를 누르고 저장하지 않았으면 ④는 미완료이고 그 커리큘럼으로 과외 만들기를 다시 시작한다")
     void 넘기기만_누름() {
         // given
         teacher.chooseStage(OnboardingStage.PREPARING);
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         givenPayment(IntroState.UNLOCKED);
         givenTutoring(false);
+        givenConsultStudent(12L);
         Curriculum curriculum = mock(Curriculum.class);
         given(curriculum.getId()).willReturn(30L);
         given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
                 .willReturn(Optional.of(curriculum));
-        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
-                .willReturn(true);
         given(curriculumRepository
                 .findTopByTeacherIdAndHandedOffAtIsNotNullAndTutoringIsNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
                 .willReturn(Optional.of(curriculum));
@@ -394,12 +407,11 @@ class OnboardingServiceTest {
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         givenPayment(IntroState.UNLOCKED);
         givenTutoring(true);
+        givenConsultStudent(12L);
         Curriculum curriculum = mock(Curriculum.class);
         given(curriculum.getId()).willReturn(30L);
         given(curriculumRepository.findTopByTeacherIdAndGeneratedAtIsNotNullAndDeletedAtIsNullOrderByIdDesc(TEACHER_ID))
                 .willReturn(Optional.of(curriculum));
-        given(curriculumRepository.existsByTeacherIdAndHandedOffAtIsNotNullAndDeletedAtIsNull(TEACHER_ID))
-                .willReturn(true);
         given(curriculumRepository.existsByTeacherIdAndTutoringIsNotNullAndDeletedAtIsNull(TEACHER_ID))
                 .willReturn(true);
 

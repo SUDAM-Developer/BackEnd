@@ -9,13 +9,13 @@
 | 단계 | 완료 조건 |
 | --- | --- |
 | ① 소개서 만들기 | teacher_intros.diagnosed_at IS NOT NULL (무료 진단 완료) 또는 teacher_profiles.intro_unlocked_at IS NOT NULL (소개서 전문 승인) |
-| ② 학생 정보 넣기 | 삭제되지 않은 curricula 행 1개 이상 (커리큘럼을 받음) 또는 커리큘럼으로 만든 과외(curricula.tutoring_id 있음) |
-| ③ 커리큘럼 받기 | curricula.handed_off_at IS NOT NULL ([이 커리큘럼으로 과외 만들기]를 누름) 또는 커리큘럼으로 만든 과외 |
+| ② 학생 정보 넣기 | 삭제되지 않은 consult_students 행 1개 이상 (학생 정보를 저장함) |
+| ③ 커리큘럼 받기 | curricula.generated_at IS NOT NULL인 행 1개 이상 (커리큘럼을 받음) |
 | ④ 과외 만들기 | curricula.tutoring_id IS NOT NULL인 행 1개 이상 (커리큘럼으로 만든 과외 저장) |
 
-명세 문구상 ②의 완료가 ’커리큘럼을 받음’이라 ②와 ③이 거의 같이 끝나요. 표시는 명세 그대로 따라요. ①은 명세 문구가 '전문 승인'이지만 HI-FI T-29('저장O / 입금안함' 1/4)를 따라 진단만 마쳐도 완료예요 (#209).
+② · ③은 명세 문구가 '커리큘럼을 받음' · '[이 커리큘럼으로 과외 만들기]를 누름'이지만, 학생 정보를 저장해도 막힌 것처럼 보여서 기획 확인(2026-12-24) 뒤 위 기준으로 바꿨어요 (#213). ①은 명세 문구가 '전문 승인'이지만 HI-FI T-29('저장O / 입금안함' 1/4)를 따라 진단만 마쳐도 완료예요 (#209).
 
-구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ②는 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ③ · ④는 #151에서 위 조건대로 채웠어요.
+구현 메모 (#127, #149): 계산은 `OnboardingService`(GET /api/v1/onboarding)가 해요. ③은 `generated_at`이 있는(한 번이라도 생성에 성공한) 커리큘럼으로 판단해요 — 처음 생성이 실패한 행(FAILED, 단계 없음)은 '받음'이 아니에요. ④는 #151에서 위 조건대로 채웠어요.
 
 ### teacher_intros (소개서)
 
@@ -117,7 +117,7 @@
 | `memo_reflections` | JSON | NULL | 상담 메모 반영 문구 목록 (✓ 목록) |
 | `ai_status` | ENUM(‘PENDING’,‘DONE’,‘FAILED’) | NULL |  |
 | `is_ai_draft` | BOOLEAN | NOT NULL, DEFAULT TRUE | ‘AI 초안’ 표시. 선생님이 고치면 FALSE |
-| `handed_off_at` | DATETIME | NULL | [이 커리큘럼으로 과외 만들기]를 누른 시각 (준비 카드 ③) |
+| `handed_off_at` | DATETIME | NULL | [이 커리큘럼으로 과외 만들기]를 누른 시각 (준비 카드 ④에서 과외 만들기 다시 시작) |
 | `plan_token` | VARCHAR(64) | NULL, UNIQUE | 수업 계획서 링크 토큰. 폐기하면 NULL |
 | `plan_token_issued_at` | DATETIME | NULL |  |
 | `plan_shared_at` | DATETIME | NULL | 마지막 공유 시각. updated_at이 더 늦으면 ‘선생님이 계획을 수정했어요’ (9.2.5) |
@@ -126,14 +126,14 @@
 - 앱 검증: consult_student_id와 tutoring_id 중 하나 이상. 과외를 만든 뒤(tutoring_id 있음)에는 읽기 전용 (11.4.2, 수정은 P1).
 - 구현 메모 (#149, V12): 엔티티 `com.sudam.domain.curriculum.entity.Curriculum`. API는 [docs/api/curriculum.md](../api/curriculum.md).
   - 이번에는 상담 학생에서만 만들어 `consult_student_id`는 NOT NULL이에요. 이미 과외 중인 학생용도 상담 학생을 거쳐요 (#211, 아래).
-  - 표에 없는 열 2개를 더했어요: `generated_at`(처음 생성 성공 시각, 준비 카드 ② 기준이고 없으면 화면에 보이지 않음), `content_updated_at`(선생님이 고친 시각, 계획서 '수정했어요'용 — `updated_at`은 연결 · 넘기기에도 바뀌어 오탐해요).
+  - 표에 없는 열 2개를 더했어요: `generated_at`(처음 생성 성공 시각, 준비 카드 ③ 기준이고 없으면 화면에 보이지 않음), `content_updated_at`(선생님이 고친 시각, 계획서 '수정했어요'용 — `updated_at`은 연결 · 넘기기에도 바뀌어 오탐해요).
   - **과외를 만든 뒤에도 고칠 수 있어요**(데모 기준, 사용자 결정 12-16). 다시 만들기만 막아요(CURRICULUM409_2).
   - 생성은 소개서와 같은 구조예요: 상담 학생 잠금 → PENDING → 트랜잭션 밖 AI 호출 → 커리큘럼 잠금 후 저장. 처음이면 같은 트랜잭션에서 프로필을 잠그고 이용권을 써요. 2분 지난 PENDING은 멈춘 생성으로 봐요.
   - 다시 만들면 단계 · 교재를 sort_order 기준으로 제자리에서 덮어써요. 그래서 curriculum_stages · curriculum_textbooks에 UNIQUE(curriculum_id, sort_order)를 뒀어요.
   - 진도 단위는 tutoring의 `ProgressUnit`을 같이 써요. boolean은 다른 테이블처럼 bit(1)이에요.
 - 구현 메모 (#153): 수업 계획서는 과외에 연결된 학부모 링크(L-07 `GET /links/{token}`의 plan)로만 보여요. 상담 단계 계획서 링크는 디자인 · 데모에 없어 `plan_token` · `plan_token_issued_at` · `plan_shared_at`은 아직 쓰지 않아요(NULL). 수정 표시는 `content_updated_at`이 과외 생성 시각과 `handed_off_at` 중 나중보다 늦을 때예요.
 - 구현 메모 (#211, V17): 이미 과외 중인 학생(7.2.3)은 `consult_students.target_tutoring_id`에 어느 과외용인지 남기고, `POST /curricula/{id}/tutoring-link`로 확정하면 `tutoring_id`를 채워요. 확정 전에는 학부모 계획서에 보이지 않아요.
-- 구현 메모 (#151): [이 커리큘럼으로 과외 만들기]가 `handed_off_at`(처음 한 번), 과외 저장(`POST /tutorings`의 curriculumId)이 `curricula.tutoring_id` · `consult_students.tutoring_id`를 채워요. 준비 카드 ③ = handed_off_at 있음, ④ = tutoring_id 있음. 학생 상세 카드는 `findByTutoringId`.
+- 구현 메모 (#151): [이 커리큘럼으로 과외 만들기]가 `handed_off_at`(처음 한 번), 과외 저장(`POST /tutorings`의 curriculumId)이 `curricula.tutoring_id` · `consult_students.tutoring_id`를 채워요. 준비 카드 ④ = tutoring_id 있음, handed_off_at만 있으면 ④가 과외 만들기를 다시 시작해요. 학생 상세 카드는 `findByTutoringId`.
 - 수업 계획서 토큰을 참여자 링크와 따로 둔 이유는 상담 단계에서는 학부모가 아직 참여자가 아니기 때문이에요(9.2.5, 11.4.4). 계획서 화면에는 교육비 · 연락처 · 상담 메모를 넣지 않아요.
 
 ### curriculum_stages (커리큘럼 단계)

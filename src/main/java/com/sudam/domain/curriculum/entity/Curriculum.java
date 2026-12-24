@@ -104,7 +104,7 @@ public class Curriculum extends BaseTimeEntity {
     @Column(nullable = false)
     private boolean isAiDraft;
 
-    // 처음 생성에 성공한 시각. 준비 카드 ② '커리큘럼을 받음'의 기준이고, 없으면 화면에 보이지 않는다.
+    // 처음 생성에 성공한 시각. 준비 카드 ③ '커리큘럼을 받음'의 기준이고, 없으면 화면에 보이지 않는다.
     private LocalDateTime generatedAt;
 
     // 선생님이 주교재 · 기간별 계획을 고친 시각 (수업 계획서 '선생님이 계획을 수정했어요').
@@ -183,7 +183,7 @@ public class Curriculum extends BaseTimeEntity {
     }
 
     /***
-     * 함수 기능: [이 커리큘럼으로 과외 만들기]를 누른 시각을 처음 한 번만 남긴다 (준비 카드 ③, 11.4.3).
+     * 함수 기능: [이 커리큘럼으로 과외 만들기]를 누른 시각을 처음 한 번만 남긴다 (준비 카드 ④ 다시 시작, 11.4.3).
      *          과외 만들기 중간에 나갔다 다시 눌러도 처음 시각을 유지한다.
      */
     public void handOff(LocalDateTime now) {
