@@ -43,6 +43,26 @@ public class InvoiceShareMessageStrategy implements ShareMessageStrategy {
                 : reminder(invoice, request.participantId());
     }
 
+    // 첫 교육비 안내: 과외를 만들 때 생긴 첫 청구(FIRST)만. 다음 청구는 입금 안내 다시 보내기(PAYMENT_RESEND)로 보낸다.
+    private ShareDraft firstInvoice(Invoice invoice, Long participantId) {
+        if (invoice.getKind() != InvoiceKind.FIRST) {
+            throw new ShareException(ShareErrorCode.NOT_FIRST_INVOICE);
+        }
+        Participant recipient = recipientFinder.find(invoice.getTutoring(), participantId);
+
+        // 예: "윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌" (Figma S19 카톡 카드)
+        return ShareDraft.builder()
+                .recipient(recipient)
+                .sourceType(ShareSourceType.INVOICE)
+                .sourceId(invoice.getId())
+                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()))
+                .title("첫 교육비 안내")
+                .description(invoice.getTutoring().getStudentName() + " 학생 " + invoice.displayName()
+                        + " 교육비 " + ShareMessageStrategy.won(invoice.getAmount()) + SEPARATOR + "입금 계좌")
+                .buttonTitle(FIRST_INVOICE_BUTTON)
+                .build();
+    }
+
     // 입금 안내 다시 보내기
     private ShareDraft reminder(Invoice invoice, Long participantId) {
         Participant recipient = recipientFinder.find(invoice.getTutoring(), participantId);
@@ -61,26 +81,6 @@ public class InvoiceShareMessageStrategy implements ShareMessageStrategy {
                 .title(invoice.getTutoring().getStudentName() + " 학생 교육비 안내")
                 .description(description)
                 .buttonTitle(INVOICE_BUTTON)
-                .build();
-    }
-
-    // 첫 교육비 안내: 과외를 만들 때 생긴 첫 청구(FIRST)만. 다음 청구는 입금 안내 다시 보내기(PAYMENT_RESEND)로 보낸다.
-    private ShareDraft firstInvoice(Invoice invoice, Long participantId) {
-        if (invoice.getKind() != InvoiceKind.FIRST) {
-            throw new ShareException(ShareErrorCode.NOT_FIRST_INVOICE);
-        }
-        Participant recipient = recipientFinder.find(invoice.getTutoring(), participantId);
-
-        // 예: "윤서아 학생 첫 8회차 교육비 360,000원 · 입금 계좌" (Figma S19 카톡 카드)
-        return ShareDraft.builder()
-                .recipient(recipient)
-                .sourceType(ShareSourceType.INVOICE)
-                .sourceId(invoice.getId())
-                .url(shareLinkFactory.invoiceUrl(recipient.getLinkToken(), invoice.getId()))
-                .title("첫 교육비 안내")
-                .description(invoice.getTutoring().getStudentName() + " 학생 " + invoice.displayName()
-                        + " 교육비 " + ShareMessageStrategy.won(invoice.getAmount()) + SEPARATOR + "입금 계좌")
-                .buttonTitle(FIRST_INVOICE_BUTTON)
                 .build();
     }
 
