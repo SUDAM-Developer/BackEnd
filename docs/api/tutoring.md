@@ -23,7 +23,7 @@
 | `textbooks[].startPosition` | X | 0 이상. 없으면 0 |
 | `schedules[]` | O | 1개 이상. `dayOfWeek` 중복 불가 |
 | `schedules[].dayOfWeek` | O | 1(월)~7(일) |
-| `schedules[].startTime` / `endTime` | O | `HH:mm`, 10분 단위, 시작 < 종료 |
+| `schedules[].startTime` / `endTime` | O | `HH:mm`(초를 붙이면 `COMMON400`), 10분 단위, 시작 < 종료 |
 | `policy.settlementSessionCount` | O | 1~20 |
 | `policy.paymentTiming` | O | `PREPAID`(선불) / `POSTPAID`(후불) |
 | `policy.tuitionFee` | O | 10,000~10,000,000 (원) |
@@ -406,7 +406,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 ```json
 {
   "draftId": 9, "studentName": "박도윤", "status": "APPROVED", "paymentRequestId": 5, "savedAt": "2026-12-14T00:41:10",
-  "payload": { "preset": { }, "student": { }, "schedules": [ { "dayOfWeek": 2, "startTime": "17:00:00", "endTime": "18:30:00" } ], "...": "과외 만들기 본문 그대로" }
+  "payload": { "preset": { }, "student": { }, "schedules": [ { "dayOfWeek": 2, "startTime": "17:00", "endTime": "18:30" } ], "...": "과외 만들기 본문 그대로" }
 }
 ```
 
@@ -418,7 +418,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `PAYMENT_REQUIRED` | 다시 입금 안내 | 그 외 (구독 만료 등) |
 
 - `paymentRequestId`: 가장 최근 구독 결제 요청 (입금 확인 화면 T-32로 갈 때).
-- `payload`의 시각은 `HH:mm:ss`로 내려간다. 그대로 다시 보내도 된다.
+- `payload`의 시각은 `HH:mm`으로 내려간다. 그대로 다시 보내면 된다.
 
 ### 저장해 둔 과외 지우기 — `DELETE /api/v1/tutoring-drafts/{draftId}` (`200`, `TUTORING200_11`)
 
