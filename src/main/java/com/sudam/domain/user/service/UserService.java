@@ -2,6 +2,7 @@ package com.sudam.domain.user.service;
 
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.intro.repository.TeacherIntroInputDraftRepository;
 import com.sudam.domain.intro.repository.TeacherIntroRepository;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
@@ -71,6 +72,7 @@ public class UserService {
     private final PaymentSummaryReader paymentSummaryReader;
     private final TutoringDraftRepository tutoringDraftRepository;
     private final TeacherIntroRepository teacherIntroRepository;
+    private final TeacherIntroInputDraftRepository teacherIntroInputDraftRepository;
     private final CalendarSubscriptionRepository calendarSubscriptionRepository;
     private final ConsultStudentRepository consultStudentRepository;
     private final CurriculumRepository curriculumRepository;
@@ -107,7 +109,8 @@ public class UserService {
         user.withdraw();
         // 과외 임시 저장에는 학부모 · 학생 연락처가 들어 있어 행을 지운다 (1.2.3).
         tutoringDraftRepository.deleteByTeacherId(userId);
-        // 소개서에는 학교 · 전공과 경험이 들어 있어 함께 지운다.
+        // 소개서와 작성 중이던 입력에는 학교 · 전공과 경험이 들어 있어 함께 지운다.
+        teacherIntroInputDraftRepository.deleteByTeacherId(userId);
         teacherIntroRepository.deleteSectionsByTeacherId(userId);
         teacherIntroRepository.deleteByTeacherId(userId);
         // 커리큘럼은 상담 학생을 가리키므로 먼저 지운다 (단계 · 교재 → 커리큘럼). 쓴 이용권 기록은 결제 이력이라 남긴다.

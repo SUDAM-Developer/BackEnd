@@ -4,18 +4,19 @@
 
 첫 과외 소개서 (11.2). 흐름은 입력(T-24) → 무료 진단 · 미리보기(T-30, 결제 전) → 전문(T-25, 묶음 결제 승인 후)이다. 선생님당 1개이고, 다시 만들면 덮어쓴다.
 
-프론트 순서는 [무료 진단 받기] = `PUT`(입력 저장) → `POST /generation`(8칸 생성)이다. 입력만 저장하면 칸은 비어 있다(`sections: []`).
+프론트 순서는 [무료 진단 받기] = `PUT`(입력 저장) → `POST /generation`(8칸 생성)이다. 입력만 저장하면 칸은 비어 있다(`sections: []`). 필수 칸을 다 채우기 전에는 `PUT /draft`로 임시 저장하고, 다시 들어오면 조회 응답의 `draft`로 이어 쓴다.
 
 | 메서드 | 경로 | 코드 | 설명 |
 | --- | --- | --- | --- |
 | `PUT` | `/api/v1/intros/me` | `INTRO200_1` | 입력 저장 (덮어쓰기) |
+| `PUT` | `/api/v1/intros/me/draft` | `INTRO200_7` | 작성 중인 입력 임시 저장 (덮어쓰기) |
 | `POST` | `/api/v1/intros/me/generation` | `INTRO200_6` | AI 진단 · 초안 생성 ([무료 진단 받기] · [다시 만들기] · [다시 시도]) |
 | `GET` | `/api/v1/intros/me` | `INTRO200_2` | 소개서 조회 (화면 분기) |
 | `PATCH` | `/api/v1/intros/me/sections/{sectionKey}` | `INTRO200_3` | 칸 [직접 수정] → [완료] |
 | `PATCH` | `/api/v1/intros/me/length` | `INTRO200_4` | 길이 칩 |
 | `POST` | `/api/v1/intros/me/copies` | `INTRO200_5` | [복사하기] 시각 기록 |
 
-여섯 API 모두 성공하면 아래 **조회 응답**과 같은 모양을 돌려준다. 프로필이 없으면 `INTRO404_3`.
+일곱 API 모두 성공하면 아래 **조회 응답**과 같은 모양을 돌려준다. 프로필이 없으면 `INTRO404_3`.
 
 ## 입력 저장
 
@@ -48,6 +49,26 @@
 - 검증 실패는 `COMMON400`이고, `result`에 필드가 담긴다: `targetLevel`, `experience.otherFilled`(기타 빈칸), `strengths`(개수), `strengthsDistinct`(중복) 등.
 - 생성 중(`aiStatus = PENDING`)이면 `INTRO409_1`.
 - 이미 만든 칸은 그대로 둔다. 새 입력은 다음 생성 때 반영된다.
+- 저장에 성공하면 임시 저장을 지운다(`draft: null`).
+
+## 입력 임시 저장
+
+입력(T-24)을 쓰다가 나가도 이어 쓸 수 있게, 쓰다 만 값을 선생님당 1개 보관한다 (#207).
+
+```json
+{
+  "schoolMajor": "이화여대",
+  "currentStatus": { "code": "ENROLLED" },
+  "experience": { "code": "OTHER", "other": "" }
+}
+```
+
+- 본문은 **입력 저장과 같은 모양**이고 모든 칸이 선택이다. 고르지 않은 칸은 빼거나 `null`로 보낸다. 보낸 본문이 저장본 전체를 덮어쓰므로 바뀐 칸만 보내지 않는다.
+- 상한만 확인한다: `schoolMajor` 24자, `other` 20자, `strengths` 2개, `achievementLine` 80자. 넘으면 `COMMON400`. `OTHER`인데 `other`가 비어 있어도 저장한다. 필수 여부와 강점 중복은 입력 저장이 확인한다.
+- 공백은 다듬지 않고 쓴 그대로 돌려준다.
+- 저장한 입력(`inputs`)과 만든 칸은 바꾸지 않는다. [다시 만들기] 전에 입력을 고치다 나가도 된다.
+- 생성 중이면 `INTRO409_1`.
+- **프론트 주의:** [무료 진단 받기]를 누르면 대기 중인 자동 저장을 먼저 취소한다. 입력 저장보다 늦게 도착하면 지운 임시 저장이 다시 생긴다.
 
 ## AI 진단 · 초안 생성
 
@@ -87,6 +108,7 @@
   "typicalLength": { "min": 900, "max": 2300 },
   "subjects": ["ENGLISH"], "subjectOther": null,
   "inputs": { "schoolMajor": "이화여대 영어교육과", "currentStatus": { "code": "ENROLLED", "other": null }, "...": "입력 저장 본문과 같은 모양" },
+  "draft": null,
   "aiStatus": "DONE", "lengthMode": "NORMAL", "copiedAt": null,
   "totalLength": 1600,
   "sections": [
@@ -112,6 +134,7 @@
 - `referenceCount`(인기 선생님 소개서 N건)는 서버가 기동 때 읽은 사례 DB(`reference/intro-references.csv`) 건수다(지금 500). 사례 파일을 못 읽었을 때만 설정값 `sudam.intro.reference-count`(500)를 쓴다. `typicalLength`, `usagePercent`는 설정값(`sudam.intro.*`)이다.
 - `subjects`는 프로필 과목이고, 머리 카드 'OO대 · 영어 · 고등학생'에 쓴다.
 - 관리 방식 칸의 '선택한 강점인 ○○을 반영했어요'는 `inputs.strengths`로 만든다.
+- `draft`는 작성 중인 입력이고 `inputs`와 같은 모양이다. 고르지 않은 칸은 `null`(강점은 `[]`), 임시 저장이 없으면 `draft` 자체가 `null`이다. 입력 화면은 `draft`가 있으면 `draft`로, 없으면 `inputs`로 채운다.
 - 소개서가 없으면 `inputs` · `aiStatus` · `lengthMode` · `copiedAt`은 `null`이고, `sections`는 `[]`다.
 
 ## 고치기 · 길이 · 복사 (결제 승인 후)

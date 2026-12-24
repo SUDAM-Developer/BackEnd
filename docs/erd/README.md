@@ -4,7 +4,7 @@
 > 작성 규칙은 `.claude/rules/jpa-convention.md`를 따른다.
 
 - 기준: SUDAM 기능명세서 11-01 ver, 결제 방식 10/31 최종 정리. 괄호 속 숫자(예: 2.2.4)는 기능명세서 번호
-- 규모: 9개 도메인, 40개 테이블 (UT 전 22 · UT 이후 17 · P2 1)
+- 규모: 9개 도메인, 41개 테이블 (UT 전 22 · UT 이후 18 · P2 1)
 
 ## 도메인별 파일
 
@@ -42,7 +42,7 @@
 | 도메인 | 테이블 | 개발 시점 |
 | --- | --- | --- |
 | 계정 | users, terms, user_terms_agreements, teacher_profiles | UT 전 |
-| 첫 과외 준비 | teacher_intros, teacher_intro_sections, consult_students, curricula, curriculum_stages, curriculum_textbooks | UT 이후 |
+| 첫 과외 준비 | teacher_intros, teacher_intro_input_drafts, teacher_intro_sections, consult_students, curricula, curriculum_stages, curriculum_textbooks | UT 이후 |
 | 과외 | tutorings, tutoring_schedules, textbooks, tutoring_policies, tutoring_settings | UT 전 |
 | 참여자 | participants | UT 전 |
 | 수업 | cycles, sessions, makeup_requests | UT 전 |
@@ -63,6 +63,7 @@ erDiagram
     terms ||--o{ user_terms_agreements : "terms_id"
     users ||--o| teacher_profiles : "user_id"
     teacher_profiles ||--o| teacher_intros : "teacher_id"
+    teacher_profiles ||--o| teacher_intro_input_drafts : "teacher_id"
     teacher_intros ||--o{ teacher_intro_sections : "intro_id"
     teacher_profiles ||--o{ consult_students : "teacher_id"
     tutorings ||--o| consult_students : "tutoring_id"

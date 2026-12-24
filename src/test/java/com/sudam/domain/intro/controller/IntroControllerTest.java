@@ -75,7 +75,7 @@ class IntroControllerTest {
 
     private static IntroResponse response() {
         return new IntroResponse(IntroState.DIAGNOSED, null, new IntroResponse.TypicalLength(900, 2300),
-                List.of(Subject.ENGLISH), null, null, null, IntroLengthMode.NORMAL, null, 120,
+                List.of(Subject.ENGLISH), null, null, null, null, IntroLengthMode.NORMAL, null, 120,
                 List.of(new IntroResponse.Section(IntroSectionKey.HEADLINE, 1, "한 줄 소개", true, 49,
                                 IntroFillStatus.FILLED, true, true, null, 40),
                         new IntroResponse.Section(IntroSectionKey.CARE, 6, "관리 방식", true, 70,
@@ -149,6 +149,43 @@ class IntroControllerTest {
         mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.result.schoolMajor").exists());
+    }
+
+    @Test
+    @DisplayName("임시 저장은 빈 칸 · 내용 없는 기타가 있어도 200 · INTRO200_7이다")
+    void 임시_저장() throws Exception {
+        // given
+        given(introService.saveDraft(eq(TEACHER_ID), any())).willReturn(response());
+        String body = """
+                { "schoolMajor": "이화여대", "currentStatus": { "code": "OTHER" }, "strengths": [ { "code": "OTHER", "other": "" } ] }
+                """;
+
+        // when & then
+        mockMvc.perform(put(URL + "/draft").contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("INTRO200_7"));
+        mockMvc.perform(put(URL + "/draft").contentType(MediaType.APPLICATION_JSON).content("{}").with(teacher()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("임시 저장도 글자 수와 강점 2개 상한을 넘으면 400이고 result에 필드가 담긴다")
+    void 임시_저장_상한() throws Exception {
+        // given
+        String body = """
+                { "schoolMajor": "%s", "style": { "code": "OTHER", "other": "%s" }, "achievementLine": "%s",
+                  "strengths": [ { "code": "GRADES" }, { "code": "DIAGNOSIS" }, { "code": "OTHER" } ] }
+                """.formatted("가".repeat(25), "가".repeat(21), "가".repeat(81));
+
+        // when & then
+        mockMvc.perform(put(URL + "/draft").contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.schoolMajor").exists())
+                .andExpect(jsonPath("$.result['style.other']").exists())
+                .andExpect(jsonPath("$.result.achievementLine").exists())
+                .andExpect(jsonPath("$.result.strengths").exists());
+        then(introService).should(never()).saveDraft(anyLong(), any());
     }
 
     @Test
