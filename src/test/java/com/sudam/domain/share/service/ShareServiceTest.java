@@ -122,7 +122,7 @@ class ShareServiceTest {
                 new InvoiceShareMessageStrategy(invoiceRepository, recipientFinder, linkFactory),
                 new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory,
                         tutoringSettingRepository, CLOCK),
-                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory),
+                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory, CLOCK),
                 new MakeupShareMessageStrategy(makeupRequestRepository, recipientFinder, linkFactory)),
                 linkShareRepository, invoiceRepository, CLOCK);
         TeacherProfile teacher = withId(TeacherProfile.create(
@@ -745,7 +745,7 @@ class ShareServiceTest {
     void 같은_종류_전략_중복() {
         // given
         InviteShareMessageStrategy invite = new InviteShareMessageStrategy(participantRepository,
-                new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"));
+                new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"), CLOCK);
 
         // when & then
         assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, invoiceRepository,
@@ -784,6 +784,36 @@ class ShareServiceTest {
                     "과외 초대",
                     "한서윤 선생님이 윤서아 학생 과외에 초대했습니다. 다음 수업 일정을 여기서 확인하세요.",
                     "수업 보기"));
+        }
+
+        @Test
+        @DisplayName("중2 이하 학생인데 보호자 동의가 없으면 초대를 다시 보낼 수 없어 SHARE409_6이고 공유 기록을 남기지 않는다")
+        void 학생_초대_동의_없음() {
+            // given
+            ReflectionTestUtils.setField(tutoring, "gradeLevel", 8);
+            given(participantRepository.findById(STUDENT_ID)).willReturn(Optional.of(student));
+
+            // when & then
+            assertErrorCode(() -> shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE_RESEND, null, STUDENT_ID)), "SHARE409_6");
+            then(linkShareRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("중2 이하 학생도 보호자 동의가 있으면 학생 링크로 초대를 다시 보낸다")
+        void 학생_초대_동의함() {
+            // given
+            ReflectionTestUtils.setField(tutoring, "gradeLevel", 8);
+            ReflectionTestUtils.setField(student, "guardianConsentAt", NOW.minusDays(1));
+            given(participantRepository.findById(STUDENT_ID)).willReturn(Optional.of(student));
+            givenSavedShareId(904L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.INVITE_RESEND, null, STUDENT_ID));
+
+            // then
+            assertThat(response.url()).isEqualTo("https://sudam.app/s/student-token");
         }
 
         @Test
