@@ -71,6 +71,7 @@ public class TutoringCreateService {
     private static final int MAX_CUSTOM_UNIT_LENGTH = 5;
     private static final int LESSON_MINUTE_STEP = 10;
     private static final int FIRST_LESSON_SEARCH_DAYS = 7;
+    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
@@ -153,8 +154,13 @@ public class TutoringCreateService {
                 curriculum.isPresent(),
                 firstInvoice.map(invoice -> toFirstInvoice(invoice, request.policy().settlementSessionCount()))
                         .orElse(null),
-                // 학생 번호를 넣었으면 학생 참여자 · 초대 링크가 만들어져 프론트가 학생 초대 카톡을 이어서 보낸다 (#167).
-                participants.stream().anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT));
+                participants.stream().anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT)
+                        && !needsGuardianConsent(tutoring));
+    }
+
+    // 과외 생성 할 때, 만 14세 미만이라면 true 리턴. false라면 studentInviteQueued 값은 true가 된다.
+    private static boolean needsGuardianConsent(Tutoring tutoring) {
+        return tutoring.getGradeLevel() >= 1 && tutoring.getGradeLevel() <= GUARDIAN_CONSENT_MAX_GRADE;
     }
 
     /***
