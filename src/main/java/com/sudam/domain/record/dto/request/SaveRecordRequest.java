@@ -6,7 +6,6 @@ import com.sudam.domain.session.service.LessonRef;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -26,9 +25,8 @@ public record SaveRecordRequest(
         // 실제 수업한 날짜. 회차 참조 없이 이것만 보내면 추가 회차다.
         LocalDate recordDate,
 
-        @NotEmpty(message = "교재 진도를 하나 이상 입력해 주세요.")
         @Size(max = 5, message = "교재는 5개까지 기록할 수 있습니다.")
-        List<@Valid ProgressRequest> progress,
+        List<@Valid ProgressRequest> progress, // 교재별 진도. [안 함] 교재는 빼고 보낸다. 비거나 없으면 진도 없이 저장
 
         @NotNull(message = "이해도를 선택해 주세요.")
         Understanding understanding,
@@ -42,12 +40,16 @@ public record SaveRecordRequest(
         String observationMemo
 ) {
 
+    // progress를 빼고 보내도(null) 서비스가 빈 목록으로 다루도록 맞춘다.
+    public SaveRecordRequest {
+        progress = progress == null ? List.of() : progress;
+    }
+
     public record ProgressRequest(
 
             @NotNull(message = "교재를 선택해 주세요.")
             Long textbookId,
 
-            // 시작 ≤ 끝 검사는 전용 코드(RECORD400_3)가 있어 서비스에서 한다.
             @NotNull(message = "시작 진도를 입력해 주세요.")
             @Min(value = 0, message = "진도는 0 이상이어야 합니다.")
             Integer startPosition,
@@ -64,7 +66,6 @@ public record SaveRecordRequest(
         return isExtra() || LessonRef.isValid(sessionId, scheduleId, originalDate);
     }
 
-    // 회차 참조 없이 날짜만 보내면 추가 회차다.
     public boolean isExtra() {
         return sessionId == null && scheduleId == null && originalDate == null && recordDate != null;
     }
