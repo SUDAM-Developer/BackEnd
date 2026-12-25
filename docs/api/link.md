@@ -258,6 +258,54 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | 보강 요청이 없음 · 다른 과외의 요청 | 404 | `MAKEUP404_2` |
 | 이미 답한 요청 (확정 뒤 어느 답변이든, 다른 날짜 요청 뒤 확정) | 409 | `MAKEUP409_4` |
 
+### 학부모 수업 근황 열기 — `GET /api/v1/links/{token}/sessions/{sessionId}/lesson-update` (`200`, `RECORD200_3`)
+
+카카오톡 오늘 근황 카드(`LESSON_UPDATE`)의 [근황 보기]로 여는 '수업 근황' 화면 (12/24 디자인 '수업 근황 링크', #216). `sessionId`는 카톡 공유의 `sourceId`(기록한 회차 ID)다. 학부모가 링크를 처음 연 것이면 위 '첫 입장 초대 수락'도 함께 처리한다.
+
+```json
+{
+  "studentName": "윤서아", "teacherName": "한서윤", "date": "2026-09-30",
+  "cycle": { "noInCycle": 7, "settlementSessionCount": 8 },
+  "understanding": "HIGH", "previousHomeworkResult": "DONE",
+  "progress": [ { "textbookName": "수능특강", "progressUnit": "CUSTOM", "customUnitLabel": "강", "endPosition": 5 } ],
+  "nextHomework": "수능특강 영어 7강 예습", "observationMemo": "관계대명사 what을 스스로 구분하기 시작했어요.",
+  "recentUpdates": [
+    { "date": "2026-09-28", "progress": [ { "textbookName": "수능특강", "progressUnit": "CUSTOM", "customUnitLabel": "강", "endPosition": 4 } ] },
+    { "date": "2026-09-26", "progress": [ { "textbookName": "수능특강", "progressUnit": "CUSTOM", "customUnitLabel": "강", "endPosition": 3 } ] }
+  ]
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `cycle` | 수업 현황 'n/N'. 그 회차가 속한 사이클의 인정 회차 중 몇 번째인지(`noInCycle`)와 그 사이클 정책의 정산 회차. 기록 저장 응답과 같은 계산이다 |
+| `progress[]` | 오늘 진도, 교재 ID 순. [안 함] 교재는 없고, 모두 [안 함]이면 빈 배열 |
+| `previousHomeworkResult` · `nextHomework` · `observationMemo` | 기록에 없으면 `null` |
+| `recentUpdates[]` | 지난 근황: 이 회차 날짜보다 **앞선 날짜**의 기록 최대 3회, 최신순. 날짜와 교재별 진도만 담는다. 같은 날 기록끼리는 서로 넣지 않는다 |
+
+- 수업을 종료한 과외도 링크가 열려 있는 동안(종료 + 30일) 볼 수 있다. 화면 하단 [확인했어요]는 서버 동작이 없다(화면 닫기).
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 회차가 없거나, 그 과외의 회차가 아니거나, 기록 전 회차 | 404 | `RECORD404_5` |
+
+### 학부모 다음 숙제 열기 — `GET /api/v1/links/{token}/sessions/{sessionId}/homework` (`200`, `RECORD200_4`)
+
+카카오톡 다음 숙제 카드(`HOMEWORK`)의 [숙제 보기]로 여는 '다음 숙제 안내' 화면 (12/24 디자인 '숙제 안내 링크', #216). 학생용은 아래 '학생 다음 숙제 열기'이고 응답이 같다. 학부모가 링크를 처음 연 것이면 위 '첫 입장 초대 수락'도 함께 처리한다.
+
+```json
+{ "teacherName": "한서윤", "date": "2026-09-30", "textbooks": ["수능특강 영어"], "nextHomework": "7강 예습" }
+```
+
+- `textbooks`: 그 회차 진도에 들어간 교재 이름, 교재 ID 순. **이해도는 담지 않는다.**
+- `nextHomework`: 숙제 카톡은 다음 숙제가 빈 회차로 보낼 수 없지만(`SHARE409_2`), 보낸 뒤 기록에서 숙제를 지웠으면 404 대신 `null`이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학부모가 아님 | 404 | `PARTICIPANT404_1` |
+| 회차가 없거나, 그 과외의 회차가 아니거나, 기록 전 회차 | 404 | `RECORD404_5` |
+
 ---
 
 ## 학생 링크
@@ -291,3 +339,14 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학생이 아님 | 404 | `PARTICIPANT404_1` |
+
+### 학생 다음 숙제 열기 — `GET /api/v1/student-links/{token}/sessions/{sessionId}/homework` (`200`, `RECORD200_4`)
+
+학생 카카오톡 다음 숙제 카드(`HOMEWORK`)의 [숙제 보기]로 여는 화면 (#216). 응답 · 규칙은 위 '학부모 다음 숙제 열기'와 같다. 학생이 링크를 처음 연 것이면 초대 수락으로 처리한다.
+
+- 학생 숙제 조건(숙제 알림 켜짐 · 보호자 동의)은 **보낼 때**(`POST /shares`) 검사하고, 링크를 열 때는 다시 보지 않는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 링크가 없거나 만료 · 폐기, 삭제된 참여자 · 과외, 학생이 아님 | 404 | `PARTICIPANT404_1` |
+| 회차가 없거나, 그 과외의 회차가 아니거나, 기록 전 회차 | 404 | `RECORD404_5` |
