@@ -279,7 +279,7 @@ class ShareServiceTest {
     class SessionRecordShare {
 
         @Test
-        @DisplayName("근황은 링크 루트 URL과 이해도 · 지난 숙제 · 다음 숙제 · 관찰 한 줄로 만든 메시지를 버튼 없이 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
+        @DisplayName("근황은 학부모 수업 근황 화면 링크 · [근황 보기] 버튼과 이해도 · 지난 숙제 · 다음 숙제 · 관찰 한 줄로 만든 메시지를 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
         void 근황_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -293,10 +293,10 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareResponse(701L,
-                    "https://sudam.app/l/mother-token",
+                    "https://sudam.app/l/mother-token/sessions/301/lesson-update",
                     "윤서아 학생 오늘 수업 근황",
                     "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 \"집중력이 좋았어요\"",
-                    null));
+                    "근황 보기"));
             LinkShare saved = savedShare();
             assertThat(saved.getKind()).isEqualTo(ShareKind.LESSON_UPDATE);
             assertThat(saved.getSourceType()).isEqualTo(ShareSourceType.SESSION);
@@ -324,7 +324,7 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("숙제는 선생님 이름과 다음 숙제로 만든 설명을 버튼 없이 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
+        @DisplayName("숙제는 다음 숙제 화면 링크 · [숙제 보기] 버튼과 선생님 이름 · 다음 숙제로 만든 설명을 돌려주고 HOMEWORK 종류로 이전 REQUESTED를 정리한다")
         void 숙제_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -338,10 +338,10 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareResponse(703L,
-                    "https://sudam.app/l/mother-token",
+                    "https://sudam.app/l/mother-token/sessions/301/homework",
                     "다음 숙제",
                     "한서윤 선생님 · 수학익힘 32~35쪽 다음 수업 전까지 해오세요.",
-                    null));
+                    "숙제 보기"));
             assertThat(savedShare().getKind()).isEqualTo(ShareKind.HOMEWORK);
             then(linkShareRepository).should().dismissRequested(ShareKind.HOMEWORK, ShareSourceType.SESSION,
                     SESSION_ID, PARENT_ID);
@@ -787,7 +787,7 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("숙제 알림이 켜져 있고 동의가 필요 없는 학년이면 학생에게 숙제를 학생 링크로 보낸다")
+        @DisplayName("숙제 알림이 켜져 있고 동의가 필요 없는 학년이면 학생에게 숙제를 학생 링크 아래 다음 숙제 화면으로 보낸다")
         void 학생_숙제() {
             // given
             givenHomeworkRecord();
@@ -800,10 +800,10 @@ class ShareServiceTest {
 
             // then
             assertThat(response).isEqualTo(new ShareResponse(902L,
-                    "https://sudam.app/s/student-token",
+                    "https://sudam.app/s/student-token/sessions/301/homework",
                     "다음 숙제",
                     "한서윤 선생님 · 수학익힘 32~35쪽 다음 수업 전까지 해오세요.",
-                    null));
+                    "숙제 보기"));
         }
 
         @Test
@@ -848,7 +848,7 @@ class ShareServiceTest {
                     new CreateShareRequest(ShareKind.HOMEWORK, SESSION_ID, STUDENT_ID));
 
             // then
-            assertThat(response.url()).isEqualTo("https://sudam.app/s/student-token");
+            assertThat(response.url()).isEqualTo("https://sudam.app/s/student-token/sessions/301/homework");
         }
 
         @Test
