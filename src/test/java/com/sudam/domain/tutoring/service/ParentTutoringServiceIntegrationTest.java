@@ -47,6 +47,7 @@ class ParentTutoringServiceIntegrationTest {
     // 2026-12-01 20:00 (서울). 2026학년도 중2(8)라 동의 칸이 보인다.
     private static final Instant NOW = Instant.parse("2026-12-01T11:00:00Z");
     private static final String PARENT_TOKEN = "guardian-consent-it-parent";
+    private static final String STUDENT_TOKEN = "guardian-consent-it-student";
 
     @TestConfiguration
     static class FixedClockConfig {
@@ -102,6 +103,31 @@ class ParentTutoringServiceIntegrationTest {
         assertThat(saved.getNotificationConsentAt()).isNull();
     }
 
+    @Test
+    @DisplayName("동의를 철회한 뒤 학생이 예전 링크를 열어도 다시 수락되지 않고 초대 수락 기록 · 선생님 알림도 없다")
+    void 철회_뒤_학생_링크를_열어도_수락_안_됨() {
+        // given
+        Participant student = givenConsentTarget();
+        service.agreeGuardianConsent(PARENT_TOKEN);
+        service.withdrawGuardianConsent(PARENT_TOKEN);
+        em.flush();
+        em.clear();
+
+        // when
+        service.getForStudent(STUDENT_TOKEN);
+        em.flush();
+        em.clear();
+
+        // then
+        Participant saved = em.find(Participant.class, student.getId());
+        assertThat(saved.getNotificationConsent()).isEqualTo(NotificationConsent.PENDING);
+        assertThat(em.getEntityManager()
+                .createQuery("select count(s) from LinkShare s where s.participant.id = :id", Long.class)
+                .setParameter("id", student.getId())
+                .getSingleResult()).isZero();
+        verifyNoInteractions(pushNotificationService);
+    }
+
     // 중2 과외에 링크가 있는 학부모 · 번호가 있는 학생을 저장하고 학생을 돌려준다.
     private Participant givenConsentTarget() {
         LocalDateTime issuedAt = LocalDateTime.of(2026, 11, 1, 9, 0);
@@ -118,7 +144,7 @@ class ParentTutoringServiceIntegrationTest {
         parent.issueLinkToken(PARENT_TOKEN, issuedAt);
         em.persist(parent);
         Participant student = Participant.createStudent(tutoring, "01000000003");
-        student.issueLinkToken("guardian-consent-it-student", issuedAt);
+        student.issueLinkToken(STUDENT_TOKEN, issuedAt);
         em.persist(student);
         em.flush();
         em.clear();

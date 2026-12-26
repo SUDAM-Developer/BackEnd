@@ -248,6 +248,25 @@ class ScheduleServiceTest {
         }
 
         @Test
+        @DisplayName("종료 전에 미리 잡아 둔 종료일 뒤 휴강은 종료한 과외의 다가오는 수업에 보이지 않는다")
+        void 종료일_뒤_휴강은_숨긴다() {
+            // given: 어제 종료, 모레 휴강은 종료 전에 잡아 둔 것
+            doyun.end(TODAY.minusDays(1).atTime(21, 0));
+            LessonSlot futureCanceled = stored(123L, DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY.plusDays(2), 19, 0,
+                    SessionType.REGULAR, SessionStatus.CANCELED, false);
+            givenTutorings(doyun);
+            given(lessonCalendar.lessonsOf(List.of(doyun), TODAY, TODAY.plusWeeks(8)))
+                    .willReturn(List.of(futureCanceled));
+
+            // when
+            DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, null, null);
+
+            // then
+            assertThat(response.sessions()).isEmpty();
+            assertThat(response.upcoming()).isEmpty();
+        }
+
+        @Test
         @DisplayName("오늘이면 내일부터 수업 3건을 다가오는 수업으로 담고, 오늘 수업은 시작 전이어도 뺀다")
         void 오늘이면_내일부터_다가오는_수업_3건() {
             // given
@@ -431,7 +450,7 @@ class ScheduleServiceTest {
         }
 
         @Test
-        @DisplayName("종료한 과외는 저장한 기록만 달력에 남고, 기록하지 않은 회차와 범례에서는 빠진다")
+        @DisplayName("종료한 과외는 종료일까지 저장한 기록만 달력에 남고, 기록하지 않은 회차 · 종료일 뒤 휴강 · 범례에서는 빠진다")
         void 종료한_과외는_기록만_남고_범례에서_빠진다() {
             // given
             YearMonth november = YearMonth.of(2026, 11);
@@ -440,9 +459,11 @@ class ScheduleServiceTest {
                     SessionType.REGULAR, SessionStatus.COMPLETED, true);
             LessonSlot unrecorded = planned(DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY.minusDays(5), 20, 30);
             LessonSlot active = planned(SEOA_ID, SEOA_SCHEDULE_ID, TODAY, 18, 0);
+            LessonSlot futureCanceled = stored(312L, DOYUN_ID, DOYUN_SCHEDULE_ID, TODAY.plusDays(2), 20, 30,
+                    SessionType.REGULAR, SessionStatus.CANCELED, false);
             givenTutorings(seoa, doyun);
             given(lessonCalendar.lessonsOf(List.of(seoa, doyun), november.atDay(1), november.atEndOfMonth()))
-                    .willReturn(List.of(recorded, unrecorded, active));
+                    .willReturn(List.of(recorded, unrecorded, active, futureCanceled));
 
             // when
             MonthlyScheduleResponse response = scheduleService.monthly(TEACHER_ID, november);
