@@ -7,7 +7,7 @@ import lombok.Builder;
 
 @Builder
 public record HomeTodoResponse(
-        long unrecordedSessionCount, // 미기록 수업: 최근 7일(오늘 포함) 정규 회차 중 기록 · 휴강하지 않은 것
+        long unrecordedSessionCount, // 미기록 수업: 최근 7일(오늘 포함) 정규 회차 중 기록 · 휴강하지 않은 것. 오늘 회차는 끝난 뒤부터
         long unsentShareCount, // 안 보낸 카톡: 공유 창만 열고 보내지 않은 공유(REQUESTED)
         UnsentShare oldestUnsentShare, // 가장 오래된 안 보낸 카톡. 0건이면 null
         long reportToSendCount, // 발송 대기 정산 리포트(GENERATED)
