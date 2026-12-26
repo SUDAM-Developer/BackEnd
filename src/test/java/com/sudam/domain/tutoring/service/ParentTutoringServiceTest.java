@@ -363,11 +363,11 @@ class ParentTutoringServiceTest {
     @CsvSource(nullValues = "null", value = {
             "8, true, 01000000003, true",
             "9, true, 01000000003, false",
-            "0, true, 01000000003, false",
+            "0, true, 01000000003, true",
             "8, true, null, false",
             "8, false, null, false",
     })
-    @DisplayName("숙제 알림 동의 칸은 현재 학년 초1~중2이고 번호 있는 학생이 있을 때만 보인다")
+    @DisplayName("숙제 알림 동의 칸은 현재 학년 초1~중2 · 학년 기타이고 번호 있는 학생이 있을 때만 보인다")
     void 숙제_동의_칸_표시_조건(int gradeLevel, boolean hasStudent, String phone, boolean visible) {
         // given
         tutoring = tutoring(gradeLevel, TODAY);
@@ -535,10 +535,9 @@ class ParentTutoringServiceTest {
     @ParameterizedTest(name = "학년 {0} · 번호 {1} → TUTORING409_3")
     @CsvSource(nullValues = "null", value = {
             "9, 01000000003",
-            "0, 01000000003",
             "8, null",
     })
-    @DisplayName("동의 칸이 보이지 않는 과외(학년 초1~중2 밖 · 학생 번호 없음)면 TUTORING409_3이고 동의를 남기지 않는다")
+    @DisplayName("동의 칸이 보이지 않는 과외(중3 이상 · 학생 번호 없음)면 TUTORING409_3이고 동의를 남기지 않는다")
     void 동의가_필요_없는_과외(int gradeLevel, String phone) {
         // given
         Participant student = givenConsentTarget(gradeLevel, phone);
@@ -605,7 +604,7 @@ class ParentTutoringServiceTest {
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"), "한서윤",
                 List.of(Subject.ENGLISH), null), 1L);
         Tutoring created = withId(Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
-                .studentName("윤서아").gradeLevel(gradeLevel).gradeOther(gradeLevel == 0 ? "성인" : null)
+                .studentName("윤서아").gradeLevel(gradeLevel).gradeOther(gradeLevel == 0 ? "초3" : null)
                 .gradeSchoolYear(2026).build(), TUTORING_ID);
         ReflectionTestUtils.setField(created, "createdAt", createdDate.atTime(9, 0));
         return created;

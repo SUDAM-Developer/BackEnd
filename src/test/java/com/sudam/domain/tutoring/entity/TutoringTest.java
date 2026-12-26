@@ -7,7 +7,10 @@ import com.sudam.domain.user.enums.Provider;
 import com.sudam.domain.user.enums.Subject;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -107,5 +110,30 @@ class TutoringTest {
                 .gradeLevel(8)
                 .gradeSchoolYear(2026)
                 .build();
+    }
+
+    @ParameterizedTest(name = "[{index}] 입력 학년 {0} ({1}학년도) · {2} → {3}")
+    @CsvSource({
+            "1, 2026, 2026-12-01, true",   // 초1
+            "8, 2026, 2026-12-01, true",   // 중2
+            "9, 2026, 2026-12-01, false",  // 중3
+            "8, 2026, 2027-03-02, false",  // 학년이 올라 중3
+            "7, 2025, 2026-12-01, true",   // 작년 중1 → 올해 중2
+            "0, 2026, 2026-12-01, true"    // 학년 '기타'(초1~5를 여기에 입력)
+    })
+    @DisplayName("보호자 동의는 현재 학년 초1~중2이거나 학년 기타면 필요하다 (학년은 3월마다 오른다)")
+    void 보호자_동의_필요_여부(int gradeLevel, int gradeSchoolYear, LocalDate today, boolean expected) {
+        // given
+        Tutoring tutoring = Tutoring.builder()
+                .teacher(TEACHER)
+                .subjects(List.of(Subject.MATH))
+                .studentName("박도윤")
+                .gradeLevel(gradeLevel)
+                .gradeOther(gradeLevel == 0 ? "초3" : null)
+                .gradeSchoolYear(gradeSchoolYear)
+                .build();
+
+        // when & then
+        assertThat(tutoring.needsGuardianConsent(today)).isEqualTo(expected);
     }
 }
