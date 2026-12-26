@@ -73,6 +73,28 @@ class ReportCommentGenerationServiceTest {
     }
 
     @Test
+    @DisplayName("관찰 메모가 하나도 없으면 AI가 부드럽게 바꾼 문장을 내도 빈 목록으로 완료한다")
+    void 메모_없으면_부드럽게_바꾼_문장_없음() {
+        // given
+        ReportCommentInput noMemo = ReportCommentInput.builder()
+                .studentName("박지후").subjectName("영어")
+                .completedCount(8).targetCount(8).canceledCount(0)
+                .lessons(List.of(new ReportCommentInput.Lesson(LocalDate.of(2026, 9, 16), Understanding.MEDIUM, null,
+                        null)))
+                .progress(List.of(new ReportCommentInput.Progress("리딩튜터", "1강", "3강")))
+                .build();
+        given(store.startAuto(REPORT_ID)).willReturn(Optional.of(noMemo));
+
+        // when
+        serviceWith(new FakeAiClient(AI_OK)).generateAfterSettlement(REPORT_ID);
+
+        // then
+        ArgumentCaptor<ReportCommentDraft> draft = ArgumentCaptor.forClass(ReportCommentDraft.class);
+        then(store).should().completeAuto(eq(REPORT_ID), draft.capture());
+        assertThat(draft.getValue().softenedSentences()).isEmpty();
+    }
+
+    @Test
     @DisplayName("자동 생성 중 AI 응답이 깨지면 예외를 던지지 않고 실패(FAILED)로 남긴다")
     void 자동_생성_실패() {
         // given

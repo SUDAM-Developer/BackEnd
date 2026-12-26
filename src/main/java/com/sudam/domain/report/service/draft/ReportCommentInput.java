@@ -30,6 +30,11 @@ public record ReportCommentInput(
         return tooFewRecords(progress.size(), lessons.stream().map(Lesson::memo).toList());
     }
 
+    // 관찰 메모가 하나라도 있는지 (부드럽게 바꾼 문장을 남길지)
+    public boolean hasMemo() {
+        return lessons.stream().anyMatch(lesson -> lesson.memo() != null && !lesson.memo().isBlank());
+    }
+
     // 정산 리포트를 만들 때(SettlementReportGenerator)도 같은 기준을 쓴다
     public static boolean tooFewRecords(int progressCount, List<String> memos) {
         return progressCount == 0 && memos.stream().allMatch(memo -> memo == null || memo.isBlank());

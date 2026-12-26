@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -60,7 +61,10 @@ public class ReportCommentGenerationService {
         return reportCommentService.get(teacherId, reportId);
     }
 
+    // 관찰 메모가 없으면 부드럽게 바꿀 원문도 없다. AI가 '없음'을 원문으로 지어내도 버린다.
     private ReportCommentDraft draftOf(ReportCommentInput input) {
-        return parser.parse(aiClient.generate(ReportCommentPrompt.system(), ReportCommentPrompt.user(input)));
+        ReportCommentDraft draft = parser.parse(aiClient.generate(ReportCommentPrompt.system(),
+                ReportCommentPrompt.user(input)));
+        return input.hasMemo() ? draft : new ReportCommentDraft(draft.comment(), List.of());
     }
 }
