@@ -257,6 +257,10 @@ public class Curriculum extends BaseTimeEntity {
      * @param target 이 커리큘럼의 주교재 후보 ({@link #findMainCandidate})
      */
     public boolean selectMainTextbook(CurriculumTextbook target) {
+        String previous = textbooks.stream()
+                .filter(textbook -> textbook.isMainCandidate() && textbook.isSelected())
+                .map(CurriculumTextbook::getName)
+                .findFirst().orElse(null);
         boolean changed = false;
         for (CurriculumTextbook textbook : textbooks) {
             if (textbook.isMainCandidate()) {
@@ -265,6 +269,10 @@ public class Curriculum extends BaseTimeEntity {
         }
         if (changed) {
             this.isAiDraft = false;
+            // 단계 글은 처음 주교재 이름으로 쓰여 있어, 고른 주교재 이름으로 바꾼다.
+            if (previous != null) {
+                stages.forEach(stage -> stage.replaceTextbookName(previous, target.getName()));
+            }
         }
         return changed;
     }

@@ -25,6 +25,9 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "curriculum_stages")
 public class CurriculumStage extends BaseTimeEntity {
 
+    private static final int CONTENT_MAX = 200;
+    private static final int PROGRESS_TEXT_MAX = 50;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -71,6 +74,18 @@ public class CurriculumStage extends BaseTimeEntity {
         this.name = name;
         this.content = content;
         this.progressText = progressText;
+    }
+
+    // 주교재를 바꾸면 내용 · 진도의 이전 교재 이름을 새 이름으로 바꾼다. 컬럼 길이를 넘으면 자른다.
+    void replaceTextbookName(String previous, String next) {
+        this.content = cut(content.replace(previous, next), CONTENT_MAX);
+        if (progressText != null) {
+            this.progressText = cut(progressText.replace(previous, next), PROGRESS_TEXT_MAX);
+        }
+    }
+
+    private static String cut(String text, int max) {
+        return text.length() <= max ? text : text.substring(0, max);
     }
 
     // [고치기] → [완료] (11.4.2). 바뀌었는지 돌려준다.
