@@ -32,5 +32,5 @@
 - 본인 인증(문자 인증)은 하지 않아요. 링크 토큰이 곧 열쇠예요. 보완: 추측할 수 없는 토큰, 재발급 · 폐기, 수업 종료 30일 후 만료, 링크 페이지 noindex · Referrer-Policy: no-referrer, 처음 열림 알림(초대 수락), 없는 토큰 반복 요청 제한(레디스).
 - 링크 재발급 · 참여자 삭제 때 그 참여자의 캘린더 구독(calendar_subscriptions)도 함께 폐기해요 (9.2.3). 같은 트랜잭션에서 `CalendarSubscriptionService.revokeForParticipant(participantId)`를 불러요 (#137에서 만듦). 링크 재발급 · 삭제 API는 P1이라 아직 호출하는 곳이 없어요 (#124 닫음). 그전까지 삭제 · 만료된 참여자의 구독은 캘린더 피드가 `isOpenParentLink`로 막아요.
 - 회원 탈퇴(#174): 선생님의 모든 참여자를 `Participant.remove`로 논리 삭제해요(phone · link_token NULL). 수업 종료와 달리 30일 보기 기간 없이 바로 닫히고, 캘린더 구독도 `revokeForParticipant`로 폐기해요. 그 전에 탈퇴해 데이터가 남은 선생님의 링크도 `isOpenParentLink`가 선생님 탈퇴(users.withdrawn_at)를 확인해 닫아요.
-- 받는 사람 상태(7.2.2)는 계산해요. 학부모: 링크로 보는 중(AGREED) / 초대 수락 대기(PENDING) / 수신 거부(REJECTED). 학생: 링크로 보는 중 / 자녀 동의 대기(현재 학년 1~8 또는 기타(0)이고 guardian_consent_at NULL). 받지 않음 = NONE. 학생 행은 번호가 있을 때만 만들므로 '초대 안 함'(번호 없음)은 계산하지 않고, 학생 행이 없으면 프론트가 그려요.
+- 받는 사람 상태(7.2.2)는 계산해요. 선생님이 링크를 껐으면(link_token NULL) 먼저 '링크 끔'이에요. 학부모: 링크로 보는 중(AGREED) / 초대 수락 대기(PENDING) / 수신 거부(REJECTED). 학생: 링크로 보는 중 / 자녀 동의 대기(현재 학년 1~8 또는 기타(0)이고 guardian_consent_at NULL). 받지 않음 = NONE. 학생 행은 번호가 있을 때만 만들므로 '초대 안 함'(번호 없음)은 계산하지 않고, 학생 행이 없으면 프론트가 그려요.
 
