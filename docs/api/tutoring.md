@@ -252,6 +252,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 | 값 | 화면 문구 | 조건 |
 | --- | --- | --- |
+| `LINK_REVOKED` | 링크 끔 | 선생님이 링크를 껐다 (`link_token = NULL`, 아래 '받는 사람 링크 끄기') |
 | `NOT_RECEIVING` | 받지 않음 | `receive_method = NONE` |
 | `APP` | 앱으로 보는 중 | `receive_method = APP` (P1) |
 | `GUARDIAN_CONSENT_PENDING` | 학부모 동의 대기 | 학생이고 `needsGuardianConsent`이고 보호자 동의(`guardian_consent_at`) 없음 |
@@ -330,6 +331,56 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | --- | --- | --- |
 | 키를 하나도 안 보냄(`result.anyField`) · 잘못된 값 | 400 | `COMMON400` |
 | 학생 번호 없이 숙제 알림 켬 | 400 | `TUTORING400_8` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+
+### 교재 추가 — `POST /api/v1/tutorings/{tutoringId}/textbooks` (`201`, `TUTORING201_4`)
+
+과외를 만든 뒤 교재를 한 권 추가한다 (과외당 5권까지). 본문 · 검증은 과외 만들기의 `textbooks[]` 항목과 같다.
+
+```json
+{ "name": "리딩튜터", "progressUnit": "UNIT", "customUnitLabel": null, "startPosition": 0 }
+```
+
+응답은 `{ textbookId }`이다. 이름 앞뒤 공백은 지운다. 기록 화면 · 학생 상세 교재 목록에 바로 나온다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 이름 없음 · 20자 초과 · 단위 없음 · 시작 진도 음수 | 400 | `COMMON400` |
+| `CUSTOM`인데 단위 이름 없음 | 400 | `TUTORING400_5` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+| 이미 5권 | 409 | `TUTORING409_5` |
+
+### 받는 사람 링크 끄기 — `DELETE /api/v1/tutorings/{tutoringId}/participants/{participantId}/link` (`200`, `TUTORING200_13`)
+
+학생 상세 '받는 사람'의 링크를 끈다 (링크 토큰 폐기). 요청 본문 · 응답 결과 없음.
+
+- 끈 링크로는 학부모 · 학생 화면이 열리지 않는다 (`PARTICIPANT404_1`).
+- 그 받는 사람에게는 카톡을 만들 수 없다 (공유 받는 사람에서 빠진다).
+- 학생 상세 `receiveStatus`는 `LINK_REVOKED`. 다시 켜는 기능은 없다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 이 과외의 받는 사람이 아님 · 삭제된 받는 사람 | 404 | `TUTORING404_4` |
+
+### 학생 번호 추가 · 수정 — `PUT /api/v1/tutorings/{tutoringId}/student-phone` (`200`, `TUTORING200_14`)
+
+과외를 만든 뒤 학생 번호를 넣거나 바꾼다.
+
+```json
+{ "phone": "010-0000-0003" }
+```
+
+- 학생 받는 사람이 없으면 만들고 링크를 발급한다. 이어서 학생 초대 카톡(`POST /shares`, `INVITE`, 응답의 `participantId`)을 보낼 수 있다. 만 14세 미만 학생은 초대 대신 학부모 동의로 수락된다 (`SHARE409_6`, [share.md](./share.md)).
+- 학생 받는 사람이 있으면 번호만 바꾼다. 링크 · 초대 수락 · 보호자 동의는 그대로다.
+- 하이픈은 지우고 저장한다. 응답은 `{ participantId }`이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 번호 없음 · 형식이 다름 | 400 | `COMMON400` |
+| 학부모 번호와 같음 | 400 | `TUTORING400_3` |
 | 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
 | 종료한 과외 | 409 | `TUTORING409_2` |
 
