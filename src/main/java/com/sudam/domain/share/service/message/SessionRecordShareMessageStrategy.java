@@ -24,15 +24,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-// 오늘 근황(LESSON_UPDATE) · 다음 숙제(HOMEWORK): 기록한 회차만 보낼 수 있다. 메시지만으로 다 보여 주므로 따로 화면이 없고 버튼도 없다.
+// 오늘 근황(LESSON_UPDATE) · 다음 숙제(HOMEWORK): 기록한 회차만 보낼 수 있다.
 // 숙제는 학생에게도 보낼 수 있다 (#167).
 // 카카오 피드 템플릿은 링크가 필수라 받는 사람 링크 루트를 넣는다.
 @Component
 @RequiredArgsConstructor
 public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
 
-    // 보호자 동의가 필요한 학년 상한 (중2). 학부모 링크 · 학생 상세와 같은 기준이다.
+    // 보호자 동의가 필요한 학년 상한 (중2).
     private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
+    private static final String LESSON_UPDATE_BUTTON = "근황 보기";
+    private static final String HOMEWORK_BUTTON = "숙제 보기";
 
     private final SessionRecordRepository sessionRecordRepository;
     private final ShareRecipientFinder recipientFinder;
@@ -72,11 +74,13 @@ public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
                 .recipient(recipient)
                 .sourceType(ShareSourceType.SESSION)
                 .sourceId(sessionId)
-                .url(shareLinkFactory.rootUrl(recipient))
+                .url(homework ? shareLinkFactory.homeworkUrl(recipient, sessionId)
+                        : shareLinkFactory.lessonUpdateUrl(recipient.getLinkToken(), sessionId))
                 .title(homework ? "다음 숙제" : tutoring.getStudentName() + " 학생 오늘 수업 근황")
                 .description(homework
                         ? tutoring.getTeacher().getName() + " 선생님 · " + record.getNextHomework() + " 다음 수업 전까지 해오세요."
                         : lessonSummary(record))
+                .buttonTitle(homework ? HOMEWORK_BUTTON : LESSON_UPDATE_BUTTON)
                 .build();
     }
 

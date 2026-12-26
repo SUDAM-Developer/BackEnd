@@ -68,7 +68,7 @@ class SessionRecordControllerTest {
     }
 
     @Test
-    @DisplayName("이해도 · 진도가 없으면 400 · COMMON400이고 result에 필드별 메시지를 담는다")
+    @DisplayName("이해도가 없으면 400 · COMMON400이고, 교재를 모두 [안 함]으로 둔 빈 진도는 검증 오류가 아니다")
     void 기록_수정_검증_실패() throws Exception {
         // when & then
         mockMvc.perform(put("/api/v1/sessions/1201/record").with(teacher())
@@ -78,7 +78,7 @@ class SessionRecordControllerTest {
                 .andExpect(jsonPath("$.isSuccess").value(false))
                 .andExpect(jsonPath("$.code").value("COMMON400"))
                 .andExpect(jsonPath("$.result.understanding").value("이해도를 선택해 주세요."))
-                .andExpect(jsonPath("$.result.progress").value("교재 진도를 하나 이상 입력해 주세요."));
+                .andExpect(jsonPath("$.result.progress").doesNotExist());
         then(tutoringRecordService).should(never()).update(any(), any(), any());
     }
 

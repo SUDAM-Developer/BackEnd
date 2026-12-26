@@ -18,6 +18,7 @@ public enum RecordErrorCode implements BaseErrorCode {
     SCHEDULE_NOT_FOUND(HttpStatus.NOT_FOUND, "RECORD404_2", "수업 일정을 찾을 수 없습니다."),
     TEXTBOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "RECORD404_3", "교재를 찾을 수 없습니다."),
     SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "RECORD404_4", "수업 회차를 찾을 수 없습니다."),
+    RECORD_NOT_FOUND(HttpStatus.NOT_FOUND, "RECORD404_5", "기록한 수업을 찾을 수 없습니다."),
     ALREADY_RECORDED(HttpStatus.CONFLICT, "RECORD409_1", "이미 기록한 수업입니다."),
     NO_IN_PROGRESS_CYCLE(HttpStatus.CONFLICT, "RECORD409_2", "진행 중인 수업 사이클이 없습니다."),
     ALREADY_CANCELED(HttpStatus.CONFLICT, "RECORD409_3", "휴강한 수업은 기록할 수 없습니다."),

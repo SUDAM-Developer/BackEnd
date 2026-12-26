@@ -90,7 +90,7 @@
 | `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차. 실제 수업 날짜가 오늘 이전(포함) |
 | `scheduleId` · `originalDate` | 조건부 | 저장 전 정규 회차. 이 과외의 반복 일정 / `yyyy-MM-dd`, 일정 요일 · 적용 기간 · 과외 기간 안, 오늘 이전(포함) |
 | `recordDate` | X | 실제 수업한 날짜 `yyyy-MM-dd`, 오늘 이전(포함). 보내면 미래 날짜 검사는 이 날짜 기준 |
-| `progress[]` | O | 1~5개, `textbookId` 중복 불가. [안 함] 교재는 제외 |
+| `progress[]` | X | 0~5개, `textbookId` 중복 불가. [안 함] 교재는 제외. 모두 [안 함]이면 빈 배열(또는 생략)로 보내고 진도 없이 저장한다 |
 | `progress[].textbookId` / `startPosition` / `endPosition` | O | 이 과외의 교재 / 0 이상 / `startPosition` 이상 |
 | `understanding` | O | `HIGH` / `MEDIUM` / `LOW` |
 | `previousHomeworkResult` | X | `DONE` / `PARTIAL` / `NOT_DONE`. 지난 숙제 없으면 `null` |

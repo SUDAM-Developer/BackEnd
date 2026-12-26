@@ -144,6 +144,29 @@ class TutoringRecordServiceTest {
     }
 
     @Test
+    @DisplayName("교재를 모두 [안 함]으로 두고 진도를 빼고 보내도(null) 진도 없이 기록을 저장한다")
+    void 진도_없이_기록_성공() {
+        // given: 교재 조회는 빈 목록으로 불리므로 교재를 준비하지 않는다
+        givenRegularLesson(WEDNESDAY);
+        givenInProgressCycle();
+        given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
+        givenNewSessionSaved();
+        given(settlementService.settleIfReached(TUTORING_ID)).willReturn(SettlementResult.notSettled());
+        givenSettlementSessionCount(8);
+        SaveRecordRequest noProgress = new SaveRecordRequest(null, SCHEDULE_ID, WEDNESDAY, null, null,
+                Understanding.HIGH, HomeworkResult.DONE, "7강 예습", null);
+
+        // when
+        SaveRecordResponse response = tutoringRecordService.save(TEACHER_ID, TUTORING_ID, noProgress);
+
+        // then
+        assertThat(noProgress.progress()).isEmpty();
+        assertThat(response.sessionId()).isEqualTo(1198L);
+        verify(sessionRecordRepository).save(any(SessionRecord.class));
+        verify(sessionProgressRepository).saveAll(List.of());
+    }
+
+    @Test
     @DisplayName("보강 회차를 sessionId로 기록하면 새 행 없이 그 행이 완료 · 인정 · 진행 중 사이클 회차가 되고 시각은 그대로다")
     void 보강_회차_기록_성공() {
         // given

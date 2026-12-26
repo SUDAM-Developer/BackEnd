@@ -50,7 +50,27 @@ public class ShareLinkFactory {
     }
 
     /***
-     * 함수 기능: 참여자 링크 루트 URL을 만든다. 과외 초대와, 따로 화면이 없는 근황 · 숙제 메시지의 링크로 쓴다.
+     * 함수 기능: 학부모 수업 근황 화면 URL을 만든다 (카톡 [근황 보기]).
+     * @param linkToken 참여자 링크 토큰
+     * @param sessionId 기록한 회차 ID
+     * @return {base}/l/{token}/sessions/{sessionId}/lesson-update
+     */
+    public String lessonUpdateUrl(String linkToken, Long sessionId) {
+        return linkRoot(linkToken) + "/sessions/" + sessionId + "/lesson-update";
+    }
+
+    /***
+     * 함수 기능: 다음 숙제 화면 URL을 만든다 (카톡 [숙제 보기]). 학생은 학생 링크 화면 아래로 보낸다.
+     * @param participant 받는 사람 (학부모 · 학생)
+     * @param sessionId   기록한 회차 ID
+     * @return {base}/l/{token}/sessions/{sessionId}/homework, 학생이면 {base}/s/{token}/sessions/{sessionId}/homework
+     */
+    public String homeworkUrl(Participant participant, Long sessionId) {
+        return rootUrl(participant) + "/sessions/" + sessionId + "/homework";
+    }
+
+    /***
+     * 함수 기능: 참여자 링크 루트 URL을 만든다. 과외 초대처럼 따로 화면이 없는 메시지의 링크로 쓴다.
      * @param linkToken 참여자 링크 토큰
      * @return {base}/l/{token}
      */
