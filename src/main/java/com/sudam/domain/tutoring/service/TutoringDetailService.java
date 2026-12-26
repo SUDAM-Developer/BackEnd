@@ -248,6 +248,9 @@ public class TutoringDetailService {
 
     // 위에서부터 먼저 맞는 상태. 학생 행은 번호가 있을 때만 생기므로 '초대 안 함'은 여기서 나오지 않는다.
     private static ReceiveStatus receiveStatus(Participant participant, boolean needsGuardianConsent) {
+        if (participant.getLinkToken() == null) {
+            return ReceiveStatus.LINK_REVOKED;
+        }
         if (participant.getReceiveMethod() == ReceiveMethod.NONE) {
             return ReceiveStatus.NOT_RECEIVING;
         }
