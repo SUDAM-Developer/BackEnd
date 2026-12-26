@@ -90,7 +90,7 @@
 - `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크. 학부모는 `/l/{token}`, 학생은 학생 링크 `/s/{token}`(#167).
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
-- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상(또는 학년 기타)이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
+- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 · 학년 기타 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
 - `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`, 이미 과외 중인 학생용 `CURRICULUM409_5`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
@@ -234,7 +234,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `endedAt` | String | 수업 종료 시각. 수업 중이면 `null` |
-| `student` | Object | 학년 · 과목 규칙은 학생 목록과 같다. `needsGuardianConsent`: 현재 학년 초1~중2(1~8)면 true (학생 숙제 알림에 보호자 동의 필요) |
+| `student` | Object | 학년 · 과목 규칙은 학생 목록과 같다. `needsGuardianConsent`: 현재 학년 초1~중2(1~8)이거나 학년 기타면 true (학생 숙제 알림에 보호자 동의 필요) |
 | `cycle` | Object | 학생 목록 `items[].cycle`과 같은 값 |
 | `currentPolicy` | Object | **진행 중 사이클에 적용되는** 정책 ('8회차 · 선불', '360,000원 · 회당 45,000원', 학생 당일 취소 인정 여부). `unitPrice` = 수업료 ÷ 정산 회차(원 미만 버림) |
 | `currentPolicy.account` | Object | 선생님 본인 계좌라 **전체 번호**(숫자만). `bankName`은 은행 목록에 있으면 목록 표시 이름, '기타' 은행이면 입력값(`bankCode` null) |
