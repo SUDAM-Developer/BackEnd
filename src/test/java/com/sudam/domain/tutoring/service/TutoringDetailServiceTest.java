@@ -315,7 +315,7 @@ class TutoringDetailServiceTest {
             "STUDENT, LINK, PENDING, 01000000003, 7, true, INVITE_PENDING",
             "STUDENT, LINK, AGREED, 01000000003, 10, false, LINK",
     })
-    @DisplayName("받는 사람 상태는 수신 방법 → 보호자 동의 → 수신 동의 순으로 정한다")
+    @DisplayName("받는 사람 상태는 링크 끔 → 수신 방법 → 보호자 동의 → 수신 동의 순으로 정한다")
     void 받는_사람_상태(ParticipantRole role, ReceiveMethod method, NotificationConsent consent, String phone,
                      int gradeLevel, boolean guardianConsented, ReceiveStatus expected) {
         // given
@@ -325,6 +325,7 @@ class TutoringDetailServiceTest {
                 ? Participant.createParent(tutoring, ParticipantLabel.MOTHER, phone)
                 : Participant.createStudent(tutoring, phone);
         withId(participant, 40L);
+        participant.issueLinkToken("token-40", NOW);
         ReflectionTestUtils.setField(participant, "receiveMethod", method);
         ReflectionTestUtils.setField(participant, "notificationConsent", consent);
         if (guardianConsented) {
@@ -342,11 +343,30 @@ class TutoringDetailServiceTest {
     }
 
     @Test
+    @DisplayName("선생님이 링크를 끈 받는 사람은 다른 상태보다 먼저 LINK_REVOKED다")
+    void 링크_끈_받는_사람() {
+        // given
+        Participant revoked = parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED);
+        revoked.revokeLinkToken();
+        participants.clear();
+        participants.add(revoked);
+
+        // when
+        TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
+
+        // then
+        assertThat(response.receivers()).extracting(TutoringDetailResponse.Receiver::receiveStatus)
+                .containsExactly(ReceiveStatus.LINK_REVOKED);
+    }
+
+    @Test
     @DisplayName("받는 사람은 학부모 먼저, 같은 역할은 등록 순이다")
     void 받는_사람_정렬() {
         // given
         participants.clear();
-        participants.add(withId(Participant.createStudent(tutoring, "01000000003"), 30L));
+        Participant student = withId(Participant.createStudent(tutoring, "01000000003"), 30L);
+        student.issueLinkToken("token-30", NOW);
+        participants.add(student);
         participants.add(parent(31L, ParticipantLabel.MOTHER, NotificationConsent.AGREED));
         participants.add(parent(32L, ParticipantLabel.FATHER, NotificationConsent.PENDING));
 
@@ -513,6 +533,7 @@ class TutoringDetailServiceTest {
     private Participant parent(Long id, ParticipantLabel label, NotificationConsent consent) {
         Participant parent = withId(Participant.createParent(tutoring, label, "0100000000" + id % 10), id);
         ReflectionTestUtils.setField(parent, "notificationConsent", consent);
+        parent.issueLinkToken("token-" + id, NOW);
         return parent;
     }
 
