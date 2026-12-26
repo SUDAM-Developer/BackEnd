@@ -620,18 +620,38 @@ class TutoringCreateServiceTest {
     }
 
     @Test
-    @DisplayName("학생 참여자를 만들었으면 studentInviteQueued가 true다")
+    @DisplayName("중3 이상 학생 참여자를 만들었으면 studentInviteQueued가 true다")
     void 학생_초대_대기() {
         // given
-        given(participantInviter.invite(any(), any(), any(), any())).willAnswer(inv -> List.of(
-                Participant.createParent(inv.getArgument(0), ParticipantLabel.MOTHER, "01024680525"),
-                Participant.createStudent(inv.getArgument(0), "01055550192")));
+        givenStudentParticipant();
+
+        // when
+        TutoringCreateResponse response = service.create(1L, request(f -> {
+            f.student = new Student("박도윤", 9, null, List.of(Subject.MATH), null);
+            return f;
+        }));
+
+        // then
+        assertThat(response.studentInviteQueued()).isTrue();
+    }
+
+    @Test
+    @DisplayName("중2 이하(만 14세 미만) 학생은 보호자 동의 전이라 학생 참여자가 있어도 studentInviteQueued가 false다")
+    void 만_14세_미만_학생은_초대_대기_아님() {
+        // given: 요청 픽스처 학년은 8(중2)
+        givenStudentParticipant();
 
         // when
         TutoringCreateResponse response = service.create(1L, request());
 
         // then
-        assertThat(response.studentInviteQueued()).isTrue();
+        assertThat(response.studentInviteQueued()).isFalse();
+    }
+
+    private void givenStudentParticipant() {
+        given(participantInviter.invite(any(), any(), any(), any())).willAnswer(inv -> List.of(
+                Participant.createParent(inv.getArgument(0), ParticipantLabel.MOTHER, "01024680525"),
+                Participant.createStudent(inv.getArgument(0), "01055550192")));
     }
 
     @Test

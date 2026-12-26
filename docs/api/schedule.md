@@ -4,7 +4,7 @@
 
 ## 일정
 
-일정 탭(5.1.1). 회차는 모두 공통 예정 회차 계산기(`LessonCalendar`)로 만든다 — 반복 일정을 펼치고 저장된 회차(기록 · 휴강 · 보강)로 덮어쓴다. 대상은 내 과외 중 수업 중(`ACTIVE`) · 삭제 안 됨. 과외 수와 상관없이 쿼리 수가 일정하다(`ScheduleServiceIntegrationTest`). 선생님 일정은 과외와 함께 한 번에 읽는다.
+일정 탭(5.1.1). 회차는 모두 공통 예정 회차 계산기(`LessonCalendar`)로 만든다 — 반복 일정을 펼치고 저장된 회차(기록 · 휴강 · 보강)로 덮어쓴다. 대상은 내 과외 중 삭제 안 됨. 종료(`ENDED`)한 과외는 **종료일까지의** 저장된 회차(기록 · 휴강)만 나온다. 기록하지 않은 회차와, 종료 전에 미리 잡아 둔 종료일 뒤 휴강은 나오지 않는다. 과외 수와 상관없이 쿼리 수가 일정하다(`ScheduleServiceIntegrationTest`). 선생님 일정은 과외와 함께 한 번에 읽는다.
 
 ### 한 달 달력 — `GET /api/v1/schedules/monthly?yearMonth=YYYY-MM` (`200`, `SCHEDULE200_1`)
 
@@ -19,13 +19,13 @@
 }
 ```
 
-- `students`: 범례, tutoringId 오름차순(프론트가 이 순서로 색을 정함). 일정 추가 시트의 학생 칩도 이 목록을 쓴다. `hasParentLink`는 링크가 있는 학부모가 있는지이고, '학부모님 링크에도 보이기' 스위치를 켤 수 있는지 판단한다.
+- `students`: 범례, 수업 중 과외만 tutoringId 오름차순(프론트가 이 순서로 색을 정함). 일정 추가 시트의 학생 칩도 이 목록을 쓴다. `hasParentLink`는 링크가 있는 학부모가 있는지이고, '학부모님 링크에도 보이기' 스위치를 켤 수 있는지 판단한다. 종료한 과외는 `days`에 지난 기록이 나와도 범례에는 없다.
 - `days`: 수업이나 선생님 일정이 있는 날만 날짜순, `lessons`는 시작 시각순. 일정만 있는 날은 `lessons: []`, `lessonCount: 0`.
 - `eventCategories`: 그날 선생님 일정 종류(`EXAM` · `TEXTBOOK_FEE` · `BIRTHDAY` · `CONSULT` · `ETC`). 등록순으로 중복 없이 최대 2개이고, 달력 칸의 네모로 그린다.
 
 ### 그날 일정 · 수업 — `GET /api/v1/schedules/daily?date=YYYY-MM-DD&tutoringId=` (`200`, `SCHEDULE200_2`)
 
-`date` 없으면 오늘, `tutoringId` 있으면 그 과외만.
+`date` 없으면 오늘, `tutoringId` 있으면 그 과외만(종료한 과외도 지난 기록을 볼 수 있다).
 
 일정 탭(T-11) 날짜 목록과 **홈 화면 오늘 수업(T-09)이 함께 쓰는 API**다. 홈은 `date` 없이 불러 `sessions`만 쓴다 (`events` · `upcoming`은 쓰지 않음). 홈 카드에 필요한 학생 이름 · 학년 · 과목 · 정규 일정 · 진행 회차는 `studentName` · `gradeLevel` · `subjectName` · `regularSchedules` · `cycle`에 있다.
 
@@ -55,7 +55,7 @@
 ```
 
 - `sessions`: 그날 수업, 시작 시각순. 저장 전 회차는 `sessionId: null`이고 (`scheduleId`, `originalDate`)로 기록 · 휴강 API에 보낸다.
-- `upcoming`: 오늘일 때만 지금 시각 이후 수업 최대 3건(8주 안, 휴강 포함). 오늘이 아니면 `[]`.
+- `upcoming`: 오늘일 때만 **내일부터** 수업 최대 3건(8주 안, 휴강 포함). 오늘 수업은 시작 전이어도 `sessions`에만 나온다. 오늘이 아니면 `[]`.
 - `subjectName`: 과목 순서대로 ` · `로 이음, 기타는 직접 입력한 과목명.
 - `gradeLevel` · `gradeLabel`: **카드 날짜 기준** 현재 학년과 그 라벨. `gradeLevel`은 1~12 = 초1~고3, 0 = 기타, 학년도는 3월에 시작해 3월마다 하나씩 오르고 고3을 넘으면 13 이상(졸업)이다. `gradeLabel`은 `초1`~`초6` · `중1`~`중3` · `고1`~`고3`, 13 이상은 `졸업`, 기타는 직접 입력값. 학생 목록(`GET /api/v1/tutorings`)의 `gradeLevel` · `gradeLabel`과 같은 규칙이다.
 - `regularSchedules`: 그 과외의 정규 일정 중 **카드 날짜에 적용 중인 것**만, 요일(`dayOfWeek` 1=월~7=일) → 시작 시각순. 다가오는 수업 카드는 그 카드 날짜 기준이라, 요일을 바꾼 뒤의 카드는 바뀐 일정을 받는다.

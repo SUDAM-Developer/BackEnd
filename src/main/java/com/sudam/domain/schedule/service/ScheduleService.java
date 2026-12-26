@@ -77,7 +77,8 @@ public class ScheduleService {
     private final Clock clock;
 
     /***
-     * 함수 기능: 한 달 달력의 수업 점 · 학생 범례를 만든다. 종료 · 삭제한 과외는 달력과 범례에서 뺀다.
+     * 함수 기능: 한 달 달력의 수업 점 · 학생 범례를 만든다. 종료한 과외는 지난 기록 · 휴강만 달력에 남기고 범례에서 뺀다.
+     *          삭제한 과외는 달력과 범례에서 모두 뺀다.
      * @param teacherId 선생님 ID
      * @param yearMonth 요청한 달
      * @return 수업이 있는 날만 날짜순으로 담은 달력
@@ -85,8 +86,12 @@ public class ScheduleService {
     public MonthlyScheduleResponse monthly(Long teacherId, YearMonth yearMonth) {
         LocalDate from = yearMonth.atDay(1);
         LocalDate to = yearMonth.atEndOfMonth();
-        List<Tutoring> tutorings = activeTutoringsOf(teacherId);
-        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, from, to);
+        List<Tutoring> tutorings = scheduleTutoringsOf(teacherId);
+        Map<Long, Tutoring> tutoringById = tutorings.stream()
+                .collect(Collectors.toMap(Tutoring::getId, Function.identity()));
+        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, from, to).stream()
+                .filter(slot -> isVisible(slot, tutoringById))
+                .toList();
 
         // 계산기 결과가 이미 날짜 → 시작 시각순이라 날짜로 묶기만 하면 점 순서가 유지된다.
         Map<LocalDate, List<MonthlyScheduleResponse.Lesson>> lessonsByDate = slots.stream()
@@ -111,11 +116,15 @@ public class ScheduleService {
                 })
                 .toList();
 
-        Set<Long> linkedTutoringIds = tutorings.isEmpty() ? Set.of() : participantRepository
-                .findShareableParents(tutorings.stream().map(Tutoring::getId).toList()).stream()
+        // 범례는 학생 색 순서 · 일정 추가 칩에도 쓰여 수업 중 과외만 둔다.
+        List<Tutoring> activeTutorings = tutorings.stream()
+                .filter(tutoring -> tutoring.getStatus() == TutoringStatus.ACTIVE)
+                .toList();
+        Set<Long> linkedTutoringIds = activeTutorings.isEmpty() ? Set.of() : participantRepository
+                .findShareableParents(activeTutorings.stream().map(Tutoring::getId).toList()).stream()
                 .map(parent -> parent.getTutoring().getId())
                 .collect(Collectors.toSet());
-        List<MonthlyScheduleResponse.Student> students = tutorings.stream()
+        List<MonthlyScheduleResponse.Student> students = activeTutorings.stream()
                 .map(tutoring -> new MonthlyScheduleResponse.Student(tutoring.getId(), tutoring.getStudentName(),
                         linkedTutoringIds.contains(tutoring.getId())))
                 .toList();
@@ -123,12 +132,12 @@ public class ScheduleService {
     }
 
     /***
-     * 함수 기능: 그날 수업 목록과, 오늘이면 지금 이후 다가오는 수업 3건을 만든다.
+     * 함수 기능: 그날 수업 목록과, 오늘이면 내일부터 다가오는 수업 3건을 만든다.
      * @param teacherId 선생님 ID
      * @param date 고른 날짜. null이면 오늘
-     * @param tutoringId 한 과외만 볼 때. null이면 수업 중 과외 전체
+     * @param tutoringId 한 과외만 볼 때. null이면 삭제하지 않은 과외 전체 (종료한 과외는 지난 기록 · 휴강만)
      * @return 그날 일정 · 수업 · 다가오는 수업
-     * @throws ScheduleException tutoringId가 내 수업 중 과외가 아닌 경우 (SCHEDULE404_1)
+     * @throws ScheduleException tutoringId가 내 과외가 아니거나 삭제한 경우 (SCHEDULE404_1)
      */
     public DailyScheduleResponse daily(Long teacherId, LocalDate date, Long tutoringId) {
         LocalDateTime now = LocalDateTime.now(clock);
@@ -136,13 +145,17 @@ public class ScheduleService {
         LocalDate target = date == null ? today : date;
         boolean isToday = target.equals(today);
         List<Tutoring> tutorings = targetTutorings(teacherId, tutoringId);
+        Map<Long, Tutoring> tutoringById = tutorings.stream()
+                .collect(Collectors.toMap(Tutoring::getId, Function.identity()));
 
         // 오늘이면 그날 회차와 다가오는 수업을 한 번의 계산으로 함께 만든다.
         LocalDate until = isToday ? today.plusWeeks(UPCOMING_WEEKS) : target;
-        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, target, until);
+        List<LessonSlot> slots = lessonCalendar.lessonsOf(tutorings, target, until).stream()
+                .filter(slot -> isVisible(slot, tutoringById))
+                .toList();
         List<LessonSlot> daySlots = slots.stream().filter(slot -> slot.date().equals(target)).toList();
         List<LessonSlot> upcomingSlots = isToday
-                ? slots.stream().filter(slot -> isAfter(slot, now)).limit(UPCOMING_LIMIT).toList()
+                ? slots.stream().filter(slot -> slot.date().isAfter(today)).limit(UPCOMING_LIMIT).toList()
                 : List.of();
 
         // 지난 날짜면 예측할 미래 회차가 없으니 오늘까지만 타임라인을 만든다.
@@ -150,8 +163,6 @@ public class ScheduleService {
         Set<Long> recorded = recordedSessionIds(Stream.concat(daySlots.stream(), upcomingSlots.stream()));
         Map<Long, List<TutoringSchedule>> schedules =
                 regularSchedulesOf(Stream.concat(daySlots.stream(), upcomingSlots.stream()), target, until);
-        Map<Long, Tutoring> tutoringById = tutorings.stream()
-                .collect(Collectors.toMap(Tutoring::getId, Function.identity()));
         // 반영 전 시간 바꾸기 요청 ('시간 바꾸기 요청 중'). 과외 수와 상관없이 한 번에 읽는다.
         List<SessionTimeChange> pendingChanges = tutorings.isEmpty() ? List.of() : timeChangeRepository
                 .findByStatusIn(tutoringById.keySet(), TimeChangeStatus.REQUESTED, target, until);
@@ -252,7 +263,7 @@ public class ScheduleService {
     }
 
     private List<Tutoring> targetTutorings(Long teacherId, Long tutoringId) {
-        List<Tutoring> tutorings = activeTutoringsOf(teacherId);
+        List<Tutoring> tutorings = scheduleTutoringsOf(teacherId);
         if (tutoringId == null) {
             return tutorings;
         }
@@ -262,22 +273,23 @@ public class ScheduleService {
                 .orElseThrow(() -> new ScheduleException(ScheduleErrorCode.TUTORING_NOT_FOUND)));
     }
 
-    private List<Tutoring> activeTutoringsOf(Long teacherId) {
-        return tutoringRepository.findAllByTeacherIdAndStatusAndDeletedAtIsNullOrderById(teacherId,
-                TutoringStatus.ACTIVE);
+    // 종료한 과외도 지난 기록을 보여 주려고 함께 읽는다. 삭제한 과외는 뺀다.
+    private List<Tutoring> scheduleTutoringsOf(Long teacherId) {
+        return tutoringRepository.findAllByTeacherIdAndDeletedAtIsNullOrderById(teacherId);
+    }
+
+    // 종료한 과외는 종료일까지의 기록 · 휴강(저장 회차)만 보인다. 종료 전에 미리 잡아 둔 종료일 뒤 휴강은 숨긴다.
+    private static boolean isVisible(LessonSlot slot, Map<Long, Tutoring> tutoringById) {
+        Tutoring tutoring = tutoringById.get(slot.tutoringId());
+        if (tutoring.getStatus() == TutoringStatus.ACTIVE) {
+            return true;
+        }
+        return slot.isStored() && !slot.date().isAfter(tutoring.getEndedAt().toLocalDate());
     }
 
     private Set<Long> recordedSessionIds(Stream<LessonSlot> slots) {
         Set<Long> storedIds = slots.filter(LessonSlot::isStored).map(LessonSlot::sessionId)
                 .collect(Collectors.toSet());
         return storedIds.isEmpty() ? Set.of() : sessionRecordRepository.findRecordedSessionIds(storedIds);
-    }
-
-    // 지금 시각 이후에 시작하는 회차. 시각이 없는 회차는 날짜만으로 판단한다.
-    private static boolean isAfter(LessonSlot slot, LocalDateTime now) {
-        if (!slot.date().equals(now.toLocalDate())) {
-            return slot.date().isAfter(now.toLocalDate());
-        }
-        return slot.startTime() != null && slot.startTime().isAfter(now.toLocalTime());
     }
 }

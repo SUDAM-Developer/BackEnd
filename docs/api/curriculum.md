@@ -135,7 +135,7 @@
     { "name": "개념원리 중2", "progressUnit": "SECTION", "customUnitLabel": null, "startPosition": 1 },
     { "name": "쎈 중2", "progressUnit": "SECTION", "customUnitLabel": null, "startPosition": 1 }
   ],
-  "schedules": [ { "dayOfWeek": 3, "startTime": "18:00:00", "endTime": "19:30:00" }, { "dayOfWeek": 6, "startTime": "18:00:00", "endTime": "19:30:00" } ],
+  "schedules": [ { "dayOfWeek": 3, "startTime": "18:00", "endTime": "19:30" }, { "dayOfWeek": 6, "startTime": "18:00", "endTime": "19:30" } ],
   "policy": { "settlementSessionCount": 8, "paymentTiming": "PREPAID", "tuitionFee": 360000 },
   "account": null
 }

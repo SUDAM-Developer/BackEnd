@@ -21,6 +21,7 @@ public enum ShareErrorCode implements BaseErrorCode {
     NOT_FIRST_INVOICE(HttpStatus.CONFLICT, "SHARE409_3", "첫 교육비 청구가 아닙니다."),
     SHARE_DISMISSED(HttpStatus.CONFLICT, "SHARE409_4", "보내지 않기로 정리된 공유입니다."),
     STUDENT_HOMEWORK_BLOCKED(HttpStatus.CONFLICT, "SHARE409_5", "숙제 알림이 꺼져 있거나 보호자 동의가 없는 학생입니다."),
+    STUDENT_INVITE_BLOCKED(HttpStatus.CONFLICT, "SHARE409_6", "만 14세 미만 학생은 학부모님 동의로 연결돼 초대를 보내지 않아요."),
     ;
 
     private final HttpStatus status;
