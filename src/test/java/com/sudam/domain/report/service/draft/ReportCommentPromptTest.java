@@ -79,5 +79,8 @@ class ReportCommentPromptTest {
 
         // then
         assertThat(system).contains("JSON", "\"comment\"", "\"softenedSentences\"");
+        // 빈 값을 문장으로 옮기거나 자료에 없는 계획을 지어내지 않게 한다.
+        assertThat(system).contains("'기록 없음' · '없음'인 항목", "없으면 계획 문장을 쓰지 않습니다")
+                .doesNotContain("이어서 진도를 나갈 예정입니다");
     }
 }
