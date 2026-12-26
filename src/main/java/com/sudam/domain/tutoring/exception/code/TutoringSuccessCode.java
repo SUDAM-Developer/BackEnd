@@ -21,9 +21,12 @@ public enum TutoringSuccessCode implements BaseSuccessCode {
     GUARDIAN_CONSENT_AGREED(HttpStatus.OK, "TUTORING200_10", "자녀 알림 동의를 저장했습니다."),
     DRAFT_DELETED(HttpStatus.OK, "TUTORING200_11", "저장해 둔 과외를 지웠습니다."),
     GUARDIAN_CONSENT_WITHDRAWN(HttpStatus.OK, "TUTORING200_12", "자녀 알림 동의를 철회했습니다."),
+    LINK_REVOKED(HttpStatus.OK, "TUTORING200_13", "링크를 껐습니다."),
+    STUDENT_PHONE_SAVED(HttpStatus.OK, "TUTORING200_14", "학생 번호를 저장했습니다."),
     CREATED(HttpStatus.CREATED, "TUTORING201_1", "과외가 만들어졌습니다."),
     DRAFT_SAVED(HttpStatus.CREATED, "TUTORING201_2", "과외 정보를 저장하고 구독 입금 확인을 요청했습니다."),
     TUITION_SCHEDULED(HttpStatus.CREATED, "TUTORING201_3", "수업료 변경이 다음 사이클부터 적용되도록 저장되었습니다."),
+    TEXTBOOK_ADDED(HttpStatus.CREATED, "TUTORING201_4", "교재를 추가했습니다."),
     ;
 
     private final HttpStatus status;

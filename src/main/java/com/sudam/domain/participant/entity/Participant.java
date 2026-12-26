@@ -151,6 +151,11 @@ public class Participant extends BaseTimeEntity {
         this.linkToken = null;
     }
 
+    // 학생 번호를 바꾼다 (학생 상세). 링크 · 동의는 그대로 둔다.
+    public void changePhone(String phone) {
+        this.phone = phone;
+    }
+
     /***
      * 함수 기능: 참여자를 논리 삭제한다. 링크 토큰을 폐기하고 연락처를 파기한다 (ERD 공통 규칙).
      * @param removedAt 삭제 시각
