@@ -87,7 +87,8 @@ public class CurriculumService {
                 student.getId(),
                 curriculum.getTutoring() == null ? null : curriculum.getTutoring().getId(),
                 student.activeTargetTutoringId(),
-                student.getStudentName(),
+                // 과외로 만들며 이름을 바꿨을 수 있어, 연결된 과외가 있으면 과외 학생 이름을 쓴다.
+                curriculum.getTutoring() == null ? student.getStudentName() : curriculum.getTutoring().getStudentName(),
                 input.gradeLabel(),
                 input.subjectName(),
                 curriculum.getGoal(),

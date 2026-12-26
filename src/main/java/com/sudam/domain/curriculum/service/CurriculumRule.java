@@ -6,6 +6,7 @@ import com.sudam.domain.curriculum.dto.LessonPart;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
 import com.sudam.domain.user.enums.Subject;
+import com.sudam.global.reference.GradeBand;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,8 @@ public final class CurriculumRule {
             Subject.ENGLISH, List.of("수능특강 영어", "Grammar Zone 기본", "리딩튜터 기본"),
             Subject.KOREAN, List.of("개념 국어", "비문학 독해", "문학 독해"),
             Subject.SCIENCE, List.of("오투", "완자", "하이탑"));
+    // 영어 기본표의 '수능특강'은 고등 교재라 고등학생이 아니면 입문 교재를 쓴다 (초6에 수능특강이 나오던 문제).
+    private static final List<String> ENGLISH_BOOKS_BELOW_HIGH = List.of("리딩튜터 입문", "Grammar Zone 입문", "리딩튜터 기본");
 
     private CurriculumRule() {
     }
@@ -165,12 +168,16 @@ public final class CurriculumRule {
 
     /***
      * 함수 기능: 교재 기본표. 영어가 아니면 이름 뒤에 학년을 붙인다 ('쎈 중2'). 표에 없는 과목은 'OO 기본서 / 문제집 / 실전서'.
+     *          영어는 고등학생만 '수능특강 영어'로 시작하고, 그 밖에는 입문 교재다.
      *          주교재 후보 = [첫째, 셋째], 부교재 = 둘째 (데모와 같음).
      */
     static CurriculumPlan.Textbooks textbooks(CurriculumInput input) {
         String subjectName = input.subjectName();
-        List<String> base = BOOKS.getOrDefault(input.subject(),
-                List.of(subjectName + " 기본서", subjectName + " 문제집", subjectName + " 실전서"));
+        List<String> base = input.subject() == Subject.ENGLISH
+                && !GradeBand.parse(input.gradeLabel()).contains(GradeBand.HIGH)
+                ? ENGLISH_BOOKS_BELOW_HIGH
+                : BOOKS.getOrDefault(input.subject(),
+                        List.of(subjectName + " 기본서", subjectName + " 문제집", subjectName + " 실전서"));
         boolean withGrade = input.subject() != Subject.ENGLISH && !blank(input.gradeLabel());
         List<String> named = base.stream()
                 .map(name -> cut(withGrade ? name + " " + input.gradeLabel() : name, TEXTBOOK_NAME_MAX))
