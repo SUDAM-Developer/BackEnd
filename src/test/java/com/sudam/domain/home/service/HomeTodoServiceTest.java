@@ -92,7 +92,7 @@ class HomeTodoServiceTest {
         // given
         given(lessonCalendar.teacherLessons(TEACHER_ID, SIX_DAYS_AGO, TODAY)).willReturn(List.of(
                 planned(TODAY.minusDays(2)),
-                stored(101L, TODAY, SessionType.REGULAR, SessionStatus.SCHEDULED), // 시간을 바꾼 정규 회차
+                stored(101L, TODAY.minusDays(3), SessionType.REGULAR, SessionStatus.SCHEDULED), // 시간을 바꾼 정규 회차
                 stored(102L, TODAY.minusDays(5), SessionType.REGULAR, SessionStatus.COMPLETED),
                 stored(103L, TODAY.minusDays(4), SessionType.REGULAR, SessionStatus.CANCELED),
                 stored(104L, TODAY.minusDays(1), SessionType.MAKEUP, SessionStatus.SCHEDULED)));
@@ -102,6 +102,22 @@ class HomeTodoServiceTest {
 
         // then
         assertThat(response.unrecordedSessionCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("오늘 수업은 끝 시각이 지난 것만 미기록으로 센다 (09시에 오늘 18시 수업은 세지 않는다)")
+    void 오늘_수업은_끝난_뒤부터() {
+        // given
+        LessonSlot ended = new LessonSlot(TUTORING_ID, null, SCHEDULE_ID, TODAY, TODAY, LocalTime.of(7, 0),
+                LocalTime.of(8, 30), SessionType.REGULAR, SessionStatus.SCHEDULED, null, null, false);
+        given(lessonCalendar.teacherLessons(TEACHER_ID, SIX_DAYS_AGO, TODAY))
+                .willReturn(List.of(ended, planned(TODAY)));
+
+        // when
+        HomeTodoResponse response = homeTodoService.findTodos(TEACHER_ID);
+
+        // then
+        assertThat(response.unrecordedSessionCount()).isEqualTo(1);
     }
 
     @Test

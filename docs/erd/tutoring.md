@@ -15,7 +15,7 @@
 | `subjects` | JSON | NOT NULL | 과목 복수 선택 (T-05). 과목 코드 배열 `["ENGLISH","MATH"]`, 1개 이상 |
 | `subject_other` | VARCHAR(10) | NULL | 과목 ‘기타’ 1~10자. subjects에 OTHER가 있을 때만 |
 | `student_name` | VARCHAR(10) | NULL | 1~10자. 삭제 시 NULL |
-| `grade_level` | TINYINT UNSIGNED | NOT NULL | 1~12 = 초1~고3 (화면 선택지는 초6~고3), 0 = 기타. 현재 학년 = grade_level + (올해 학년도 − grade_school_year), 12에서 멈춤. 1~8이면 자녀 동의 필요, 0(기타)은 필요 없음 |
+| `grade_level` | TINYINT UNSIGNED | NOT NULL | 1~12 = 초1~고3 (화면 선택지는 초6~고3), 0 = 기타. 현재 학년 = grade_level + (올해 학년도 − grade_school_year), 12에서 멈춤. 1~8 또는 0(기타, 초1~5를 여기에 입력)이면 자녀 동의 필요 |
 | `grade_other` | VARCHAR(10) | NULL | 학년 ‘기타’ 직접 입력 (예: 재수생, 성인) |
 | `grade_school_year` | SMALLINT UNSIGNED | NOT NULL | 학년 기준 학년도 (3~12월은 그해, 1~2월은 전년도) |
 | `status` | ENUM(‘ACTIVE’,‘ENDED’) | NOT NULL | 진행 중 / 종료 |

@@ -133,8 +133,24 @@ class CurriculumRuleTest {
                 .isEqualTo("실수가 많다고 하셨어요 → 매 수업 마지막 15분은 실수 유형 점검");
     }
 
+    @ParameterizedTest(name = "{0} 영어 첫 주교재 → {1}")
+    @CsvSource({"초6, 리딩튜터 입문", "중2, 리딩튜터 입문", "고1, 수능특강 영어"})
+    @DisplayName("영어 기본 주교재는 고등학생만 수능특강이고 초 · 중학생은 입문 교재다")
+    void 영어_교재_학년대(String gradeLabel, String firstMain) {
+        // given
+        CurriculumInput input = new CurriculumInput("박도윤", gradeLabel, Subject.ENGLISH, "영어", "중위권",
+                ConsultGoal.BASICS, ConsultGoal.BASICS.getLabel(), null, 12, 2, null);
+
+        // when
+        CurriculumPlan plan = CurriculumRule.plan(input, 45000);
+
+        // then
+        assertThat(plan.defaultTextbooks().mainCandidates().get(0)).isEqualTo(firstMain);
+        assertThat(plan.stages().get(1).content()).contains(firstMain);
+    }
+
     @Test
-    @DisplayName("교재 기본표: 영어는 학년을 붙이지 않고 Unit, 수학은 학년을 붙이고 단원, 표에 없는 과목은 기본서 · 문제집 · 실전서")
+    @DisplayName("교재 기본표: 영어는 학년을 붙이지 않고 Unit(중학생은 입문 교재), 수학은 학년을 붙이고 단원, 표에 없는 과목은 기본서 · 문제집 · 실전서")
     void 교재_기본표() {
         // when
         CurriculumPlan english = CurriculumRule.plan(input(12, 2, ConsultGoal.SUNEUNG, Subject.ENGLISH, null, null),
@@ -143,8 +159,8 @@ class CurriculumRuleTest {
         CurriculumPlan other = CurriculumRule.plan(input(12, 2, ConsultGoal.SUNEUNG, Subject.OTHER, null, null), 45000);
 
         // then
-        assertThat(english.defaultTextbooks().mainCandidates()).containsExactly("수능특강 영어", "리딩튜터 기본");
-        assertThat(english.defaultTextbooks().sub()).isEqualTo("Grammar Zone 기본");
+        assertThat(english.defaultTextbooks().mainCandidates()).containsExactly("리딩튜터 입문", "리딩튜터 기본");
+        assertThat(english.defaultTextbooks().sub()).isEqualTo("Grammar Zone 입문");
         assertThat(english.progressUnit()).isEqualTo(ProgressUnit.UNIT);
         assertThat(math.defaultTextbooks().mainCandidates()).containsExactly("개념원리 중2", "RPM 중2");
         assertThat(math.defaultTextbooks().sub()).isEqualTo("쎈 중2");

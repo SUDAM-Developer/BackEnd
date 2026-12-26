@@ -90,7 +90,7 @@
 - `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크. 학부모는 `/l/{token}`, 학생은 학생 링크 `/s/{token}`(#167).
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
-- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상(또는 학년 기타)이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
+- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 · 학년 기타 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
 - `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`, 이미 과외 중인 학생용 `CURRICULUM409_5`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
@@ -234,7 +234,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `endedAt` | String | 수업 종료 시각. 수업 중이면 `null` |
-| `student` | Object | 학년 · 과목 규칙은 학생 목록과 같다. `needsGuardianConsent`: 현재 학년 초1~중2(1~8)면 true (학생 숙제 알림에 보호자 동의 필요) |
+| `student` | Object | 학년 · 과목 규칙은 학생 목록과 같다. `needsGuardianConsent`: 현재 학년 초1~중2(1~8)이거나 학년 기타면 true (학생 숙제 알림에 보호자 동의 필요) |
 | `cycle` | Object | 학생 목록 `items[].cycle`과 같은 값 |
 | `currentPolicy` | Object | **진행 중 사이클에 적용되는** 정책 ('8회차 · 선불', '360,000원 · 회당 45,000원', 학생 당일 취소 인정 여부). `unitPrice` = 수업료 ÷ 정산 회차(원 미만 버림) |
 | `currentPolicy.account` | Object | 선생님 본인 계좌라 **전체 번호**(숫자만). `bankName`은 은행 목록에 있으면 목록 표시 이름, '기타' 은행이면 입력값(`bankCode` null) |
@@ -252,6 +252,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 | 값 | 화면 문구 | 조건 |
 | --- | --- | --- |
+| `LINK_REVOKED` | 링크 끔 | 선생님이 링크를 껐다 (`link_token = NULL`, 아래 '받는 사람 링크 끄기') |
 | `NOT_RECEIVING` | 받지 않음 | `receive_method = NONE` |
 | `APP` | 앱으로 보는 중 | `receive_method = APP` (P1) |
 | `GUARDIAN_CONSENT_PENDING` | 학부모 동의 대기 | 학생이고 `needsGuardianConsent`이고 보호자 동의(`guardian_consent_at`) 없음 |
@@ -330,6 +331,56 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | --- | --- | --- |
 | 키를 하나도 안 보냄(`result.anyField`) · 잘못된 값 | 400 | `COMMON400` |
 | 학생 번호 없이 숙제 알림 켬 | 400 | `TUTORING400_8` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+
+### 교재 추가 — `POST /api/v1/tutorings/{tutoringId}/textbooks` (`201`, `TUTORING201_4`)
+
+과외를 만든 뒤 교재를 한 권 추가한다 (과외당 5권까지). 본문 · 검증은 과외 만들기의 `textbooks[]` 항목과 같다.
+
+```json
+{ "name": "리딩튜터", "progressUnit": "UNIT", "customUnitLabel": null, "startPosition": 0 }
+```
+
+응답은 `{ textbookId }`이다. 이름 앞뒤 공백은 지운다. 기록 화면 · 학생 상세 교재 목록에 바로 나온다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 이름 없음 · 20자 초과 · 단위 없음 · 시작 진도 음수 | 400 | `COMMON400` |
+| `CUSTOM`인데 단위 이름 없음 | 400 | `TUTORING400_5` |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+| 이미 5권 | 409 | `TUTORING409_5` |
+
+### 받는 사람 링크 끄기 — `DELETE /api/v1/tutorings/{tutoringId}/participants/{participantId}/link` (`200`, `TUTORING200_13`)
+
+학생 상세 '받는 사람'의 링크를 끈다 (링크 토큰 폐기). 요청 본문 · 응답 결과 없음.
+
+- 끈 링크로는 학부모 · 학생 화면이 열리지 않는다 (`PARTICIPANT404_1`).
+- 그 받는 사람에게는 카톡을 만들 수 없다 (공유 받는 사람에서 빠진다).
+- 학생 상세 `receiveStatus`는 `LINK_REVOKED`. 다시 켜는 기능은 없다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 이 과외의 받는 사람이 아님 · 삭제된 받는 사람 | 404 | `TUTORING404_4` |
+
+### 학생 번호 추가 · 수정 — `PUT /api/v1/tutorings/{tutoringId}/student-phone` (`200`, `TUTORING200_14`)
+
+과외를 만든 뒤 학생 번호를 넣거나 바꾼다.
+
+```json
+{ "phone": "010-0000-0003" }
+```
+
+- 학생 받는 사람이 없으면 만들고 링크를 발급한다. 이어서 학생 초대 카톡(`POST /shares`, `INVITE`, 응답의 `participantId`)을 보낼 수 있다. 만 14세 미만 학생은 초대 대신 학부모 동의로 수락된다 (`SHARE409_6`, [share.md](./share.md)).
+- 학생 받는 사람이 있으면 번호만 바꾼다. 링크 · 초대 수락 · 보호자 동의는 그대로다.
+- 하이픈은 지우고 저장한다. 응답은 `{ participantId }`이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 번호 없음 · 형식이 다름 | 400 | `COMMON400` |
+| 학부모 번호와 같음 | 400 | `TUTORING400_3` |
 | 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
 | 종료한 과외 | 409 | `TUTORING409_2` |
 

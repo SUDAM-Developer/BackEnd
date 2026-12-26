@@ -8,8 +8,6 @@ import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.push.service.PushNotificationService;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.repository.LinkShareRepository;
-import com.sudam.domain.tutoring.entity.Tutoring;
-import com.sudam.domain.tutoring.service.GradeLabel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +20,6 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ParticipantLinkService {
-
-    // 보호자 동의가 필요한 학년 상한 (중2, 만 14세 미만). 학생 숙제 · 초대 차단과 같은 기준이다.
-    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final ParticipantRepository participantRepository;
     private final LinkShareRepository linkShareRepository;
@@ -94,14 +89,12 @@ public class ParticipantLinkService {
         }
     }
 
-    // 보호자 동의를 기다리는 학생인지: 현재 학년 초1~중2이고 아직 동의(guardian_consent_at)가 없다. 학년 '기타'(0)는 나이를 알 수 없어 제외한다.
+    // 보호자 동의를 기다리는 학생인지: 보호자 동의가 필요한 학생(Tutoring.needsGuardianConsent)이고 아직 동의(guardian_consent_at)가 없다.
     private static boolean awaitsGuardianConsent(Participant participant, LocalDate today) {
         if (participant.getRole() != ParticipantRole.STUDENT || participant.getGuardianConsentAt() != null) {
             return false;
         }
-        Tutoring tutoring = participant.getTutoring();
-        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
-        return grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE;
+        return participant.getTutoring().needsGuardianConsent(today);
     }
 
     // 학생은 호칭(label)이 없어 학부모 문구에 넣으면 NPE가 나므로 학생 문구로 보낸다.

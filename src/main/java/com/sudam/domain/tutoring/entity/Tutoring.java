@@ -1,6 +1,7 @@
 package com.sudam.domain.tutoring.entity;
 
 import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.service.GradeLabel;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.entity.BaseTimeEntity;
@@ -23,6 +24,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -41,6 +43,10 @@ import java.util.stream.Collectors;
         indexes = @Index(name = "idx_tutorings_teacher_status", columnList = "teacher_id, status")
 )
 public class Tutoring extends BaseTimeEntity {
+
+    // 학년 '기타' 값과, 보호자 동의가 필요한 마지막 학년 (중2, 만 14세 미만).
+    private static final int OTHER_GRADE_LEVEL = 0;
+    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -131,5 +137,16 @@ public class Tutoring extends BaseTimeEntity {
 
     public boolean isDeleted() {
         return deletedAt != null;
+    }
+
+    /***
+     * 함수 기능: 학생이 만 14세 미만이라 보호자 동의가 필요한지 판단한다. 학생 숙제 · 초대 · 링크 수락 · 학부모 동의 칸이 모두 이 기준을 쓴다.
+     *          그 날짜 기준 현재 학년이 초1~중2이거나 학년 '기타'(초1~5를 여기에 입력)면 동의가 필요하다.
+     * @param today 기준 날짜 (학년은 3월마다 오른다)
+     * @return 보호자 동의가 필요하면 true
+     */
+    public boolean needsGuardianConsent(LocalDate today) {
+        int grade = GradeLabel.currentLevel(gradeLevel, gradeSchoolYear, today);
+        return grade == OTHER_GRADE_LEVEL || (grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE);
     }
 }

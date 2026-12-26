@@ -57,7 +57,7 @@ public record TutoringDetailResponse(
         EndPreview endPreview
 ) {
 
-    // gradeLevel은 오늘 기준 학년. needsGuardianConsent는 현재 학년 초1~중2(만 14세 미만)
+    // gradeLevel은 오늘 기준 학년. needsGuardianConsent는 현재 학년 초1~중2 · 학년 기타(만 14세 미만)
     public record Student(String name, int gradeLevel, String gradeLabel, String gradeOther, String subjectName,
                           boolean needsGuardianConsent) {
     }

@@ -3,6 +3,7 @@ package com.sudam.domain.share.service;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.report.service.ReportSendService;
+import com.sudam.domain.session.service.SessionTimeChangeService;
 import com.sudam.domain.share.dto.request.KakaoShareWebhookRequest;
 import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
@@ -57,12 +58,14 @@ class ShareWebhookServiceTest {
 
     @Mock private LinkShareRepository linkShareRepository;
     @Mock private ReportSendService reportSendService;
+    @Mock private SessionTimeChangeService timeChangeService;
 
     private ShareWebhookService shareWebhookService;
 
     @BeforeEach
     void setUp() {
-        shareWebhookService = new ShareWebhookService(linkShareRepository, reportSendService, CLOCK, ADMIN_KEY);
+        shareWebhookService = new ShareWebhookService(linkShareRepository, reportSendService, timeChangeService, CLOCK,
+                ADMIN_KEY);
     }
 
     @Test
@@ -99,6 +102,21 @@ class ShareWebhookServiceTest {
         then(reportSendService).should().markSentByWebhook(REPORT_ID, NOW);
     }
 
+    @Test
+    @DisplayName("시간 변경 공유의 웹훅이면 공유를 SENT로 바꾸고 그 시간 변경을 회차에 반영한다")
+    void 시간_변경_웹훅_수신() {
+        // given
+        LinkShare share = share(ShareKind.TIME_CHANGE, ShareSourceType.TIME_CHANGE, 31L);
+        given(linkShareRepository.findById(SHARE_ID)).willReturn(Optional.of(share));
+
+        // when
+        shareWebhookService.receive(AUTHORIZATION, REQUEST);
+
+        // then
+        assertThat(share.getStatus()).isEqualTo(ShareStatus.SENT);
+        then(timeChangeService).should().applyBySent(31L);
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"KakaoAK wrong", ADMIN_KEY, "Bearer " + ADMIN_KEY})
@@ -113,7 +131,8 @@ class ShareWebhookServiceTest {
     @DisplayName("서버의 어드민 키 설정이 비어 있으면 'KakaoAK '만 보내도 SHARE401_1이다")
     void 빈_어드민_키_설정() {
         // given
-        ShareWebhookService noKeyService = new ShareWebhookService(linkShareRepository, reportSendService, CLOCK, "");
+        ShareWebhookService noKeyService = new ShareWebhookService(linkShareRepository, reportSendService,
+                timeChangeService, CLOCK, "");
 
         // when & then
         assertErrorCode(() -> noKeyService.receive("KakaoAK ", REQUEST), "SHARE401_1");

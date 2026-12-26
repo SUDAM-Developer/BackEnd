@@ -71,7 +71,6 @@ public class TutoringCreateService {
     private static final int MAX_CUSTOM_UNIT_LENGTH = 5;
     private static final int LESSON_MINUTE_STEP = 10;
     private static final int FIRST_LESSON_SEARCH_DAYS = 7;
-    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
@@ -161,13 +160,8 @@ public class TutoringCreateService {
                         .orElse(null))
                 .studentInviteQueued(participants.stream()
                         .anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT)
-                        && !needsGuardianConsent(tutoring))
+                        && !tutoring.needsGuardianConsent(today))
                 .build();
-    }
-
-    // 과외 생성 할 때, 만 14세 미만이라면 true 리턴. false라면 studentInviteQueued 값은 true가 된다.
-    private static boolean needsGuardianConsent(Tutoring tutoring) {
-        return tutoring.getGradeLevel() >= 1 && tutoring.getGradeLevel() <= GUARDIAN_CONSENT_MAX_GRADE;
     }
 
     /***

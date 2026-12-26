@@ -9,7 +9,6 @@ import com.sudam.domain.share.exception.ShareException;
 import com.sudam.domain.share.exception.code.ShareErrorCode;
 import com.sudam.domain.share.service.ShareLinkFactory;
 import com.sudam.domain.tutoring.entity.Tutoring;
-import com.sudam.domain.tutoring.service.GradeLabel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,8 +24,6 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
 
     private static final String INVITE_BUTTON = "수업계획서 보기";
     private static final String STUDENT_INVITE_BUTTON = "수업 보기";
-    // 만 14세 미만(현재 학년 초1~중2)은 보호자 동의로 바로 연결돼 학생에게 초대를 보내지 않는다.
-    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final ParticipantRepository participantRepository;
     private final ShareRecipientFinder recipientFinder;
@@ -55,7 +52,7 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
 
         // 과외 학생이 만 14세 미만이면 보호자 동의가 곧 초대 수락이라 초대를 보내지 않는다.
         boolean student = recipient.getRole() == ParticipantRole.STUDENT;
-        if (student && needsGuardianConsent(tutoring)) {
+        if (student && tutoring.needsGuardianConsent(LocalDate.now(clock))) {
             throw new ShareException(ShareErrorCode.STUDENT_INVITE_BLOCKED);
         }
 
@@ -70,10 +67,5 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
                         : invited + "첫 수업 전에 수업 계획서를 확인해주세요. 회차, 근황, 일정, 교육비를 여기서 확인하세요.")
                 .buttonTitle(student ? STUDENT_INVITE_BUTTON : INVITE_BUTTON)
                 .build();
-    }
-
-    private boolean needsGuardianConsent(Tutoring tutoring) {
-        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), LocalDate.now(clock));
-        return grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE;
     }
 }

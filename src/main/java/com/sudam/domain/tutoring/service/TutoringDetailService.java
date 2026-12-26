@@ -70,8 +70,6 @@ public class TutoringDetailService {
 
     // 다가오는 수업을 찾는 범위. 일정 탭 daily '다가오는 수업'과 같은 8주
     private static final int UPCOMING_WEEKS = 8;
-    // 보호자 동의가 필요한 마지막 학년 (중2, 만 14세 미만). 초대 페이지 숙제 알림 동의 칸과 같은 기준
-    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
     // 일정 카드에 보여 줄 보강 요청: 학부모가 고르는 중 · 다른 날짜 요청 · 날짜 확정
     private static final Set<MakeupRequestStatus> OPEN_MAKEUP_STATUSES = Set.of(
             MakeupRequestStatus.SENT, MakeupRequestStatus.OTHER_DATE_REQUESTED, MakeupRequestStatus.SELECTED);
@@ -105,7 +103,7 @@ public class TutoringDetailService {
                 .orElseThrow(() -> new TutoringException(TutoringErrorCode.TUTORING_NOT_FOUND));
         LocalDate today = LocalDate.now(clock);
         int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
-        boolean needsGuardianConsent = grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE;
+        boolean needsGuardianConsent = tutoring.needsGuardianConsent(today);
 
         CycleTimeline timeline = lessonCalendar.timelines(List.of(tutoring)).get(tutoring.getId());
         List<TutoringPolicy> policies = tutoringPolicyRepository.findAllByTutoringId(tutoring.getId());
@@ -250,6 +248,9 @@ public class TutoringDetailService {
 
     // 위에서부터 먼저 맞는 상태. 학생 행은 번호가 있을 때만 생기므로 '초대 안 함'은 여기서 나오지 않는다.
     private static ReceiveStatus receiveStatus(Participant participant, boolean needsGuardianConsent) {
+        if (participant.getLinkToken() == null) {
+            return ReceiveStatus.LINK_REVOKED;
+        }
         if (participant.getReceiveMethod() == ReceiveMethod.NONE) {
             return ReceiveStatus.NOT_RECEIVING;
         }

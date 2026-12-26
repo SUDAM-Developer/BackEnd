@@ -67,7 +67,8 @@ public class SessionTimeChangeController {
 
     @Operation(summary = "수업 시간 바꾸기 반영 (보냈어요)",
             description = "카톡을 보낸 뒤 부른다. 검사를 다시 해서 통과하면 회차 시각을 바꾼다(APPLIED). 그사이 기록 · 휴강됐거나 "
-                    + "다른 수업과 겹치면 반영하지 않고 요청을 취소한 채 409. 공유 창을 닫았으면 부르지 않는다('아직 안 바꿨어요').")
+                    + "다른 수업과 겹치면 반영하지 않고 요청을 취소한 채 409. 공유 창을 닫았으면 부르지 않는다('아직 안 바꿨어요'). "
+                    + "카카오 웹훅이 먼저 반영했으면 반영 결과(APPLIED)를 그대로 돌려준다.")
     @PostMapping("/api/v1/time-changes/{timeChangeId}/apply")
     public ApiResponse<TimeChangeResponse> apply(@AuthenticationPrincipal CustomOAuth2User principal,
                                                  @PathVariable Long timeChangeId) {

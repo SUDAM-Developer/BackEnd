@@ -58,8 +58,6 @@ public class ParentTutoringService {
 
     // 다가오는 수업 · 첫 회차를 찾는 범위. 휴강이 이어져도 찾도록 daily '다가오는 수업'과 같은 8주로 둔다.
     private static final int LESSON_SEARCH_DAYS = 56;
-    // 숙제 알림 동의 칸은 중2(만 14세 미만)까지만 보인다.
-    private static final int HOMEWORK_CONSENT_MAX_GRADE = 8;
 
     private final ParticipantLinkService participantLinkService;
     private final ParticipantRepository participantRepository;
@@ -222,7 +220,7 @@ public class ParentTutoringService {
                 && slot.startTime() != null && slot.startTime().isAfter(now.toLocalTime());
     }
 
-    // 현재 학년 초1~중2 + 번호 있는 학생이면 칸을 보인다. 학년 '기타'(0)는 나이를 알 수 없어 숨긴다.
+    // 보호자 동의가 필요한 학생(중2 이하 · 학년 기타)이고 번호가 있으면 칸을 보인다.
     private ParentTutoringResponse.HomeworkConsent homeworkConsent(Tutoring tutoring, LocalDate today) {
         Optional<Participant> student = participantRepository
                 .findByTutoringIdAndRoleAndRemovedAtIsNull(tutoring.getId(), ParticipantRole.STUDENT);
@@ -234,11 +232,9 @@ public class ParentTutoringService {
                 .build();
     }
 
-    // 현재 학년 초1~중2이고 번호 있는 학생이면 동의 칸을 보인다. 학년 '기타'(0)는 나이를 알 수 없어 숨긴다.
+    // 보호자 동의가 필요한 학생(중2 이하 · 학년 기타)이고 번호가 있으면 동의 칸을 보인다.
     private boolean needsGuardianConsent(Optional<Participant> student, Tutoring tutoring, LocalDate today) {
-        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), today);
-        return student.map(Participant::getPhone).isPresent()
-                && grade >= 1 && grade <= HOMEWORK_CONSENT_MAX_GRADE;
+        return student.map(Participant::getPhone).isPresent() && tutoring.needsGuardianConsent(today);
     }
 
     /***

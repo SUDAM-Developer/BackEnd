@@ -337,7 +337,62 @@ class SessionTimeChangeServiceTest {
         }
 
         @Test
-        @DisplayName("이미 처리한 요청은 SESSION409_7, 남의 요청은 SESSION404_2")
+        @DisplayName("웹훅이 먼저 반영한 요청이면 다시 반영하지 않고 반영된 결과를 돌려준다")
+        void 이미_반영됨() {
+            // given
+            change.apply(null, NOW);
+
+            // when
+            TimeChangeResponse response = service.apply(TEACHER_ID, 90L);
+
+            // then
+            assertThat(response.status()).isEqualTo(TimeChangeStatus.APPLIED);
+            then(sessionRepository).shouldHaveNoInteractions();
+            then(linkShareRecorder).shouldHaveNoInteractions();
+        }
+
+        @Test
+        @DisplayName("웹훅으로 보낸 것이 확인되면 선생님 확인 없이 회차에 반영한다")
+        void 웹훅_반영() {
+            // given
+            LessonSlot lesson = planned(LESSON_DATE, 18, 0, 19, 30);
+            given(schedule.getId()).willReturn(SCHEDULE_ID);
+            given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
+            given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(lesson));
+            given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, LESSON_DATE)).willReturn(List.of(lesson));
+            givenParent(true);
+            given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
+            given(sessionRepository.save(any(Session.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+            // when
+            service.applyBySent(90L);
+
+            // then
+            assertThat(change.getStatus()).isEqualTo(TimeChangeStatus.APPLIED);
+            then(sessionRepository).should().save(any(Session.class));
+        }
+
+        @Test
+        @DisplayName("웹훅 반영 때 재검사에 걸리면 예외 없이 요청을 CANCELED로 남긴다")
+        void 웹훅_재검사_실패() {
+            // given
+            LessonSlot recorded = new LessonSlot(TUTORING_ID, 500L, SCHEDULE_ID, LESSON_DATE, LESSON_DATE,
+                    LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, SessionStatus.COMPLETED, true,
+                    3L, false);
+            given(schedule.getId()).willReturn(SCHEDULE_ID);
+            given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
+            given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(recorded));
+
+            // when
+            service.applyBySent(90L);
+
+            // then
+            assertThat(change.getStatus()).isEqualTo(TimeChangeStatus.CANCELED);
+            then(sessionRepository).should(never()).save(any());
+        }
+
+        @Test
+        @DisplayName("취소된 요청은 SESSION409_7, 남의 요청은 SESSION404_2")
         void 처리됨_남의_요청() {
             // given
             change.cancel();

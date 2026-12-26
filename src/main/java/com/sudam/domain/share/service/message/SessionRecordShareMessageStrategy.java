@@ -13,7 +13,6 @@ import com.sudam.domain.share.service.ShareLinkFactory;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringSetting;
 import com.sudam.domain.tutoring.repository.TutoringSettingRepository;
-import com.sudam.domain.tutoring.service.GradeLabel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -31,8 +30,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
 
-    // 보호자 동의가 필요한 학년 상한 (중2).
-    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
     private static final String LESSON_UPDATE_BUTTON = "근황 보기";
     private static final String HOMEWORK_BUTTON = "숙제 보기";
 
@@ -84,13 +81,12 @@ public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
                 .build();
     }
 
-    // 학생 숙제는 학생 숙제 알림이 켜져 있어야 하고, 중2 이하(만 14세 미만)면 보호자 동의가 있어야 보낸다.
+    // 학생 숙제는 학생 숙제 알림이 켜져 있어야 하고, 만 14세 미만(중2 이하 · 학년 기타)이면 보호자 동의가 있어야 보낸다.
     private void checkStudentHomework(Tutoring tutoring, Participant student) {
         boolean notifyEnabled = tutoringSettingRepository.findById(tutoring.getId())
                 .map(TutoringSetting::isHomeworkNotifyEnabled)
                 .orElse(false);
-        int grade = GradeLabel.currentLevel(tutoring.getGradeLevel(), tutoring.getGradeSchoolYear(), LocalDate.now(clock));
-        boolean needsGuardianConsent = grade >= 1 && grade <= GUARDIAN_CONSENT_MAX_GRADE;
+        boolean needsGuardianConsent = tutoring.needsGuardianConsent(LocalDate.now(clock));
         if (!notifyEnabled || (needsGuardianConsent && student.getGuardianConsentAt() == null)) {
             throw new ShareException(ShareErrorCode.STUDENT_HOMEWORK_BLOCKED);
         }

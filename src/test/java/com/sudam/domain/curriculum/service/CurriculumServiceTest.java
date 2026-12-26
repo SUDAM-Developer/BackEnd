@@ -11,6 +11,7 @@ import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
+import com.sudam.domain.user.enums.Subject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,37 @@ class CurriculumServiceTest {
         assertThat(response.stages().get(1).content()).isEqualTo("AI 내용2");
         assertThat(response.isAiDraft()).isFalse();
         assertThat(response.contentUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("주교재를 바꾸면 단계 내용에 쓰인 이전 주교재 이름이 새 주교재 이름으로 바뀐다")
+    void 주교재_바꾸면_단계_글도_바뀜() {
+        // given
+        given(curriculumRepository.findByIdForUpdate(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+        service.edit(TEACHER_ID, CURRICULUM_ID, new CurriculumEditRequest(null,
+                List.of(new CurriculumEditRequest.StageEdit(1, "AI 주교재1로 개념 정리"))));
+
+        // when
+        CurriculumResponse response = service.edit(TEACHER_ID, CURRICULUM_ID, new CurriculumEditRequest(12L, null));
+
+        // then
+        assertThat(response.stages().get(0).content()).isEqualTo("AI 주교재2로 개념 정리");
+    }
+
+    @Test
+    @DisplayName("과외에 연결된 커리큘럼은 과외 학생 이름을 보인다 (과외 만들기에서 이름을 바꾼 경우)")
+    void 연결된_과외_학생_이름() {
+        // given
+        Tutoring renamed = Tutoring.builder().teacher(PaymentFixtures.teacher(TEACHER_ID, "한서윤"))
+                .subjects(List.of(Subject.MATH)).studentName("김하늘").gradeLevel(8).gradeSchoolYear(2026).build();
+        curriculum.linkTutoring(renamed, NOW);
+        given(curriculumRepository.findById(CURRICULUM_ID)).willReturn(Optional.of(curriculum));
+
+        // when
+        CurriculumResponse response = service.get(TEACHER_ID, CURRICULUM_ID);
+
+        // then
+        assertThat(response.studentName()).isEqualTo("김하늘");
     }
 
     @Test

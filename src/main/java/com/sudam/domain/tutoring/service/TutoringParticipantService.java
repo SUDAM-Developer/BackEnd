@@ -1,0 +1,90 @@
+package com.sudam.domain.tutoring.service;
+
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.participant.repository.ParticipantRepository;
+import com.sudam.domain.participant.service.LinkTokenGenerator;
+import com.sudam.domain.tutoring.dto.response.StudentPhoneResponse;
+import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.exception.TutoringException;
+import com.sudam.domain.tutoring.exception.code.TutoringErrorCode;
+import com.sudam.domain.tutoring.repository.TutoringRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 학생 상세 '받는 사람' 카드: 링크 끄기, 학생 번호 추가 · 수정.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class TutoringParticipantService {
+
+    private final TutoringRepository tutoringRepository;
+    private final ParticipantRepository participantRepository;
+    private final LinkTokenGenerator linkTokenGenerator;
+    private final Clock clock;
+
+    /***
+     * 함수 기능: 받는 사람의 링크를 끈다 (토큰 폐기). 끈 링크는 열리지 않고 그 사람에게는 카톡을 만들 수 없다.
+     * @throws TutoringException 과외 없음(404_2) · 이 과외의 받는 사람이 아님(404_4)
+     */
+    @Transactional
+    public void revokeLink(Long teacherId, Long tutoringId, Long participantId) {
+        findOwned(teacherId, tutoringId);
+        Participant participant = participantRepository.findById(participantId)
+                .filter(found -> found.getRemovedAt() == null && found.getTutoring().getId().equals(tutoringId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
+        participant.revokeLinkToken();
+        log.info("[링크 끄기] tutoringId={}, participantId={}", tutoringId, participantId);
+    }
+
+    /***
+     * 함수 기능: 학생 번호를 저장한다. 학생 받는 사람이 없으면 만들고 링크를 발급하고, 있으면 번호만 바꾼다.
+     *          과외 행을 잠가 동시에 저장해도 학생 행이 둘 생기지 않게 한다.
+     * @throws TutoringException 과외 없음(404_2) · 종료(409_2) · 학부모 번호와 같음(400_3)
+     */
+    @Transactional
+    public StudentPhoneResponse saveStudentPhone(Long teacherId, Long tutoringId, String phone) {
+        Tutoring tutoring = tutoringRepository.findByIdForUpdate(tutoringId)
+                .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.TUTORING_NOT_FOUND));
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            throw new TutoringException(TutoringErrorCode.TUTORING_ENDED);
+        }
+        List<Participant> participants = participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(
+                tutoringId);
+        if (participants.stream().anyMatch(participant -> participant.getRole() == ParticipantRole.PARENT
+                && phone.equals(participant.getPhone()))) {
+            throw new TutoringException(TutoringErrorCode.DUPLICATE_PHONE);
+        }
+
+        Optional<Participant> existing = participants.stream()
+                .filter(participant -> participant.getRole() == ParticipantRole.STUDENT)
+                .findFirst();
+        Participant student = existing.orElseGet(() -> {
+            Participant created = Participant.createStudent(tutoring, phone);
+            created.issueLinkToken(linkTokenGenerator.generate(), LocalDateTime.now(clock));
+            return participantRepository.save(created);
+        });
+        existing.ifPresent(found -> found.changePhone(phone));
+        log.info("[학생 번호 저장] tutoringId={}, participantId={}, created={}", tutoringId, student.getId(),
+                existing.isEmpty());
+        return new StudentPhoneResponse(student.getId());
+    }
+
+    private Tutoring findOwned(Long teacherId, Long tutoringId) {
+        return tutoringRepository.findById(tutoringId)
+                .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.TUTORING_NOT_FOUND));
+    }
+}
