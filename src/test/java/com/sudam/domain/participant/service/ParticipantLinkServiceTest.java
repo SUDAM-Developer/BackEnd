@@ -245,6 +245,42 @@ class ParticipantLinkServiceTest {
     }
 
     @Test
+    @DisplayName("만 14세 미만(중2 이하) 학생은 보호자 동의가 없으면 링크를 열어도 수락하지 않는다 (동의 철회 뒤 재수락 방지)")
+    void 만_14세_미만_학생은_보호자_동의_없으면_수락_안_함() {
+        // given
+        Tutoring underFourteen = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
+                .studentName("윤서아").gradeLevel(8).gradeSchoolYear(2026).build();
+        Participant student = Participant.createStudent(underFourteen, "01000000003");
+        ReflectionTestUtils.setField(student, "id", 41L);
+
+        // when
+        participantLinkService.acceptInvite(student);
+
+        // then
+        then(participantRepository).should(never()).acceptInvite(any(), any());
+        then(linkShareRepository).should(never()).save(any());
+        then(pushNotificationService).should(never()).studentInviteAccepted(any(), any());
+    }
+
+    @Test
+    @DisplayName("만 14세 미만 학생도 보호자 동의가 있으면 링크를 열 때 수락한다")
+    void 만_14세_미만_학생은_보호자_동의_있으면_수락() {
+        // given
+        Tutoring underFourteen = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
+                .studentName("윤서아").gradeLevel(8).gradeSchoolYear(2026).build();
+        Participant student = Participant.createStudent(underFourteen, "01000000003");
+        ReflectionTestUtils.setField(student, "id", 41L);
+        ReflectionTestUtils.setField(student, "guardianConsentAt", NOW.minusDays(1));
+        given(participantRepository.acceptInvite(41L, NOW)).willReturn(1);
+
+        // when
+        participantLinkService.acceptInvite(student);
+
+        // then
+        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, "윤서아");
+    }
+
+    @Test
     @DisplayName("바뀐 행이 없으면(이미 수락 · 거부, 동시 요청의 두 번째) 기록 · 푸시를 남기지 않는다")
     void 이미_처리된_초대() {
         // given

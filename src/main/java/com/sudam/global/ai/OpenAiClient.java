@@ -26,30 +26,43 @@ public class OpenAiClient implements AiClient {
     private static final String BASE_URL = "https://api.openai.com/v1";
     private static final ResponseFormat JSON_OBJECT = new ResponseFormat("json_object");
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
-    // 이미지 입력에만 쓴다. 모델 기본값은 글자를 잘못 읽거나 이름을 놓치는 일이 잦았다. 텍스트 생성은 기본값 그대로다.
     private static final String IMAGE_REASONING_EFFORT = "low";
 
-    private final RestClient restClient;
+    // 읽기 제한이 다르다: 글 생성은 timeout(AiRetry 전체 예산과 같은 20초), 이미지 입력은 image-timeout.
+    private final RestClient textClient;
+    private final RestClient imageClient;
     private final String model;
     private final boolean hasApiKey;
 
-    // 생성자가 둘이라 스프링이 쓸 생성자를 @Autowired로 지정
+    // 생성자가 여럿이라 스프링이 쓸 생성자를 @Autowired로 지정
     @Autowired
     public OpenAiClient(@Value("${sudam.ai.openai.api-key}") String apiKey,
                         @Value("${sudam.ai.openai.model}") String model,
-                        @Value("${sudam.ai.openai.timeout}") Duration timeout) {
-        this(RestClient.builder().requestFactory(createRequestFactory(timeout)), apiKey, model);
+                        @Value("${sudam.ai.openai.timeout}") Duration timeout,
+                        @Value("${sudam.ai.openai.image-timeout}") Duration imageTimeout) {
+        this(clientOf(RestClient.builder().requestFactory(createRequestFactory(timeout)), apiKey),
+                clientOf(RestClient.builder().requestFactory(createRequestFactory(imageTimeout)), apiKey),
+                apiKey, model);
     }
 
-    // 테스트에서 MockRestServiceServer를 붙인 빌더를 넘기려고 연 package-private 생성자.
+    // 테스트에서 MockRestServiceServer를 붙인 빌더를 넘기려고 연 package-private 생성자. 글 · 이미지 호출이 같은 가짜 서버로 간다.
     // requestFactory를 여기서 건드리면 테스트가 끼운 가짜 factory를 덮어쓰므로 설정하지 않음
     OpenAiClient(RestClient.Builder builder, String apiKey, String model) {
-        this.restClient = builder
+        this(clientOf(builder, apiKey), clientOf(builder, apiKey), apiKey, model);
+    }
+
+    private OpenAiClient(RestClient textClient, RestClient imageClient, String apiKey, String model) {
+        this.textClient = textClient;
+        this.imageClient = imageClient;
+        this.model = model;
+        this.hasApiKey = StringUtils.hasText(apiKey);
+    }
+
+    private static RestClient clientOf(RestClient.Builder builder, String apiKey) {
+        return builder
                 .baseUrl(BASE_URL)
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .build();
-        this.model = model;
-        this.hasApiKey = StringUtils.hasText(apiKey);
     }
 
     private static SimpleClientHttpRequestFactory createRequestFactory(Duration timeout) {
@@ -63,19 +76,20 @@ public class OpenAiClient implements AiClient {
 
     @Override
     public String generate(String systemPrompt, String userPrompt) {
-        return complete(List.of(new RequestMessage("system", systemPrompt), new RequestMessage("user", userPrompt)), null);
+        return complete(textClient,
+                List.of(new RequestMessage("system", systemPrompt), new RequestMessage("user", userPrompt)), null);
     }
 
     @Override
     public String generateFromImage(String systemPrompt, byte[] image, String mediaType) {
         // 이미지는 URL 대신 data URL(Base64)로 본문에 넣는다. 서버에 따로 올려 두지 않기 위해서다.
         String dataUrl = "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(image);
-        return complete(List.of(new RequestMessage("system", systemPrompt),
+        return complete(imageClient, List.of(new RequestMessage("system", systemPrompt),
                 new RequestMessage("user", List.of(ContentPart.image(dataUrl)))), IMAGE_REASONING_EFFORT);
     }
 
     // 키 확인 → JSON 모드 호출 → 첫 번째 choice의 content. 텍스트 · 이미지 입력이 같이 쓴다.
-    private String complete(List<RequestMessage> messages, String reasoningEffort) {
+    private String complete(RestClient client, List<RequestMessage> messages, String reasoningEffort) {
         if (!hasApiKey) {
             log.error("[AI 키 없음] OPENAI_API_KEY가 비어 있어 OpenAI를 호출하지 않음");
             throw new AiException(AiErrorCode.AI_CALL_FAILED);
@@ -85,7 +99,7 @@ public class OpenAiClient implements AiClient {
 
         ChatResponse response;
         try {
-            response = restClient.post()
+            response = client.post()
                     .uri("/chat/completions")
                     .body(request)
                     .retrieve()

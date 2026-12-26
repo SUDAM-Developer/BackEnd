@@ -77,6 +77,7 @@ Boot 4에서 스타터가 개편되어, 예제에 흔히 나오는 Boot 3 이름
 | --- | --- |
 | `code-convention.md` | Java/Spring 코드 컨벤션 — 레이어 구조, 의존성 주입, Lombok 사용 범위, 네이밍 |
 | `api-convention.md` | API 작성 규칙 — 컨트롤러/DTO, `ApiResponse` 사용, URL·HTTP 메서드, 요청 검증 |
+| `dto-convention.md` | 요청·응답 DTO 작성 — 필드 주석, `@Builder`·정적 팩토리 기준, 시간 형식 |
 | `error-code-convention.md` | 성공/에러 코드와 예외 설계 — 코드 문자열 규칙, `BaseErrorCode` 구현, 핸들러 확장 |
 | `jpa-convention.md` | 엔티티·레포지토리 규칙 — 연관관계, 지연 로딩, N+1, 트랜잭션 경계 |
 | `security-convention.md` | 인증/인가 — OAuth2 로그인 체인, principal, 허용 URI 추가 방법 |

@@ -122,7 +122,7 @@ class ShareServiceTest {
                 new InvoiceShareMessageStrategy(invoiceRepository, recipientFinder, linkFactory),
                 new SessionRecordShareMessageStrategy(sessionRecordRepository, recipientFinder, linkFactory,
                         tutoringSettingRepository, CLOCK),
-                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory),
+                new InviteShareMessageStrategy(participantRepository, recipientFinder, linkFactory, CLOCK),
                 new MakeupShareMessageStrategy(makeupRequestRepository, recipientFinder, linkFactory)),
                 linkShareRepository, invoiceRepository, CLOCK);
         TeacherProfile teacher = withId(TeacherProfile.create(
@@ -745,7 +745,7 @@ class ShareServiceTest {
     void 같은_종류_전략_중복() {
         // given
         InviteShareMessageStrategy invite = new InviteShareMessageStrategy(participantRepository,
-                new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"));
+                new ShareRecipientFinder(participantRepository), new ShareLinkFactory("https://sudam.app"), CLOCK);
 
         // when & then
         assertThatThrownBy(() -> new ShareService(List.of(invite, invite), linkShareRepository, invoiceRepository,

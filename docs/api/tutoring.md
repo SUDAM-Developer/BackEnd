@@ -23,7 +23,7 @@
 | `textbooks[].startPosition` | X | 0 이상. 없으면 0 |
 | `schedules[]` | O | 1개 이상. `dayOfWeek` 중복 불가 |
 | `schedules[].dayOfWeek` | O | 1(월)~7(일) |
-| `schedules[].startTime` / `endTime` | O | `HH:mm`, 10분 단위, 시작 < 종료 |
+| `schedules[].startTime` / `endTime` | O | `HH:mm`(초를 붙이면 `COMMON400`), 10분 단위, 시작 < 종료 |
 | `policy.settlementSessionCount` | O | 1~20 |
 | `policy.paymentTiming` | O | `PREPAID`(선불) / `POSTPAID`(후불) |
 | `policy.tuitionFee` | O | 10,000~10,000,000 (원) |
@@ -90,7 +90,7 @@
 - `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크. 학부모는 `/l/{token}`, 학생은 학생 링크 `/s/{token}`(#167).
 - `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
-- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었으면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167).
+- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상(또는 학년 기타)이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
 - `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`, 이미 과외 중인 학생용 `CURRICULUM409_5`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
@@ -365,7 +365,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   - 보내기 전(`REQUESTED`) 시간 바꾸기는 취소한다.
   - 저장된 예정 회차(보강 예정 · 시간을 바꾼 회차)를 그 회차의 시간 바꾸기 이력 · 고른 보강 요청과 함께 지운다. 휴강 · 기록한 회차는 남는다.
   - 종료일 뒤의 계산 회차는 만들지 않는다.
-  - 종료 과외는 일정 탭 · 캘린더 피드 · 학부모 링크 일정에서 빠진다.
+  - 종료 과외는 캘린더 피드 · 학부모 링크 일정에서 빠진다. 일정 탭에는 종료일까지의 기록 · 휴강만 남는다 (종료일 뒤 휴강은 숨김).
 - **새 기록 불가**(피그마 S13): 종료한 과외는 회차 찾기(`LessonCalendar.findLesson`)가 어떤 회차도 찾지 않는다. 그래서 기록 화면 · 기록 저장 · 휴강 · 보강 요청 · 시간 바꾸기가 모두 막힌다. 기록은 저장 회차 `RECORD404_4` · 반복 일정 회차 `RECORD400_1`('일정에 없는 날짜'), 휴강 · 시간 바꾸기는 `SESSION404_1`, 보강은 `MAKEUP404_1`이다.
 - 확인 대기 · 미입금 청구는 그대로 두고 수입 탭에서 계속 확인한다.
 - `Idempotency-Key`는 선택이다.
@@ -406,7 +406,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 ```json
 {
   "draftId": 9, "studentName": "박도윤", "status": "APPROVED", "paymentRequestId": 5, "savedAt": "2026-12-14T00:41:10",
-  "payload": { "preset": { }, "student": { }, "schedules": [ { "dayOfWeek": 2, "startTime": "17:00:00", "endTime": "18:30:00" } ], "...": "과외 만들기 본문 그대로" }
+  "payload": { "preset": { }, "student": { }, "schedules": [ { "dayOfWeek": 2, "startTime": "17:00", "endTime": "18:30" } ], "...": "과외 만들기 본문 그대로" }
 }
 ```
 
@@ -418,7 +418,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `PAYMENT_REQUIRED` | 다시 입금 안내 | 그 외 (구독 만료 등) |
 
 - `paymentRequestId`: 가장 최근 구독 결제 요청 (입금 확인 화면 T-32로 갈 때).
-- `payload`의 시각은 `HH:mm:ss`로 내려간다. 그대로 다시 보내도 된다.
+- `payload`의 시각은 `HH:mm`으로 내려간다. 그대로 다시 보내면 된다.
 
 ### 저장해 둔 과외 지우기 — `DELETE /api/v1/tutoring-drafts/{draftId}` (`200`, `TUTORING200_11`)
 

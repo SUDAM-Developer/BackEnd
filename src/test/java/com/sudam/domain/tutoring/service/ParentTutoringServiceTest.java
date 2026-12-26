@@ -8,6 +8,7 @@ import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.curriculum.CurriculumFixtures;
 import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.exception.ParticipantException;
@@ -451,8 +452,8 @@ class ParentTutoringServiceTest {
     }
 
     @Test
-    @DisplayName("동의 칸이 보이는 과외면 학생 행에 동의 시각 · 동의한 학부모를 남기고 초대 수락은 하지 않는다")
-    void 자녀_알림_동의() {
+    @DisplayName("동의 칸이 보이는 과외면 학생 행에 동의 시각 · 동의한 학부모를 남기고 학생 초대를 수락으로 바꾼다")
+    void 자녀_알림_동의하면_학생_초대도_수락() {
         // given
         Participant student = givenConsentTarget(8, "01000000003");
 
@@ -463,7 +464,56 @@ class ParentTutoringServiceTest {
         assertThat(response).isEqualTo(new GuardianConsentResponse(true, NOW));
         assertThat(student.getGuardianConsentAt()).isEqualTo(NOW);
         assertThat(student.getGuardianConsentBy()).isSameAs(parent);
+        assertThat(student.getNotificationConsent()).isEqualTo(NotificationConsent.AGREED);
+        assertThat(student.getNotificationConsentAt()).isEqualTo(NOW);
+        // 학부모가 한 동의라 '초대 수락' 기록 · 선생님 알림을 남기는 링크 수락 처리는 부르지 않는다.
         then(participantLinkService).should(never()).acceptInvite(any());
+    }
+
+    @Test
+    @DisplayName("동의한 학생을 철회하면 동의 시각 · 동의한 학부모가 비고 초대 수락도 대기로 돌아간다")
+    void 자녀_알림_동의_철회() {
+        // given
+        Participant student = givenConsentTarget(8, "01000000003");
+        student.agreeGuardianConsent(parent, NOW.minusDays(3));
+
+        // when
+        GuardianConsentResponse response = parentTutoringService.withdrawGuardianConsent(TOKEN);
+
+        // then
+        assertThat(response).isEqualTo(new GuardianConsentResponse(false, null));
+        assertThat(student.getGuardianConsentAt()).isNull();
+        assertThat(student.getGuardianConsentBy()).isNull();
+        assertThat(student.getNotificationConsent()).isEqualTo(NotificationConsent.PENDING);
+        assertThat(student.getNotificationConsentAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("동의하지 않은 상태에서 철회해도 같은 결과(agreed=false)이고 상태가 바뀌지 않는다")
+    void 동의_안_한_상태에서_철회() {
+        // given
+        Participant student = givenConsentTarget(8, "01000000003");
+
+        // when
+        GuardianConsentResponse response = parentTutoringService.withdrawGuardianConsent(TOKEN);
+
+        // then
+        assertThat(response).isEqualTo(new GuardianConsentResponse(false, null));
+        assertThat(student.getGuardianConsentAt()).isNull();
+        assertThat(student.getNotificationConsent()).isEqualTo(NotificationConsent.PENDING);
+    }
+
+    @Test
+    @DisplayName("동의 칸이 보이지 않는 과외(중3)에서 철회하면 TUTORING409_3")
+    void 동의가_필요_없는_과외에서_철회() {
+        // given
+        givenConsentTarget(9, "01000000003");
+
+        // when & then
+        assertThatThrownBy(() -> parentTutoringService.withdrawGuardianConsent(TOKEN))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING409_3");
     }
 
     @Test

@@ -71,6 +71,7 @@ public class TutoringCreateService {
     private static final int MAX_CUSTOM_UNIT_LENGTH = 5;
     private static final int LESSON_MINUTE_STEP = 10;
     private static final int FIRST_LESSON_SEARCH_DAYS = 7;
+    private static final int GUARDIAN_CONSENT_MAX_GRADE = 8;
 
     private final TeacherProfileRepository teacherProfileRepository;
     private final TutoringRepository tutoringRepository;
@@ -143,18 +144,30 @@ public class TutoringCreateService {
         TutoringCreateResponse.FirstLesson firstLesson = findFirstLesson(tutoring, today);
         log.info("[과외 생성] tutoringId={}, policyId={}, cycleId={}", tutoring.getId(), policy.getId(), cycle.getId());
 
-        return new TutoringCreateResponse(
-                tutoring.getId(),
-                cycle.getId(),
-                presetType,
-                isFirstTutoring,
-                firstLesson,
-                participants.stream().map(this::toParticipantItem).toList(),
-                curriculum.isPresent(),
-                firstInvoice.map(invoice -> toFirstInvoice(invoice, request.policy().settlementSessionCount()))
-                        .orElse(null),
-                // 학생 번호를 넣었으면 학생 참여자 · 초대 링크가 만들어져 프론트가 학생 초대 카톡을 이어서 보낸다 (#167).
-                participants.stream().anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT));
+        return TutoringCreateResponse.builder()
+                .tutoringId(tutoring.getId())
+                .cycleId(cycle.getId())
+                .presetType(presetType)
+                .isFirstTutoring(isFirstTutoring)
+                .firstLesson(firstLesson)
+                .participants(participants.stream()
+                        .map(participant -> TutoringCreateResponse.ParticipantItem.of(participant,
+                                shareLinkFactory.rootUrl(participant)))
+                        .toList())
+                .hasPlan(curriculum.isPresent())
+                .firstInvoice(firstInvoice
+                        .map(invoice -> TutoringCreateResponse.FirstInvoice.of(invoice,
+                                request.policy().settlementSessionCount()))
+                        .orElse(null))
+                .studentInviteQueued(participants.stream()
+                        .anyMatch(participant -> participant.getRole() == ParticipantRole.STUDENT)
+                        && !needsGuardianConsent(tutoring))
+                .build();
+    }
+
+    // 과외 생성 할 때, 만 14세 미만이라면 true 리턴. false라면 studentInviteQueued 값은 true가 된다.
+    private static boolean needsGuardianConsent(Tutoring tutoring) {
+        return tutoring.getGradeLevel() >= 1 && tutoring.getGradeLevel() <= GUARDIAN_CONSENT_MAX_GRADE;
     }
 
     /***
@@ -409,18 +422,6 @@ public class TutoringCreateService {
         // 일정이 1개 이상이면 7일 안에 반드시 하나 있다. 없으면 버그.
         LessonSlot first = slots.stream().findFirst()
                 .orElseThrow(() -> new ProjectException(GeneralErrorCode.INTERNAL_SERVER_ERROR));
-        return new TutoringCreateResponse.FirstLesson(first.date(), first.date().getDayOfWeek().getValue(),
-                first.startTime());
-    }
-
-    private TutoringCreateResponse.ParticipantItem toParticipantItem(Participant participant) {
-        return new TutoringCreateResponse.ParticipantItem(participant.getId(), participant.getRole(),
-                participant.getLabel(), shareLinkFactory.rootUrl(participant));
-    }
-
-    private TutoringCreateResponse.FirstInvoice toFirstInvoice(Invoice invoice, int settlementSessionCount) {
-        return new TutoringCreateResponse.FirstInvoice(invoice.getId(), "첫 " + settlementSessionCount + "회차",
-                invoice.getAmount(), invoice.getBankCode(), invoice.getBankName(), invoice.getAccountLast4(),
-                invoice.getAccountHolder());
+        return TutoringCreateResponse.FirstLesson.from(first);
     }
 }
