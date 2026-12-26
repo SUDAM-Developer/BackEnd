@@ -5,7 +5,7 @@ package com.sudam.domain.tutoring.enums;
 public enum ReceiveStatus {
     NOT_RECEIVING, // 받지 않음 (receive_method = NONE)
     APP, // 앱으로 보는 중 (P1)
-    GUARDIAN_CONSENT_PENDING, // 학부모 동의 대기 (중2 이하 학생, 보호자 동의 전)
+    GUARDIAN_CONSENT_PENDING, // 학부모 동의 대기 (중2 이하 · 학년 기타 학생, 보호자 동의 전)
     CONSENT_REJECTED, // 수신 거부
     INVITE_PENDING, // 초대 수락 대기
     LINK // 링크로 보는 중

@@ -154,7 +154,7 @@ public record ParentTutoringResponse(
 
     @Builder
     public record HomeworkConsent(
-            boolean visible, // 숙제 알림 동의 칸을 보일지 (현재 학년 초1~중2 + 번호 있는 학생)
+            boolean visible, // 숙제 알림 동의 칸을 보일지 (현재 학년 초1~중2 · 학년 기타 + 번호 있는 학생)
             boolean agreed   // 보호자가 동의했는지
     ) {
     }
