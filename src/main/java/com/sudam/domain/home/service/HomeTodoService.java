@@ -51,12 +51,13 @@ public class HomeTodoService {
      * @return 할 일 건수
      */
     public HomeTodoResponse findTodos(Long teacherId) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
 
-        // 미기록 회차를 센다.
+        // 미기록 회차를 센다. 오늘 수업은 끝난 뒤부터 센다 (00시에 오늘 저녁 수업이 잡히던 문제).
         long unrecorded = lessonCalendar.teacherLessons(teacherId, today.minusDays(UNRECORDED_DAYS - 1), today)
                 .stream()
-                .filter(HomeTodoService::isUnrecorded)
+                .filter(slot -> isUnrecorded(slot) && hasEnded(slot, now))
                 .count();
 
         // 가장 오래된 공유 미발송 건을 찾는다.
@@ -66,7 +67,7 @@ public class HomeTodoService {
                 .orElse(null);
 
         // 보강 답변 확인: 선생님이 후보를 다시 보낼 보강 요청. 가장 오래된 건은 지금 후보를 보낸 시각 기준이다.
-        List<MakeupRequest> makeupReplies = makeupRepliesToCheck(teacherId, LocalDateTime.now(clock));
+        List<MakeupRequest> makeupReplies = makeupRepliesToCheck(teacherId, now);
         HomeTodoResponse.MakeupReply oldestMakeupReply = makeupReplies.stream()
                 .min(Comparator.comparing(MakeupRequest::getCandidatesSentAt).thenComparing(MakeupRequest::getId))
                 .map(HomeTodoResponse.MakeupReply::from)
@@ -101,5 +102,11 @@ public class HomeTodoService {
     // 기록하면 회차가 COMPLETED가 되므로 기록 테이블을 따로 확인하지 않는다.
     private static boolean isUnrecorded(LessonSlot slot) {
         return slot.status() == SessionStatus.SCHEDULED && slot.sessionType() == SessionType.REGULAR;
+    }
+
+    // 지난 날짜거나, 오늘이면 끝 시각이 지났다.
+    private static boolean hasEnded(LessonSlot slot, LocalDateTime now) {
+        return slot.date().isBefore(now.toLocalDate())
+                || (slot.endTime() != null && !slot.endTime().isAfter(now.toLocalTime()));
     }
 }

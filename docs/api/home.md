@@ -40,7 +40,7 @@ T-09 홈 '할 일' 카드(3.2.1). 5줄(미기록 수업 · 안 보낸 카톡 · 
 | `oldestMakeupReply.makeupRequestId` | 보강 요청 ID. 줄을 누르면 이 건의 후보 시트(T-12)를 연다 |
 | `oldestMakeupReply.tutoringId` | 과외 ID. 후보 다시 보내기 경로(`PUT /tutorings/{tutoringId}/makeup-requests/{id}/candidates`)에 쓴다 |
 
-- 미기록 수업: 수업 중 과외의 최근 7일(오늘 포함) 정규 회차 중 기록 · 휴강하지 않은 것. 정산이 끝난 날짜는 빼고 보강은 세지 않는다 (일정 탭 daily `action` `RECORD`와 같은 기준). 오늘 수업은 시각과 관계없이 기록 전이면 센다.
+- 미기록 수업: 수업 중 과외의 최근 7일(오늘 포함) 정규 회차 중 기록 · 휴강하지 않은 것. 오늘 회차는 끝 시각이 지난 뒤부터 센다. 정산이 끝난 날짜는 빼고 보강은 세지 않는다 (일정 탭 daily `action` `RECORD`와 같은 기준). 오늘 수업은 시각과 관계없이 기록 전이면 센다.
 - 안 보낸 카톡: `REQUESTED` 공유 (발송 기록 '발송 전' 탭과 같은 기준). [보냈어요]나 웹훅으로 `SENT`가 되면 빠진다.
 - `oldestUnsentShare`: 공유 창을 연 시각이 가장 이른 것. 이 값으로 `POST /api/v1/shares`를 다시 호출하면 공유 창을 열 수 있다.
 - 발송 대기 정산 리포트: `GENERATED` 리포트. 종료 과외 포함, 삭제 과외 제외 (리포트 탭과 같은 범위).
