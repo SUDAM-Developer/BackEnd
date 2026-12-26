@@ -278,9 +278,13 @@ public class ScheduleService {
         return tutoringRepository.findAllByTeacherIdAndDeletedAtIsNullOrderById(teacherId);
     }
 
-    // 종료한 과외는 남은 기록 · 휴강(저장 회차)만 보인다. 종료일 뒤 회차는 계산기가 이미 만들지 않는다.
+    // 종료한 과외는 종료일까지의 기록 · 휴강(저장 회차)만 보인다. 종료 전에 미리 잡아 둔 종료일 뒤 휴강은 숨긴다.
     private static boolean isVisible(LessonSlot slot, Map<Long, Tutoring> tutoringById) {
-        return slot.isStored() || tutoringById.get(slot.tutoringId()).getStatus() == TutoringStatus.ACTIVE;
+        Tutoring tutoring = tutoringById.get(slot.tutoringId());
+        if (tutoring.getStatus() == TutoringStatus.ACTIVE) {
+            return true;
+        }
+        return slot.isStored() && !slot.date().isAfter(tutoring.getEndedAt().toLocalDate());
     }
 
     private Set<Long> recordedSessionIds(Stream<LessonSlot> slots) {
