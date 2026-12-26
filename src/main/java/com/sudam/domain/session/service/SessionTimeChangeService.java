@@ -113,17 +113,47 @@ public class SessionTimeChangeService {
     /***
      * 함수 기능: '보냈어요'를 받아 회차에 반영한다 (APPLIED). 그사이 기록 · 휴강됐거나 다른 수업과 겹치게 됐으면
      *          반영하지 않고 요청을 CANCELED로 남긴 채 409를 낸다 (그래서 이 예외로는 롤백하지 않는다).
-     *          카톡 공유 기록(TIME_CHANGE)은 보냄(선생님 확인)으로 바꾼다.
-     * @throws SessionException 요청 없음(404_2) · 이미 처리됨(409_7) · 재검사 실패(409_4 · 409_5 · 409_6)
+     *          카톡 공유 기록(TIME_CHANGE)은 보냄(선생님 확인)으로 바꾼다. 웹훅이 먼저 반영했으면 그 결과를 돌려준다.
+     * @throws SessionException 요청 없음(404_2) · 취소됨(409_7) · 재검사 실패(409_4 · 409_5 · 409_6)
      */
     @Transactional(noRollbackFor = SessionException.class)
     public TimeChangeResponse apply(Long teacherId, Long timeChangeId) {
         SessionTimeChange change = timeChangeRepository.findWithTutoringById(timeChangeId)
                 .filter(found -> found.getTutoring().getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new SessionException(SessionErrorCode.TIME_CHANGE_NOT_FOUND));
+        if (change.getStatus() == TimeChangeStatus.APPLIED) {
+            return TimeChangeResponse.from(change);
+        }
         if (!change.isRequested()) {
             throw new SessionException(SessionErrorCode.TIME_CHANGE_NOT_REQUESTED);
         }
+        applyRequested(teacherId, change);
+        log.info("[시간 변경 적용] timeChangeId={}", timeChangeId);
+        return TimeChangeResponse.from(change);
+    }
+
+    /***
+     * 함수 기능: 카카오 웹훅으로 시간 변경 카톡을 보낸 것이 확인되면 회차에 반영한다 ([보냈어요]를 누르지 않은 경우).
+     *          재검사에 걸리면 요청을 CANCELED로 남기고 예외를 내지 않는다 (웹훅 응답은 실패하면 안 된다).
+     * @param timeChangeId 공유 기록의 sourceId
+     */
+    @Transactional
+    public void applyBySent(Long timeChangeId) {
+        timeChangeRepository.findWithTutoringById(timeChangeId)
+                .filter(SessionTimeChange::isRequested)
+                .ifPresent(change -> {
+                    try {
+                        applyRequested(change.getTutoring().getTeacher().getId(), change);
+                        log.info("[시간 변경 적용] 웹훅 timeChangeId={}", timeChangeId);
+                    } catch (SessionException e) {
+                        log.warn("[시간 변경 적용] 웹훅 재검사 실패 timeChangeId={}, code={}", timeChangeId,
+                                e.getErrorCode().getCode());
+                    }
+                });
+    }
+
+    // REQUESTED 요청을 다시 검사해 회차에 반영한다. 검사에 걸리면 요청을 취소하고 예외를 다시 던진다.
+    private void applyRequested(Long teacherId, SessionTimeChange change) {
         Tutoring tutoring = tutoringRepository.findByIdForUpdate(change.getTutoring().getId())
                 .filter(found -> !found.isDeleted())
                 .orElseThrow(() -> new SessionException(SessionErrorCode.SESSION_NOT_FOUND));
@@ -148,8 +178,6 @@ public class SessionTimeChangeService {
         }
         change.apply(session, now);
         linkShareRecorder.markSentByTeacher(ShareKind.TIME_CHANGE, ShareSourceType.TIME_CHANGE, change.getId(), now);
-        log.info("[시간 변경 적용] timeChangeId={}", timeChangeId);
-        return TimeChangeResponse.from(change);
     }
 
     private Tutoring findOwnTutoring(Long teacherId, Long tutoringId) {

@@ -94,7 +94,7 @@ Content-Type: application/json
 - `Authorization`이 `KakaoAK {sudam.kakao.admin-key}`와 같아야 한다. 키 설정이 비어 있으면 모두 거절한다.
 - `REQUESTED` · `DISMISSED`(먼저 연 공유 창에서 늦게 보낸 것) → `SENT` · `sent_via = WEBHOOK` · `sent_at` · `chat_type` · `hash_chat_id`.
 - 이미 `SENT`면 상태 · `sent_via` · `sent_at`은 두고 채팅방 정보만 채운다. 카카오의 재전송(2xx가 아니면 최대 6회)에도 결과가 같다. 초대 수락 기록(`VIEWED`)은 바꾸지 않는다.
-- 정산 리포트(`SETTLEMENT_REPORT`) 공유면 그 리포트도 `SENT`로 바꾸고 붙은 청구에 `notified_at`을 남긴다 (`POST /reports/{id}/send`와 같은 처리). 리포트가 없으면 공유 기록만 바꾼다. 그사이 코멘트 확인이 풀렸으면 `409 REPORT409_2`로 응답하고 공유 기록도 바꾸지 않는다. 그 외 원인 데이터(청구 다시 안내 · 시간 변경)는 바꾸지 않는다. 그건 각자의 확인 API가 한다.
+- 정산 리포트(`SETTLEMENT_REPORT`) 공유면 그 리포트도 `SENT`로 바꾸고 붙은 청구에 `notified_at`을 남긴다 (`POST /reports/{id}/send`와 같은 처리). 리포트가 없으면 공유 기록만 바꾼다. 그사이 코멘트 확인이 풀렸으면 `409 REPORT409_2`로 응답하고 공유 기록도 바꾸지 않는다. 시간 변경(`TIME_CHANGE`) 공유면 그 요청을 회차에 반영한다 (반영 API와 같은 검사, 걸리면 요청만 `CANCELED`이고 웹훅은 200). 청구 다시 안내는 바꾸지 않는다. 그건 확인 API가 한다.
 - `shareId`가 없거나 기록이 없어도 200이다 (카카오가 재전송하지 않도록). `TEMPLATE_ID`는 저장하지 않는다.
 - 카카오 콘솔 [앱] > [웹훅] > [카카오톡 공유 웹훅]에 **POST**로 등록한다 (GET이면 값이 쿼리스트링으로 와서 `shareId`가 비어 기록되지 않는다).
 

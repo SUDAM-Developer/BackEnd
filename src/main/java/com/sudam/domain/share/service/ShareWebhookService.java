@@ -1,6 +1,7 @@
 package com.sudam.domain.share.service;
 
 import com.sudam.domain.report.service.ReportSendService;
+import com.sudam.domain.session.service.SessionTimeChangeService;
 import com.sudam.domain.share.dto.request.KakaoShareWebhookRequest;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.exception.ShareException;
@@ -25,13 +26,16 @@ public class ShareWebhookService {
 
     private final LinkShareRepository linkShareRepository;
     private final ReportSendService reportSendService;
+    private final SessionTimeChangeService timeChangeService;
     private final Clock clock;
     private final String kakaoAdminKey;
 
     public ShareWebhookService(LinkShareRepository linkShareRepository, ReportSendService reportSendService,
-                               Clock clock, @Value("${sudam.kakao.admin-key}") String kakaoAdminKey) {
+                               SessionTimeChangeService timeChangeService, Clock clock,
+                               @Value("${sudam.kakao.admin-key}") String kakaoAdminKey) {
         this.linkShareRepository = linkShareRepository;
         this.reportSendService = reportSendService;
+        this.timeChangeService = timeChangeService;
         this.clock = clock;
         this.kakaoAdminKey = kakaoAdminKey;
     }
@@ -56,6 +60,10 @@ public class ShareWebhookService {
                                 reportSendService.markSentByWebhook(share.getSourceId(), now);
                             }
                             share.markSentByWebhook(request.chatType(), request.hashChatId(), now);
+                            // 시간 변경도 보낸 것이 확인되면 회차에 반영한다 ([보냈어요]를 누르지 않아도 기록과 일정이 어긋나지 않게).
+                            if (share.getKind() == ShareKind.TIME_CHANGE) {
+                                timeChangeService.applyBySent(share.getSourceId());
+                            }
                             // 카카오가 부르는 요청이라 userId가 없어 shareId가 유일한 단서다. 채팅방 해시값은 남기지 않는다.
                             log.info("[카카오 공유 웹훅] 발송 확인 shareId={}, chatType={}", request.shareId(), request.chatType());
                         },
