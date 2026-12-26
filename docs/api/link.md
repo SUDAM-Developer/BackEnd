@@ -8,7 +8,7 @@
 
 링크 확인 (ERD 9.1.1): 토큰으로 참여자 조회 → 삭제된 참여자 · 삭제된 과외 · 탈퇴한 선생님의 과외 · 만료(`link_expires_at` 지남, 진행 중 과외는 만료 없음) · 학부모가 아님이면 모두 `PARTICIPANT404_1`. 어느 경우인지 구분해 알려 주지 않는다. 없는 토큰 반복 요청 제한은 아직 없다.
 
-첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 학생은 호칭이 없어 '{학생} 학생이 초대를 수락했어요 · 링크로 보는 중'(가안)이다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다.
+첫 입장 초대 수락 (#77): 학부모 링크 조회 API가 처음 호출되면 초대 수락으로 본다 (Hi-fi L-07 '링크를 연 순간 초대 수락'). 별도 엔드포인트 · 응답 필드는 없다. `notification_consent`가 `PENDING`일 때만 `AGREED`(+ `notification_consent_at`)로 바꾸고, 그때만 `link_shares`에 초대 수락 기록 1건(`kind = INVITE_ACCEPTED`, `channel = LINK_PAGE`, `status = VIEWED`, `sent_via = SYSTEM`)을 남기고 선생님께 웹 푸시 '{학생} {호칭}이 초대를 수락했어요 · 링크로 보는 중'을 보낸다 (#162). 학생은 호칭이 없어 '{학생} 학생이 초대를 수락했어요 · 링크로 보는 중'(가안)이다. 이미 `AGREED` · `REJECTED`면 바꾸지 않고, 동시에 열려도 기록은 1건이다. 조회가 실패(404)하면 수락도 남지 않는다. 수업 계획서 · 과외 안내 열기(`GET /api/v1/links/{token}`, 초대 카톡의 첫 링크) · 리포트 열기 · 보강 링크 열기가 모두 `ParticipantLinkService.acceptInvite`를 호출한다. 단, **만 14세 미만(현재 학년 초1~중2) 학생은 보호자 동의가 있을 때만** 수락한다 — 동의가 곧 초대 수락이라, 동의 전이거나 철회한 뒤 학생이 링크를 열어도 `PENDING` 그대로이고 기록 · 알림도 없다.
 
 ### 학부모 수업 계획서 · 과외 안내 열기 — `GET /api/v1/links/{token}` (`200`, `TUTORING200_4`)
 
@@ -86,7 +86,7 @@ L-07의 '숙제 알림 동의' 체크 (#125). 만 14세 미만(초1~중2) 학생
 
 - 학생 참여자 행에 `guardian_consent_at`(동의 시각) · `guardian_consent_by`(이 학부모)를 남긴다. 이미 동의했으면 바꾸지 않고 처음 값을 돌려준다 (멱등). 학생 행을 잠근 뒤(`SELECT … FOR UPDATE`) 읽어서 두 학부모가 동시에 눌러도 처음 동의만 남는다.
 - 동의할 수 있는 조건은 위 `homeworkConsent.visible`과 같다 (현재 학년 초1~중2 + 번호 있는 학생 참여자).
-- 만 14세 미만 학생은 **보호자 동의가 곧 초대 수락**이다 (학생에게 초대 카톡을 보내지 않는다, [share.md](./share.md) '학생 초대 조건'). 학생이 `PENDING`이면 동의와 함께 `AGREED`(+ `notification_consent_at`)가 된다. 학부모가 한 일이라 발송 기록 '초대 수락'과 선생님 알림은 남기지 않는다. 수신 거부(`REJECTED`)는 그대로 둔다. 이미 동의했지만 수락 대기로 남은 학생(이 규칙 전에 동의)도 다시 동의하면 수락된다. 학부모 본인의 초대 수락은 처리하지 않는다. 철회는 아래 '동의 철회'.
+- 만 14세 미만 학생은 **보호자 동의가 곧 초대 수락**이다 (학생에게 초대 카톡을 보내지 않는다, [share.md](./share.md) '학생 초대 조건'). 학생이 `PENDING`이면 동의와 함께 `AGREED`(+ `notification_consent_at`)가 된다. 학부모가 한 일이라 발송 기록 '초대 수락'과 선생님 알림은 남기지 않는다. 수신 거부(`REJECTED`)는 그대로 둔다. 이 규칙 전에 동의해 수락 대기로 남아 있던 학생은 마이그레이션 `V18`이 수락(`AGREED`)으로 맞췄다. 학부모 본인의 초대 수락은 처리하지 않는다. 철회는 아래 '동의 철회'.
 - 동의하면 L-07의 `homeworkConsent.agreed`가 `true`, 학생 상세의 학생 `receiveStatus`가 '자녀 동의 대기'에서 '링크로 보는 중'(`LINK`)으로 바뀌고, 학생에게 숙제 카톡(`HOMEWORK`)을 보낼 수 있다 ([share.md](./share.md) '학생 숙제 조건').
 
 | 상황 | HTTP | code |
