@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -50,6 +51,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SessionRecordLinkService 수업 근황 · 다음 숙제 링크")
@@ -200,6 +202,30 @@ class SessionRecordLinkServiceTest {
         assertThat(response.nextHomework()).isEqualTo("7강 예습");
         then(participantLinkService).should().acceptInvite(student);
         then(linkShareRecorder).should().markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 32L, NOW);
+    }
+
+    @Test
+    @DisplayName("열람 기록(link_shares)을 초대 수락(participants)보다 먼저 저장한다 (공유 만들기와 잠금 순서가 반대면 교착이 난다)")
+    void 잠금_순서() {
+        // given
+        Participant student = withId(Participant.createStudent(tutoring, "01000000003"), 32L);
+        given(participantLinkService.resolveStudent(STUDENT_TOKEN)).willReturn(student);
+        givenRecord(session(SESSION_ID, DATE), "7강 예습");
+        given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy(8)));
+
+        // when
+        service.getLessonUpdate(PARENT_TOKEN, SESSION_ID);
+        service.getHomework(PARENT_TOKEN, SESSION_ID);
+        service.getHomeworkForStudent(STUDENT_TOKEN, SESSION_ID);
+
+        // then
+        InOrder order = inOrder(linkShareRecorder, participantLinkService);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.LESSON_UPDATE, SESSION_ID, 31L, NOW);
+        then(participantLinkService).should(order).acceptInvite(parent);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 31L, NOW);
+        then(participantLinkService).should(order).acceptInvite(parent);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 32L, NOW);
+        then(participantLinkService).should(order).acceptInvite(student);
     }
 
     private void givenRecord(Session session, String nextHomework) {

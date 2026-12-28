@@ -64,13 +64,12 @@ public class SessionRecordLinkService {
      */
     @Transactional
     public ParentLessonUpdateResponse getLessonUpdate(String linkToken, Long sessionId) {
-        // 학부모 링크 확인 및 첫 입장 초대 수락
+        // 학부모 링크와 과외의 기록한 회차인지 확인, 열람 기록 및 첫 입장 초대 수락
         Participant parent = participantLinkService.resolveParent(linkToken);
-        participantLinkService.acceptInvite(parent);
-
-        // 과외의 기록한 회차인지 확인 및 지난 근황 3개 조회
         SessionRecord record = findRecord(parent.getTutoring(), sessionId);
-        markViewed(ShareKind.LESSON_UPDATE, sessionId, parent);
+        markViewedAndAcceptInvite(ShareKind.LESSON_UPDATE, sessionId, parent);
+
+        // 지난 근황 3개 조회
         Session session = record.getSession();
         Tutoring tutoring = session.getTutoring();
         List<SessionRecord> recent = sessionRecordRepository.findRecentBefore(tutoring.getId(),
@@ -114,11 +113,9 @@ public class SessionRecordLinkService {
      */
     @Transactional
     public SessionHomeworkResponse getHomework(String linkToken, Long sessionId) {
-        // 학부모 링크 확인 및 첫 입장 시 초대 수락
         Participant parent = participantLinkService.resolveParent(linkToken);
-        participantLinkService.acceptInvite(parent);
         SessionRecord record = findRecord(parent.getTutoring(), sessionId);
-        markViewed(ShareKind.HOMEWORK, sessionId, parent);
+        markViewedAndAcceptInvite(ShareKind.HOMEWORK, sessionId, parent);
         return homeworkOf(record);
     }
 
@@ -134,15 +131,16 @@ public class SessionRecordLinkService {
     @Transactional
     public SessionHomeworkResponse getHomeworkForStudent(String linkToken, Long sessionId) {
         Participant student = participantLinkService.resolveStudent(linkToken);
-        participantLinkService.acceptInvite(student);
         SessionRecord record = findRecord(student.getTutoring(), sessionId);
-        markViewed(ShareKind.HOMEWORK, sessionId, student);
+        markViewedAndAcceptInvite(ShareKind.HOMEWORK, sessionId, student);
         return homeworkOf(record);
     }
 
-    // 이 사람에게 보낸 그 회차 카톡을 발송 기록 '확인함'으로 만든다.
-    private void markViewed(ShareKind kind, Long sessionId, Participant viewer) {
+    // 이 사람에게 보낸 그 회차 카톡을 발송 기록 '확인함'으로 만들고, 링크를 처음 연 것이면 초대를 수락한다.
+    // 공유 만들기(ShareService)가 link_shares → participants 순서로 잠그므로 같은 순서를 지킨다. 바꾸면 동시에 보낼 때 교착이 난다.
+    private void markViewedAndAcceptInvite(ShareKind kind, Long sessionId, Participant viewer) {
         linkShareRecorder.markSessionViewed(kind, sessionId, viewer.getId(), LocalDateTime.now(clock));
+        participantLinkService.acceptInvite(viewer);
     }
 
     // 링크의 과외에서 기록한 회차의 기록.
