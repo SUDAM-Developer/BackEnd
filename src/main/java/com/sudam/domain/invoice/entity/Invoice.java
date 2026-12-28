@@ -35,6 +35,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -371,6 +372,19 @@ public class Invoice extends BaseTimeEntity {
 
     public List<InvoiceAmountAdjustment> getAdjustments() {
         return Collections.unmodifiableList(adjustments);
+    }
+
+    /***
+     * 함수 기능: 마지막 금액 수정 사유를 꺼낸다 (교육비 카드 '금액 수정 사유').
+     *          저장 순서(id)대로 세우고, 저장 전 행(id NULL)은 뒤로 보내 같으면 추가한 순서를 지킨다.
+     * @return 마지막 수정 사유. 고친 적 없으면 빈 값
+     */
+    public Optional<String> lastAdjustmentReason() {
+        return adjustments.stream()
+                .sorted(Comparator.comparing(InvoiceAmountAdjustment::getId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .reduce((earlier, later) -> later)
+                .map(InvoiceAmountAdjustment::getReason);
     }
 
     // 취소되지 않은 입금의 합계.

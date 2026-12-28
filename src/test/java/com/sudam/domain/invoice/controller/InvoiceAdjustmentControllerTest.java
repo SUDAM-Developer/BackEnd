@@ -86,12 +86,12 @@ class InvoiceAdjustmentControllerTest {
     }
 
     @Test
-    @DisplayName("교육비 수정은 200 · INVOICE200_3과 교육비 안내 14개 필드를 돌려준다")
+    @DisplayName("교육비 수정은 200 · INVOICE200_3과 수정 사유가 담긴 교육비 안내를 돌려준다")
     void 수정_성공() throws Exception {
         // given
         given(reportInvoiceService.adjustAmount(eq(TEACHER_ID), eq(301L), any(AdjustInvoiceAmountRequest.class)))
                 .willReturn(new ReportInvoiceResponse(301L, PaymentTiming.PREPAID, 8, LocalDate.of(2026, 9, 14),
-                        45_000, 0, 0, 360_000, 375_000, 0, 8, "004", "국민은행", "12345601401492", "1492", "한서윤"));
+                        45_000, 0, 0, 360_000, 375_000, "교재비 15,000원 추가", 0, 8, "004", "국민은행", "12345601401492", "1492", "한서윤"));
 
         // when & then
         mockMvc.perform(post(URL).with(teacher())
@@ -110,6 +110,7 @@ class InvoiceAdjustmentControllerTest {
                 .andExpect(jsonPath("$.result.deductionAmount").value(0))
                 .andExpect(jsonPath("$.result.calculatedAmount").value(360_000))
                 .andExpect(jsonPath("$.result.amount").value(375_000))
+                .andExpect(jsonPath("$.result.adjustmentReason").value("교재비 15,000원 추가"))
                 .andExpect(jsonPath("$.result.recognizedCount").value(8))
                 .andExpect(jsonPath("$.result.bankCode").value("004"))
                 .andExpect(jsonPath("$.result.bankName").value("국민은행"))

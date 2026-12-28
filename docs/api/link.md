@@ -153,7 +153,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 ```
 
 - `report`: 선생님 `GET /reports/{reportId}`와 같은 형식이고 `parents`는 `[]`.
-- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 학부모가 리포트 화면에서 바로 입금할 수 있게 **전체 계좌번호**(`accountNumber`, 숫자만)를 담는다(피그마 L-04, #108 리뷰 결정). `accountLast4`도 그대로 준다. 함께 보낸 청구가 없으면 `null`.
+- `invoice`: 리포트와 함께 보낸 교육비 안내(취소되지 않은 청구). 선생님 `GET /reports/{reportId}/invoice`와 같은 형식이다. 학부모가 리포트 화면에서 바로 입금할 수 있게 **전체 계좌번호**(`accountNumber`, 숫자만)를 담는다(피그마 L-04, #108 리뷰 결정). `accountLast4`도 그대로 준다. 금액을 고쳤으면 마지막 사유(`adjustmentReason`)도 담긴다 (#239). 함께 보낸 청구가 없으면 `null`.
 - 응답은 DTO로만 만든다. 코멘트 출처 · 확인 시각 · 발송 방법 같은 선생님용 값은 담지 않는다.
 
 | 상황 | HTTP | code |
@@ -199,7 +199,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 
 - 정산 리포트와 함께 보낼 청구(`report_id` 있음)는 그 리포트를 보낸(SENT) 뒤에만 열린다. 보내기 전에는 선생님이 금액을 고칠 수 있어서다. 리포트 없이 만든 청구(선불 첫 청구 등)는 바로 열린다.
 - [입금했어요] 버튼은 `status`가 `PENDING` · `PARTIAL`일 때만 보인다.
-- 계산 근거는 L-04 설명대로 정산 단위(`settlementSessionCount` · `paymentTiming`)와 조정 사유(`adjustmentReason`)다. 회당 단가 · 인정 회차 · 휴강은 선생님 리포트 교육비(`GET /reports/{reportId}/invoice`)와 학부모 리포트의 `invoice`에 있다.
+- 계산 근거는 L-04 설명대로 정산 단위(`settlementSessionCount` · `paymentTiming`)와 조정 사유(`adjustmentReason`)다. 회당 단가 · 인정 회차 · 휴강은 선생님 리포트 교육비(`GET /reports/{reportId}/invoice`)와 학부모 리포트의 `invoice`에 있다. 조정 사유는 세 응답 모두 같은 값이다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |

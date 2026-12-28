@@ -1,13 +1,11 @@
 package com.sudam.domain.invoice.dto.response;
 
 import com.sudam.domain.invoice.entity.Invoice;
-import com.sudam.domain.invoice.entity.InvoiceAmountAdjustment;
 import com.sudam.domain.invoice.enums.InvoiceStatus;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
 
 /**
  * 학부모가 카카오톡 교육비 링크로 여는 교육비 카드 (Hi-fi L-04 교육비 블록).
@@ -56,17 +54,10 @@ public record ParentInvoiceResponse(
      * @return 교육비 카드
      */
     public static ParentInvoiceResponse of(Invoice invoice, Tutoring tutoring, int previousUnpaidAmount) {
-        // 저장 순서(id)대로 세워 마지막 수정 사유를 고른다. 저장 전 행(id NULL)은 뒤로 가고, 같으면 추가한 순서를 지킨다.
-        String adjustmentReason = invoice.getAdjustments().stream()
-                .sorted(Comparator.comparing(InvoiceAmountAdjustment::getId,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .reduce((earlier, later) -> later)
-                .map(InvoiceAmountAdjustment::getReason)
-                .orElse(null);
         return new ParentInvoiceResponse(invoice.getId(), invoice.displayName(), tutoring.getStudentName(),
                 tutoring.getTeacher().getName(), invoice.getAmount(), invoice.getPaymentTiming(),
-                invoice.getSettlementSessionCnt(), adjustmentReason, invoice.getStatus(), invoice.paidAmount(),
-                invoice.balance(), previousUnpaidAmount, invoice.getConfirmRequestedAt(),
+                invoice.getSettlementSessionCnt(), invoice.lastAdjustmentReason().orElse(null), invoice.getStatus(),
+                invoice.paidAmount(), invoice.balance(), previousUnpaidAmount, invoice.getConfirmRequestedAt(),
                 new Account(invoice.getBankCode(), invoice.getBankName(), invoice.getAccountNumber(),
                         invoice.getAccountHolder()));
     }
