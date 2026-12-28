@@ -127,7 +127,7 @@ class WithdrawalPurgeRepositoryTest {
         report.applyAiDraft("서아가 이번 달 많이 늘었어요.",
                 List.of(new SoftenedSentence("단어를 자꾸 까먹음", "서아가 이번 달 많이 늘었어요.")), NOW);
         em.persist(report);
-        TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY,
+        TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY, null,
                 DAY.plusDays(5), "서아 생일", false));
         return new Seed(teacher, tutoring, parent, session, record, progress, report, event);
     }

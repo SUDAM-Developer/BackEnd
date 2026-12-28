@@ -79,7 +79,7 @@ class TeacherEventServiceTest {
     }
 
     private static TeacherEventRequest request(Long tutoringId, boolean share) {
-        return new TeacherEventRequest(EventCategory.EXAM, tutoringId, DATE, "  기말고사 · 수학 ", share);
+        return new TeacherEventRequest(EventCategory.EXAM, null, tutoringId, DATE, "  기말고사 · 수학 ", share);
     }
 
     private Participant parent() {
@@ -105,7 +105,7 @@ class TeacherEventServiceTest {
 
         // when
         TeacherEventResponse response = service.create(TEACHER_ID,
-                new TeacherEventRequest(EventCategory.ETC, null, DATE, "   ", false));
+                new TeacherEventRequest(EventCategory.ETC, null, null, DATE, "   ", false));
 
         // then
         assertThat(response.eventId()).isEqualTo(70L);
@@ -113,6 +113,57 @@ class TeacherEventServiceTest {
         assertThat(response.tutoringId()).isNull();
         assertThat(response.memo()).isNull();
         then(linkShareRepository).should(never()).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("'기타'에 직접 입력한 내용은 다듬어 메모와 따로 저장하고 카드 제목으로 준다")
+    void 기타_직접_입력() {
+        // given
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenSaveReturnsWithId();
+
+        // when
+        TeacherEventResponse response = service.create(TEACHER_ID,
+                new TeacherEventRequest(EventCategory.ETC, " 학부모 면담 ", null, DATE, "성적표 챙기기", false));
+
+        // then
+        assertThat(response.category()).isEqualTo(EventCategory.ETC);
+        assertThat(response.categoryOther()).isEqualTo("학부모 면담");
+        assertThat(response.categoryName()).isEqualTo("학부모 면담");
+        assertThat(response.memo()).isEqualTo("성적표 챙기기");
+    }
+
+    @Test
+    @DisplayName("'기타' 내용이 공백뿐이면 쓰지 않은 것으로 보고 종류 이름은 '기타'다")
+    void 기타_공백() {
+        // given
+        given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
+        givenSaveReturnsWithId();
+
+        // when
+        TeacherEventResponse response = service.create(TEACHER_ID,
+                new TeacherEventRequest(EventCategory.ETC, "   ", null, DATE, null, false));
+
+        // then
+        assertThat(response.categoryOther()).isNull();
+        assertThat(response.categoryName()).isEqualTo("기타");
+    }
+
+    @Test
+    @DisplayName("종류를 '기타'에서 다른 것으로 바꾸면 함께 온 '기타' 내용도 저장하지 않는다")
+    void 기타에서_다른_종류로() {
+        // given
+        TeacherEvent event = TeacherEvent.create(teacher, null, EventCategory.ETC, "학부모 면담", DATE, null, false);
+        given(eventRepository.findById(70L)).willReturn(Optional.of(event));
+
+        // when
+        TeacherEventResponse response = service.update(TEACHER_ID, 70L,
+                new TeacherEventRequest(EventCategory.CONSULT, "학부모 면담", null, DATE, null, false));
+
+        // then
+        assertThat(event.getCategoryOther()).isNull();
+        assertThat(response.categoryOther()).isNull();
+        assertThat(response.categoryName()).isEqualTo("상담");
     }
 
     @Test
@@ -184,7 +235,7 @@ class TeacherEventServiceTest {
     @DisplayName("같은 학생에게 이미 공유 중인 일정을 고치면 발송 기록을 다시 남기지 않는다")
     void 공유_중_수정() {
         // given
-        TeacherEvent event = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, DATE, null, true);
+        TeacherEvent event = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, DATE, null, true);
         given(eventRepository.findById(70L)).willReturn(Optional.of(event));
         given(tutoringRepository.findById(SEOA_ID)).willReturn(Optional.of(seoa));
         // 기록을 다시 만들지 않으니 학부모의 과외는 읽히지 않는다.
@@ -192,7 +243,7 @@ class TeacherEventServiceTest {
 
         // when
         TeacherEventResponse response = service.update(TEACHER_ID, 70L,
-                new TeacherEventRequest(EventCategory.CONSULT, SEOA_ID, DATE.plusDays(1), null, true));
+                new TeacherEventRequest(EventCategory.CONSULT, null, SEOA_ID, DATE.plusDays(1), null, true));
 
         // then
         assertThat(response.category()).isEqualTo(EventCategory.CONSULT);
@@ -204,7 +255,7 @@ class TeacherEventServiceTest {
     @DisplayName("공유가 새로 켜지면 발송 기록을 남긴다")
     void 공유_새로_켬() {
         // given
-        TeacherEvent event = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, DATE, null, false);
+        TeacherEvent event = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, DATE, null, false);
         given(eventRepository.findById(70L)).willReturn(Optional.of(event));
         given(tutoringRepository.findById(SEOA_ID)).willReturn(Optional.of(seoa));
         List<Participant> parents = List.of(parent());
@@ -221,9 +272,9 @@ class TeacherEventServiceTest {
     @DisplayName("남의 일정이거나 지운 일정은 SCHEDULE404_2")
     void 일정_없음() {
         // given
-        TeacherEvent others = TeacherEvent.create(PaymentFixtures.teacher(2L, "김하늘"), null, EventCategory.ETC, DATE,
+        TeacherEvent others = TeacherEvent.create(PaymentFixtures.teacher(2L, "김하늘"), null, EventCategory.ETC, null, DATE,
                 null, false);
-        TeacherEvent deleted = TeacherEvent.create(teacher, null, EventCategory.ETC, DATE, null, false);
+        TeacherEvent deleted = TeacherEvent.create(teacher, null, EventCategory.ETC, null, DATE, null, false);
         deleted.delete(NOW);
         given(eventRepository.findById(71L)).willReturn(Optional.of(others));
         given(eventRepository.findById(72L)).willReturn(Optional.of(deleted));
@@ -239,7 +290,7 @@ class TeacherEventServiceTest {
     @DisplayName("삭제하면 지운 시각을 남긴다")
     void 삭제() {
         // given
-        TeacherEvent event = TeacherEvent.create(teacher, null, EventCategory.ETC, DATE, null, false);
+        TeacherEvent event = TeacherEvent.create(teacher, null, EventCategory.ETC, null, DATE, null, false);
         given(eventRepository.findById(70L)).willReturn(Optional.of(event));
 
         // when

@@ -627,7 +627,7 @@ class ParentTutoringServiceTest {
     }
 
     private TeacherEvent event(EventCategory category, LocalDate date) {
-        return TeacherEvent.create(tutoring.getTeacher(), tutoring, category, date, "비공개 메모", true);
+        return TeacherEvent.create(tutoring.getTeacher(), tutoring, category, null, date, "비공개 메모", true);
     }
 
     private LessonSlot slot(LocalDate date, int startHour, SessionStatus status) {

@@ -1,5 +1,6 @@
 package com.sudam.domain.schedule.controller;
 
+import com.sudam.domain.schedule.dto.request.TeacherEventRequest;
 import com.sudam.domain.schedule.dto.response.CalendarSubscriptionResponse;
 import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
 import com.sudam.domain.schedule.enums.EventCategory;
@@ -64,7 +65,7 @@ class TeacherEventControllerTest {
     @MockitoBean private CalendarFeedService calendarFeedService;
 
     private static TeacherEventResponse response() {
-        return new TeacherEventResponse(70L, EventCategory.EXAM, "학교 시험", 31L, "윤서아",
+        return new TeacherEventResponse(70L, EventCategory.EXAM, null, "학교 시험", 31L, "윤서아",
                 LocalDate.of(2026, 12, 18), "기말고사", true);
     }
 
@@ -103,6 +104,27 @@ class TeacherEventControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.result.date").exists());
         then(teacherEventService).should(never()).create(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("'기타' 내용은 20자까지 받고 21자면 400이다")
+    void 기타_글자_수() throws Exception {
+        // given
+        String etc = "{ \"category\": \"ETC\", \"categoryOther\": \"%s\", \"date\": \"2026-12-18\", \"shareWithParent\": false }";
+        TeacherEventRequest max = new TeacherEventRequest(EventCategory.ETC, "가".repeat(20), null,
+                LocalDate.of(2026, 12, 18), null, false);
+        given(teacherEventService.create(TEACHER_ID, max)).willReturn(new TeacherEventResponse(71L,
+                EventCategory.ETC, "가".repeat(20), "가".repeat(20), null, null, LocalDate.of(2026, 12, 18), null, false));
+
+        // when & then
+        mockMvc.perform(post("/api/v1/events").contentType(MediaType.APPLICATION_JSON)
+                        .content(etc.formatted("가".repeat(20))).with(teacher()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.result.categoryOther").value("가".repeat(20)));
+        mockMvc.perform(post("/api/v1/events").contentType(MediaType.APPLICATION_JSON)
+                        .content(etc.formatted("가".repeat(21))).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.categoryOther").exists());
     }
 
     @Test

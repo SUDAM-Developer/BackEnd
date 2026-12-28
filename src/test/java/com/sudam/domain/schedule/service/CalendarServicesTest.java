@@ -267,11 +267,14 @@ class CalendarServicesTest {
                             SessionStatus.CANCELED),
                     slot(302L, null, TODAY.plusDays(9), LocalTime.of(17, 0), LocalTime.of(18, 0), SessionType.MAKEUP,
                             SessionStatus.SCHEDULED)));
-            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, TODAY.plusDays(3),
+            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, TODAY.plusDays(3),
                     "비밀 메모", true);
             ReflectionTestUtils.setField(exam, "id", 70L);
+            TeacherEvent etc = TeacherEvent.create(teacher, seoa, EventCategory.ETC, "비밀 기타", TODAY.plusDays(4),
+                    null, true);
+            ReflectionTestUtils.setField(etc, "id", 71L);
             given(eventRepository.findActiveIn(TEACHER_ID, TODAY.minusWeeks(4), TODAY.plusWeeks(8), null))
-                    .willReturn(List.of(exam));
+                    .willReturn(List.of(exam, etc));
 
             // when
             String ics = service.feed("tok");
@@ -290,8 +293,9 @@ class CalendarServicesTest {
                     "UID:event-70@sudam.app",
                     "DTSTART;VALUE=DATE:20261217",
                     "DTEND;VALUE=DATE:20261218",
-                    "SUMMARY:학교 시험 · 서아");
-            assertThat(ics).doesNotContain("비밀 메모").doesNotContain("윤서아");
+                    "SUMMARY:학교 시험 · 서아",
+                    "SUMMARY:기타 · 서아");
+            assertThat(ics).doesNotContain("비밀 메모").doesNotContain("비밀 기타").doesNotContain("윤서아");
             assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
         }
 
@@ -309,11 +313,14 @@ class CalendarServicesTest {
                             SessionType.REGULAR, SessionStatus.CANCELED),
                     slot(302L, null, TODAY.plusDays(9), LocalTime.of(17, 0), LocalTime.of(18, 0), SessionType.MAKEUP,
                             SessionStatus.SCHEDULED)));
-            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, TODAY.plusDays(3),
+            TeacherEvent exam = TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, TODAY.plusDays(3),
                     "비밀 메모", true);
             ReflectionTestUtils.setField(exam, "id", 70L);
+            TeacherEvent etc = TeacherEvent.create(teacher, seoa, EventCategory.ETC, "비밀 기타", TODAY.plusDays(4),
+                    null, true);
+            ReflectionTestUtils.setField(etc, "id", 71L);
             given(eventRepository.findSharedIn(31L, TODAY.minusWeeks(4), TODAY.plusWeeks(8)))
-                    .willReturn(List.of(exam));
+                    .willReturn(List.of(exam, etc));
 
             // when
             String ics = service.feed("ptok");
@@ -326,8 +333,10 @@ class CalendarServicesTest {
                     "SUMMARY:[보강] 서아 영어 수업",
                     "UID:event-70@sudam.app",
                     "DTSTART;VALUE=DATE:20261217",
-                    "SUMMARY:학교 시험 · 서아");
-            assertThat(ics).doesNotContain("(수담)").doesNotContain("윤서아").doesNotContain("비밀 메모");
+                    "SUMMARY:학교 시험 · 서아",
+                    "SUMMARY:기타 · 서아");
+            assertThat(ics).doesNotContain("(수담)").doesNotContain("윤서아").doesNotContain("비밀 메모")
+                    .doesNotContain("비밀 기타");
             assertThat(subscription.getLastFetchedAt()).isEqualTo(NOW);
             then(tutoringRepository).shouldHaveNoInteractions();
             then(eventRepository).should(never()).findActiveIn(any(), any(), any(), any());
@@ -347,7 +356,7 @@ class CalendarServicesTest {
                             SessionType.REGULAR, SessionStatus.COMPLETED),
                     slot(303L, null, TODAY, LocalTime.of(18, 0), LocalTime.of(19, 0), SessionType.MAKEUP,
                             SessionStatus.SCHEDULED)));
-            TeacherEvent past = TeacherEvent.create(teacher, seoa, EventCategory.CONSULT, TODAY.minusDays(2), null,
+            TeacherEvent past = TeacherEvent.create(teacher, seoa, EventCategory.CONSULT, null, TODAY.minusDays(2), null,
                     true);
             ReflectionTestUtils.setField(past, "id", 71L);
             given(eventRepository.findSharedIn(31L, TODAY.minusWeeks(4), TODAY)).willReturn(List.of(past));
