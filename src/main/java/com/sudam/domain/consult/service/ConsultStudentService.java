@@ -12,6 +12,7 @@ import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
 import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 첫 과외 준비 ② '학생 정보 넣기' (11.3.1 T-26). [커리큘럼 초안 받기]는 이 저장(이미 있으면 수정) 뒤에 커리큘럼 초안을 부른다.
@@ -80,6 +82,9 @@ public class ConsultStudentService {
                 consultStudent.getGradeSchoolYear(), today);
         PeriodChoice period = PeriodChoice.fromLabel(consultStudent.getPeriodLabel());
         FrequencyChoice frequency = FrequencyChoice.fromLabel(consultStudent.getFrequencyLabel());
+        List<ConsultStudentResponse.Choice> goals = consultStudent.getGoals().stream()
+                .map(goal -> choice(goal.code().name(), goal.other(), goal.code().getLabel()))
+                .toList();
 
         return new ConsultStudentResponse(
                 consultStudent.getId(),
@@ -93,8 +98,8 @@ public class ConsultStudentService {
                         ? consultStudent.getSubjectOther() : consultStudent.getSubject().getName(),
                 choice(consultStudent.getCurrentLevel().name(), consultStudent.getCurrentLevelOther(),
                         consultStudent.getCurrentLevel().getLabel()),
-                choice(consultStudent.getGoal().name(), consultStudent.getGoalOther(),
-                        consultStudent.getGoal().getLabel()),
+                goals,
+                goals.getFirst(),
                 consultStudent.getUpcomingExam(),
                 labelChoice(period.name(), period == PeriodChoice.OTHER, consultStudent.getPeriodLabel()),
                 labelChoice(frequency.name(), frequency == FrequencyChoice.OTHER, consultStudent.getFrequencyLabel()),
@@ -154,7 +159,6 @@ public class ConsultStudentService {
         IntroChoice<PeriodChoice> period = request.period().toChoice();
         IntroChoice<FrequencyChoice> frequency = request.frequency().toChoice();
         IntroChoice<?> currentLevel = request.currentLevel().toChoice();
-        IntroChoice<?> goal = request.goal().toChoice();
         boolean otherGrade = request.gradeLevel() == OTHER_GRADE;
         boolean otherSubject = request.subject() == Subject.OTHER;
 
@@ -167,8 +171,7 @@ public class ConsultStudentService {
                 .subjectOther(otherSubject ? request.subjectOther().strip() : null)
                 .currentLevel(request.currentLevel().code())
                 .currentLevelOther(currentLevel.other())
-                .goal(request.goal().code())
-                .goalOther(goal.other())
+                .goals(request.goals().stream().map(IntroChoiceRequest::toChoice).toList())
                 .upcomingExam(blankToNull(request.upcomingExam()))
                 .periodLabel(period.other() != null ? period.other() : period.code().getLabel())
                 .periodWeeks(ConsultPlanCalculator.periodWeeks(period.code(), period.other()))

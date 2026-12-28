@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 커리큘럼 생성의 DB 단계 (시작 · 끝 · 실패). 각각 짧은 트랜잭션이다.
@@ -137,8 +138,10 @@ public class CurriculumGenerationStore {
                 student.getSubject() == Subject.OTHER ? student.getSubjectOther() : student.getSubject().getName(),
                 student.getCurrentLevelOther() != null ? student.getCurrentLevelOther()
                         : student.getCurrentLevel().getLabel(),
-                student.getGoal(),
-                student.getGoalOther() != null ? student.getGoalOther() : student.getGoal().getLabel(),
+                student.getGoals().getFirst().code(),
+                student.getGoals().stream()
+                        .map(goal -> goal.other() != null ? goal.other() : goal.code().getLabel())
+                        .collect(Collectors.joining(" · ")),
                 student.getUpcomingExam(),
                 student.getPeriodWeeks(),
                 student.getLessonsPerWeek(),

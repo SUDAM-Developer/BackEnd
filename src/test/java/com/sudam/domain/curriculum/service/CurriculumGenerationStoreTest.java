@@ -1,6 +1,7 @@
 package com.sudam.domain.curriculum.service;
 
 import com.sudam.domain.consult.entity.ConsultStudent;
+import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.CurriculumFixtures;
@@ -9,6 +10,7 @@ import com.sudam.domain.curriculum.entity.Curriculum;
 import com.sudam.domain.curriculum.enums.CurriculumAiStatus;
 import com.sudam.domain.curriculum.exception.CurriculumException;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.payment.entity.CurriculumPass;
 import com.sudam.domain.payment.enums.CurriculumPassState;
@@ -30,6 +32,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -200,6 +203,22 @@ class CurriculumGenerationStoreTest {
 
         // when & then (예외 없음)
         assertThat(store.start(TEACHER_ID, CONSULT_ID).curriculumId()).isEqualTo(CURRICULUM_ID);
+    }
+
+    @Test
+    @DisplayName("목표를 여러 개 고르면 먼저 고른 목표가 기본 틀 기준이고, 목표 글에는 모두 들어간다")
+    void 목표_복수() {
+        // given
+        ReflectionTestUtils.setField(student, "goals", List.of(new IntroChoice<>(ConsultGoal.SUNEUNG, null),
+                new IntroChoice<>(ConsultGoal.OTHER, "논술"), new IntroChoice<>(ConsultGoal.BASICS, null)));
+
+        // when
+        CurriculumInput input = CurriculumGenerationStore.inputOf(student, NOW.toLocalDate());
+
+        // then
+        assertThat(input.goal()).isEqualTo(ConsultGoal.SUNEUNG);
+        assertThat(input.goalLabel()).isEqualTo("수능 대비 · 논술 · 기초 다지기");
+        assertThat(CurriculumRule.goalLine(input)).endsWith("수능 대비 · 논술 · 기초 다지기");
     }
 
     @Test
