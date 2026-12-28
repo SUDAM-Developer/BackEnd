@@ -23,7 +23,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 선생님 일정 (ERD teacher_events, 5.1.3). 제목 없이 종류 · 날짜 · 학생 · 메모 · 공유 여부만 둔다.
+ * 선생님 일정 (ERD teacher_events, 5.1.3). 제목 없이 종류(기타는 직접 입력) · 날짜 · 학생 · 메모 · 공유 여부만 둔다.
  * 회차 · 정산에는 영향이 없고, 삭제하면 달력 · 캘린더 피드 · 학부모 링크에서 사라진다.
  */
 @Entity
@@ -49,6 +49,10 @@ public class TeacherEvent extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private EventCategory category;
 
+    // '기타' 직접 입력 (#236). 다른 종류이거나 쓰지 않았으면 null. 선생님만 보고, 학부모 링크 · 캘린더 피드에는 보내지 않는다.
+    @Column(length = 20)
+    private String categoryOther;
+
     @Column(nullable = false)
     private LocalDate eventDate;
 
@@ -66,19 +70,21 @@ public class TeacherEvent extends BaseTimeEntity {
     }
 
     public static TeacherEvent create(TeacherProfile teacher, Tutoring tutoring, EventCategory category,
-                                      LocalDate eventDate, String memo, boolean shareWithParent) {
+                                      String categoryOther, LocalDate eventDate, String memo,
+                                      boolean shareWithParent) {
         TeacherEvent event = new TeacherEvent(teacher);
-        event.update(tutoring, category, eventDate, memo, shareWithParent);
+        event.update(tutoring, category, categoryOther, eventDate, memo, shareWithParent);
         return event;
     }
 
     /***
      * 함수 기능: 일정 내용을 통째로 바꾼다 (수정 시트는 모든 값을 다시 보낸다).
      */
-    public void update(Tutoring tutoring, EventCategory category, LocalDate eventDate, String memo,
-                       boolean shareWithParent) {
+    public void update(Tutoring tutoring, EventCategory category, String categoryOther, LocalDate eventDate,
+                       String memo, boolean shareWithParent) {
         this.tutoring = tutoring;
         this.category = category;
+        this.categoryOther = categoryOther;
         this.eventDate = eventDate;
         this.memo = memo;
         this.shareWithParent = shareWithParent;

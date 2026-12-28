@@ -62,16 +62,16 @@ class ScheduleTablesRepositoryTest {
     @DisplayName("기간 안의 지우지 않은 일정을 날짜 → 등록순으로, 과외를 고르면 그 과외 일정만 준다")
     void 기간_조회() {
         // given
-        TeacherEvent consult = eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.CONSULT, DAY,
+        TeacherEvent consult = eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.CONSULT, null, DAY,
                 null, false));
-        TeacherEvent exam = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, DAY,
+        TeacherEvent exam = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, DAY,
                 "기말고사", true));
-        TeacherEvent earlier = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.BIRTHDAY,
+        TeacherEvent earlier = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.BIRTHDAY, null,
                 DAY.minusDays(1), null, false));
-        TeacherEvent deleted = eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.ETC, DAY,
+        TeacherEvent deleted = eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.ETC, null, DAY,
                 null, false));
         deleted.delete(NOW);
-        eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.ETC, DAY.plusDays(30), null, false));
+        eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.ETC, null, DAY.plusDays(30), null, false));
         em.flush();
         em.clear();
 
@@ -86,21 +86,38 @@ class ScheduleTablesRepositoryTest {
     }
 
     @Test
+    @DisplayName("'기타' 직접 입력 20자를 메모와 따로 저장하고 그대로 읽는다")
+    void 기타_저장() {
+        // given
+        TeacherEvent event = eventRepository.save(TeacherEvent.create(teacher, null, EventCategory.ETC,
+                "가".repeat(20), DAY, "메모", false));
+        em.flush();
+        em.clear();
+
+        // when
+        TeacherEvent found = eventRepository.findById(event.getId()).orElseThrow();
+
+        // then
+        assertThat(found.getCategoryOther()).isEqualTo("가".repeat(20));
+        assertThat(found.getMemo()).isEqualTo("메모");
+    }
+
+    @Test
     @DisplayName("공유 일정은 그 과외의 공유를 켠 · 지우지 않은 일정만 기간 안에서 날짜 → 등록순으로 준다")
     void 공유_일정_조회() {
         // given
         Tutoring other = em.persist(Tutoring.builder().teacher(teacher).subjects(List.of(Subject.MATH))
                 .studentName("김하준").gradeLevel(9).gradeSchoolYear(2026).build());
-        TeacherEvent consult = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.CONSULT, DAY,
+        TeacherEvent consult = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.CONSULT, null, DAY,
                 null, true));
-        TeacherEvent exam = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM,
+        TeacherEvent exam = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null,
                 DAY.minusDays(2), "기말고사", true));
-        eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.BIRTHDAY, DAY, null, false));
-        TeacherEvent deleted = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, DAY,
+        eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.BIRTHDAY, null, DAY, null, false));
+        TeacherEvent deleted = eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, DAY,
                 null, true));
         deleted.delete(NOW);
-        eventRepository.save(TeacherEvent.create(teacher, other, EventCategory.EXAM, DAY, null, true));
-        eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, DAY.plusDays(1), null, true));
+        eventRepository.save(TeacherEvent.create(teacher, other, EventCategory.EXAM, null, DAY, null, true));
+        eventRepository.save(TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, DAY.plusDays(1), null, true));
         em.flush();
         em.clear();
 

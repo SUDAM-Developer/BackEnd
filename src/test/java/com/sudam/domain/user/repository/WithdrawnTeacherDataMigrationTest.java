@@ -140,7 +140,7 @@ class WithdrawnTeacherDataMigrationTest {
                 .targetCount(8).canceledCount(0).understandingHigh(8).build();
         report.applyAiDraft("서아가 늘었어요.", List.of(new SoftenedSentence("단어를 자꾸 까먹음", "서아가 늘었어요.")), NOW);
         em.persist(report);
-        TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY,
+        TeacherEvent event = em.persist(TeacherEvent.create(teacher, tutoring, EventCategory.BIRTHDAY, null,
                 DAY.plusDays(5), "서아 생일", false));
         return new Seed(teacher, tutoring, parent, subscription, session, record, progress, report, event);
     }

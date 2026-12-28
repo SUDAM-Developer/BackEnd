@@ -490,10 +490,10 @@ class ScheduleServiceTest {
             TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
             given(eventRepository.findActiveIn(TEACHER_ID, november.atDay(1), november.atEndOfMonth(), null))
                     .willReturn(List.of(
-                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, eventOnly, null, false),
-                            TeacherEvent.create(teacher, seoa, EventCategory.EXAM, eventOnly, null, false),
-                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, eventOnly, null, false),
-                            TeacherEvent.create(teacher, null, EventCategory.BIRTHDAY, eventOnly, null, false)));
+                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, null, eventOnly, null, false),
+                            TeacherEvent.create(teacher, seoa, EventCategory.EXAM, null, eventOnly, null, false),
+                            TeacherEvent.create(teacher, null, EventCategory.CONSULT, null, eventOnly, null, false),
+                            TeacherEvent.create(teacher, null, EventCategory.BIRTHDAY, null, eventOnly, null, false)));
             Participant parent = org.mockito.Mockito.mock(Participant.class);
             given(parent.getTutoring()).willReturn(seoa);
             given(participantRepository.findShareableParents(List.of(SEOA_ID, DOYUN_ID))).willReturn(List.of(parent));
@@ -519,7 +519,7 @@ class ScheduleServiceTest {
             givenTutorings();
             TeacherProfile teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
             given(eventRepository.findActiveIn(TEACHER_ID, past, past, null)).willReturn(List.of(
-                    TeacherEvent.create(teacher, seoa, EventCategory.TEXTBOOK_FEE, past, "교재 2권", true)));
+                    TeacherEvent.create(teacher, seoa, EventCategory.TEXTBOOK_FEE, null, past, "교재 2권", true)));
 
             // when
             DailyScheduleResponse response = scheduleService.daily(TEACHER_ID, past, null);

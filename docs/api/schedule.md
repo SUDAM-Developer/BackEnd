@@ -33,7 +33,7 @@
 {
   "date": "2026-11-11",
   "isToday": true,
-  "events": [ { "eventId": 70, "category": "TEXTBOOK_FEE", "categoryName": "교재비", "tutoringId": 31, "studentName": "김서아", "date": "2026-11-11", "memo": "교재 2권", "shareWithParent": false } ],
+  "events": [ { "eventId": 70, "category": "TEXTBOOK_FEE", "categoryOther": null, "categoryName": "교재비", "tutoringId": 31, "studentName": "김서아", "date": "2026-11-11", "memo": "교재 2권", "shareWithParent": false } ],
   "sessions": [
     {
       "sessionId": null, "scheduleId": 9, "originalDate": "2026-11-11",
@@ -90,7 +90,7 @@
 
 ## 선생님 일정 (5.1.3)
 
-일정 탭 [＋] 시트로 수업 외에 챙길 날을 넣는다. 제목은 없고 종류 · 날짜 · 학생 · 메모 · 공유 여부만 있다. **회차 · 정산에는 영향이 없다.**
+일정 탭 [＋] 시트로 수업 외에 챙길 날을 넣는다. 제목은 없고 종류('기타'는 직접 입력) · 날짜 · 학생 · 메모 · 공유 여부만 있다. **회차 · 정산에는 영향이 없다.**
 
 | 메서드 | 경로 | 코드 | 설명 |
 | --- | --- | --- | --- |
@@ -105,18 +105,19 @@
 | 필드 | 필수 | 설명 |
 | --- | --- | --- |
 | `category` | O | `EXAM` 학교 시험 · `TEXTBOOK_FEE` 교재비 · `BIRTHDAY` 생일 · `CONSULT` 상담 · `ETC` 기타. **화면 이름이 아니라 코드로 보낸다** |
+| `categoryOther` | X | `ETC`를 골랐을 때 직접 입력한 내용 20자 (#236). 메모와 따로 저장한다. 공백만이면 쓰지 않은 것으로 보고, 다른 종류면 저장하지 않는다(수정으로 종류를 바꾸면 지워진다). 학부모 링크 · 캘린더 피드에는 보내지 않는다 |
 | `tutoringId` | X | 내 수업 중 과외. `null`이면 '학생 없이' |
 | `date` | O | 날짜 (하루) |
 | `memo` | X | 40자. 공백만이면 쓰지 않은 것으로 본다. 학부모 링크 · 캘린더 피드에는 보내지 않는다 |
 | `shareWithParent` | O | '학부모님 링크에도 보이기'. 학생을 골랐고 그 학생에게 링크가 있는 학부모가 있을 때만 `true`. 기본값(시험 · 상담만 켬)은 프론트가 정한다 |
 
-- 응답은 daily `events[]`의 항목과 같은 모양이다.
+- 응답은 daily `events[]`의 항목과 같은 모양이다. `categoryName`은 화면에 그대로 쓰는 이름이라, '기타'에 직접 입력한 내용이 있으면 그 내용이고 없으면 '기타'다. 수정 시트를 채울 때는 `category`와 `categoryOther`를 쓴다.
 - 공유가 켜지면(새로 켰거나, 공유 중에 학생을 바꿨을 때) 링크가 있는 학부모마다 발송 기록 '일정 공유'가 남는다(`link_shares`: kind `EVENT_SHARE`, 채널 `LINK_PAGE`, 상태 `SENT`, `sent_via` `SYSTEM`).
 - 공유를 켠 일정은 학부모 링크 '다가오는 일정'(`GET /api/v1/links/{token}`의 `upcoming[]`, `SHARED_EVENT`)과 학부모 캘린더 피드에 종류 · 날짜만 나온다 (#137, [link.md](./link.md)).
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
-| 필수 누락 · 메모 40자 초과 · '학생 없이'인데 공유 켬(`result.shareTargetValid`) | 400 | `COMMON400` |
+| 필수 누락 · 메모 40자 초과 · '기타' 내용 20자 초과 · '학생 없이'인데 공유 켬(`result.shareTargetValid`) | 400 | `COMMON400` |
 | 학생이 내 수업 중 과외가 아님 | 404 | `SCHEDULE404_1` |
 | 내 일정이 아님 · 지운 일정 | 404 | `SCHEDULE404_2` |
 | 프로필 없음 | 404 | `SCHEDULE404_3` |
