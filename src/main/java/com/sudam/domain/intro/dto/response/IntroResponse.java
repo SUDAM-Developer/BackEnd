@@ -69,7 +69,7 @@ public record IntroResponse(
 
     /**
      * @param core         짧게(SHORT)에서도 보이는 칸인지
-     * @param usagePercent 인기 선생님 소개서 중 이 칸을 쓴 비율 (설정값)
+     * @param usagePercent 인기 선생님 소개서 중 이 칸을 쓴 비율 (설정값). 설정이 없으면 null이고 화면이 그 줄을 숨긴다
      * @param isLocked     결제 승인 전 공개 칸이 아닌 칸 (블러 + '결제하면 열려요')
      * @param body         결제 승인 전에는 공개 칸(관리 방식) 하나만 담고 나머지는 null (11.2.3)
      * @param length       본문 글자 수. 잠긴 칸도 내려 미리보기 글자 수를 보여 준다
