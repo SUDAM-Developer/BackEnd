@@ -6,6 +6,7 @@ import com.sudam.domain.consult.enums.FrequencyChoice;
 import com.sudam.domain.consult.enums.PeriodChoice;
 import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.user.enums.Subject;
+import com.sudam.global.validation.NoEmoji;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -22,6 +23,7 @@ public record ConsultStudentRequest(
 
         @NotBlank(message = "학생 이름을 입력해 주세요.")
         @Size(max = 10, message = "학생 이름은 10자까지 쓸 수 있어요.")
+        @NoEmoji(message = "학생 이름에는 이모지를 쓸 수 없어요.")
         String studentName,
 
         // 6~12 = 초6~고3, 0 = 기타

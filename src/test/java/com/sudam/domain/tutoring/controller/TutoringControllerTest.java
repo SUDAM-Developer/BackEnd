@@ -219,6 +219,22 @@ class TutoringControllerTest {
     }
 
     @Test
+    @DisplayName("학생 이름 · 예금주의 이모지는 COMMON400이고 result에 각 필드 메시지가 담긴다")
+    void 이름_이모지_400() throws Exception {
+        // given
+        String json = body(VALID_PARENTS, "110123456789").replace("\"name\": \"Seoa\"", "\"name\": \"서아😀\"")
+                .replaceFirst("\"accountHolder\": \"[^\"]*\"", "\"accountHolder\": \"한서윤⭐\"");
+
+        // when & then
+        mockMvc.perform(request(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result['student.name']").value("학생 이름에는 이모지를 쓸 수 없습니다."))
+                .andExpect(jsonPath("$.result['account.accountHolder']").value("예금주에는 이모지를 쓸 수 없습니다."));
+        verifyNoInteractions(tutoringCreateService);
+    }
+
+    @Test
     @DisplayName("학부모 번호가 011로 시작하면 COMMON400이고 학부모 번호 메시지가 담긴다")
     void 학부모_번호_011_검증_실패() throws Exception {
         mockMvc.perform(request(body("[{\"phone\": \"011-1234-5678\"}]", "110123456789")))

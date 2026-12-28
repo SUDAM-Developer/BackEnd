@@ -6,6 +6,7 @@ import com.sudam.domain.tutoring.enums.ParentUpdateFrequency;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
 import com.sudam.domain.tutoring.enums.ProgressUnit;
 import com.sudam.domain.user.enums.Subject;
+import com.sudam.global.validation.NoEmoji;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -74,6 +75,7 @@ public record TutoringCreateRequest(
     public record Student(
             @NotBlank(message = "학생 이름을 입력해 주세요.")
             @Size(min = 1, max = 10, message = "학생 이름은 1~10자로 입력해 주세요.")
+            @NoEmoji(message = "학생 이름에는 이모지를 쓸 수 없습니다.")
             String name,                                 // 학생 이름
 
             @NotNull(message = "학년을 선택해 주세요.")
@@ -155,6 +157,7 @@ public record TutoringCreateRequest(
 
             @NotBlank(message = "예금주를 입력해 주세요.")
             @Size(min = 1, max = 20, message = "예금주는 1~20자로 입력해 주세요.")
+            @NoEmoji(message = "예금주에는 이모지를 쓸 수 없습니다.")
             String accountHolder                         // 예금주
     ) {
     }
