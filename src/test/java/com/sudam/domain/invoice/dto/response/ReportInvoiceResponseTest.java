@@ -3,6 +3,7 @@ package com.sudam.domain.invoice.dto.response;
 import com.sudam.domain.invoice.entity.CanceledLesson;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.entity.InvoiceSnapshot;
+import com.sudam.domain.invoice.enums.AdjustedBy;
 import com.sudam.domain.invoice.enums.InvoiceKind;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.enums.PaymentTiming;
@@ -41,6 +42,7 @@ class ReportInvoiceResponseTest {
         assertThat(response.deductionAmount()).isZero();
         assertThat(response.calculatedAmount()).isEqualTo(360_000);
         assertThat(response.amount()).isEqualTo(360_000);
+        assertThat(response.adjustmentReason()).isNull();
     }
 
     @Test
@@ -168,6 +170,24 @@ class ReportInvoiceResponseTest {
         assertThat(response.bankCode()).isNull();
         assertThat(response.bankName()).isEqualTo("증권사 CMA");
         assertThat(response.accountLast4()).isEqualTo("7777");
+    }
+
+    @Test
+    @DisplayName("금액을 여러 번 고쳤으면 마지막 수정 사유를 담는다")
+    void 마지막_수정_사유() {
+        // given
+        TutoringPolicy policy = policy(PaymentTiming.PREPAID, 360_000, 8);
+        Invoice invoice = issue(policy, InvoiceKind.NEXT, 360_000,
+                InvoiceSnapshot.of(policy, 8, SEP_14, List.of()));
+        invoice.adjustAmount(375_000, "교재비 15,000원 추가", AdjustedBy.TEACHER);
+        invoice.adjustAmount(330_000, "휴강 1회 차감", AdjustedBy.TEACHER);
+
+        // when
+        ReportInvoiceResponse response = ReportInvoiceResponse.from(invoice, 0);
+
+        // then
+        assertThat(response.amount()).isEqualTo(330_000);
+        assertThat(response.adjustmentReason()).isEqualTo("휴강 1회 차감");
     }
 
     private static TutoringPolicy policy(PaymentTiming timing, int tuitionFee, int settlementSessionCnt) {

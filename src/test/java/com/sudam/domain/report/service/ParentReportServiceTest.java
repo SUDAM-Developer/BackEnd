@@ -3,6 +3,7 @@ package com.sudam.domain.report.service;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.invoice.entity.InvoiceSnapshot;
+import com.sudam.domain.invoice.enums.AdjustedBy;
 import com.sudam.domain.invoice.enums.InvoiceKind;
 import com.sudam.domain.invoice.repository.InvoiceRepository;
 import com.sudam.domain.invoice.service.PreviousUnpaidAmountReader;
@@ -102,6 +103,7 @@ class ParentReportServiceTest {
         given(settlementReportRepository.findWithTutoringById(REPORT_ID)).willReturn(Optional.of(report));
         given(reportService.toResponse(report, List.of())).willReturn(summary);
         Invoice invoice = invoice();
+        invoice.adjustAmount(375_000, "교재비 15,000원 추가", AdjustedBy.TEACHER);
         given(invoiceRepository.findActiveByReportIdAndTeacherId(REPORT_ID, TEACHER_ID))
                 .willReturn(Optional.of(invoice));
         given(previousUnpaidAmountReader.read(invoice)).willReturn(40_000);
@@ -112,7 +114,8 @@ class ParentReportServiceTest {
         // then
         assertThat(response.report()).isSameAs(summary);
         assertThat(response.comment()).isEqualTo("이번 달 서아는 …");
-        assertThat(response.invoice().amount()).isEqualTo(360_000);
+        assertThat(response.invoice().amount()).isEqualTo(375_000);
+        assertThat(response.invoice().adjustmentReason()).isEqualTo("교재비 15,000원 추가");
         assertThat(response.invoice().previousUnpaidAmount()).isEqualTo(40_000);
         assertThat(response.invoice().bankName()).isEqualTo("국민은행");
         assertThat(response.invoice().accountNumber()).isEqualTo("12345678901492");

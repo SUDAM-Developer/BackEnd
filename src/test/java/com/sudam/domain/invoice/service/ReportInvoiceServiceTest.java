@@ -121,6 +121,7 @@ class ReportInvoiceServiceTest {
 
             // then
             assertThat(response.amount()).isEqualTo(375_000);
+            assertThat(response.adjustmentReason()).isEqualTo("교재비 15,000원 추가");
             assertThat(response.calculatedAmount()).isEqualTo(360_000);
             assertThat(invoice.getAmount()).isEqualTo(375_000);
             assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
