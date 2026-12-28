@@ -93,6 +93,7 @@ T-14 정산 리포트의 교육비 안내 블록. `invoices.report_id = reportId
   "deductionAmount": 0,
   "calculatedAmount": 360000,
   "amount": 360000,
+  "adjustmentReason": null,
   "previousUnpaidAmount": 120000,
   "recognizedCount": 8,
   "bankCode": "004",
@@ -107,6 +108,7 @@ T-14 정산 리포트의 교육비 안내 블록. `invoices.report_id = reportId
 - `recognizedCount`: '인정 회차 × 회당 단가' 줄의 회차. 정산 없이 만든 선불 첫 청구(FIRST)는 null이고, 이때 프론트는 `settlementSessionCnt`를 보여 준다.
 - 입금 계좌(`bankCode` · `bankName` · `accountNumber` · `accountLast4` · `accountHolder`)는 청구 시점 스냅샷이라 이후 과외 계좌를 바꿔도 이 청구는 그대로다. `bankCode`는 금융결제원 3자리, 목록에 없는 '기타' 은행이면 null이고 `bankName`에 직접 입력한 이름이 온다. 짧은 이름('국민') · 로고는 프론트가 `bankCode`로 찾는다. `accountNumber`는 전체 번호(숫자만)다. 학부모 정산 리포트 링크도 같은 응답을 써서 학부모가 바로 입금할 수 있게 한다(#108 리뷰 결정).
 - `previousUnpaidAmount`: 지난 미납 잔액. 같은 과외에서 이 청구보다 먼저 만든 취소 안 된 청구들의 잔액 합이고, 없으면 0. `amount`에 더하지 않고 교육비 아래 '지난 미납 잔액 OO원' 별도 줄로 보여 준다(T-14 ⑥, 6.1.2). 입금 현황의 같은 이름 필드와 같은 계산이다(#182).
+- `adjustmentReason`: 마지막 금액 수정 사유. 고친 적 없으면 `null`. 학부모 교육비 화면([link.md](./link.md))의 같은 이름 필드와 같은 값이고, 학부모 정산 리포트의 `invoice`에도 담긴다. 수업 종료 때 서버가 금액을 바꿨으면 그 사유가 온다 (#239).
 - `canceledCount`: 청구 스냅샷 휴강 내역(`canceledLessons`) 개수. `deductionAmount` · `billedCycleStartDate`는 공통 '금액 이름' 참고.
 - 예: 후불 회차 부족(인정 5 · 정산 8 · 단가 45,000 · 자동 계산 225,000) → `deductionAmount` 135,000. 단가 버림(수업료 100,000 · 3회 → 단가 33,333)은 3 × 33,333 < 100,000이어도 0.
 
@@ -128,7 +130,7 @@ T-14 교육비 수정 시트 [저장]. 청구 행을 잠그고(FOR UPDATE) 금�
 { "amount": 375000, "reason": "교재비 15,000원 추가" }
 ```
 
-응답은 교육비 안내 조회와 같은 구조다. 예: 360,000원 청구를 위 요청으로 수정 → `amount` 375000, `calculatedAmount` 360000.
+응답은 교육비 안내 조회와 같은 구조다. 예: 360,000원 청구를 위 요청으로 수정 → `amount` 375000, `calculatedAmount` 360000, `adjustmentReason` '교재비 15,000원 추가'.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
