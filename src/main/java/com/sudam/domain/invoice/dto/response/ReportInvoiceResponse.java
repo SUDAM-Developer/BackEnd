@@ -39,6 +39,9 @@ public record ReportInvoiceResponse(
         @Schema(description = "최종 금액(원). 교육비 수정 반영", example = "375000")
         Integer amount, // 최종 금액 (교육비 수정 반영)
 
+        @Schema(description = "마지막 교육비 수정 사유. 고친 적 없으면 null", example = "교재비 15,000원 추가", nullable = true)
+        String adjustmentReason, // 마지막 금액 수정 사유 (학부모 교육비 화면과 같은 값). 고친 적 없으면 null
+
         @Schema(description = "지난 미납 잔액(원). 같은 과외의 앞선 청구(취소 제외) 잔액 합. amount에 더하지 않고 별도 줄로 보여 준다",
                 example = "0")
         Integer previousUnpaidAmount, // 지난 미납 잔액 (6.1.2 별도 줄). GET /invoices의 같은 이름 필드와 같은 계산
@@ -81,6 +84,7 @@ public record ReportInvoiceResponse(
                 .deductionAmount(Math.max(0, fullAmount - invoice.getCalculatedAmount()))
                 .calculatedAmount(invoice.getCalculatedAmount())
                 .amount(invoice.getAmount())
+                .adjustmentReason(invoice.lastAdjustmentReason().orElse(null))
                 .previousUnpaidAmount(previousUnpaidAmount)
                 .recognizedCount(invoice.getRecognizedCount())
                 .bankCode(invoice.getBankCode())
