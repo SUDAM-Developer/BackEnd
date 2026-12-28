@@ -38,7 +38,7 @@
 
 | 필드 | 필수 | 코드 · 제약 |
 | --- | --- | --- |
-| `studentName` | O | 1~10자. 앞뒤 공백은 지워 저장 |
+| `studentName` | O | 1~10자, 이모지 불가 (#230). 앞뒤 공백은 지워 저장 |
 | `gradeLevel` · `gradeOther` | O | 6~12 = 초6~고3, `0` = 기타 → `gradeOther` 1~20자 필수 |
 | `subject` · `subjectOther` | O | `ENGLISH` · `MATH` · `KOREAN` · `SCIENCE` · `SOCIAL` · `OTHER` → `subjectOther` 1~20자 필수 |
 | `currentLevel` 현재 성적 | O | `TOP` 상위권 · `UPPER_MIDDLE` 중상위권 · `MIDDLE` 중위권 · `LOWER` 하위권 · `OTHER` |
@@ -46,7 +46,7 @@
 | `upcomingExam` 다가오는 시험 | | 0~50자 |
 | `period` 기간 | O | `M1` 1개월 · `M3` 3개월 · `M6` 6개월 · `Y1` 1년 · `OTHER` |
 | `frequency` 수업 횟수 | O | `W1` 주 1회 · `W2` 주 2회 · `W3` 주 3회 · `OTHER` |
-| `consultMemo` 상담 메모 | | 0~2,000자. **학부모 · 학생에게 공유하지 않는다** |
+| `consultMemo` 상담 메모 | | 0~2,000자. **학부모 · 학생에게 공유하지 않는다**. 이모지를 쓸 수 있다 |
 
 - 칩 그룹(`{code, other}`)은 `OTHER`를 고르면 `other`(1~20자)를 반드시 채운다. 공백만이면 400이다. 칩을 고르면 `other`는 버린다.
 - 학년 · 과목도 기타가 아니면 `gradeOther` · `subjectOther`를 버린다.

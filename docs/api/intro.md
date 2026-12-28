@@ -112,9 +112,9 @@
   "aiStatus": "DONE", "lengthMode": "NORMAL", "copiedAt": null,
   "totalLength": 1600,
   "sections": [
-    { "sectionKey": "HEADLINE", "sortOrder": 1, "title": "한 줄 소개", "core": true, "usagePercent": 49,
+    { "sectionKey": "HEADLINE", "sortOrder": 1, "title": "한 줄 소개", "core": true, "usagePercent": null,
       "fillStatus": "FILLED", "isAiDraft": true, "isLocked": true, "body": null, "length": 38 },
-    { "sectionKey": "CARE", "sortOrder": 6, "title": "관리 방식", "core": true, "usagePercent": 70,
+    { "sectionKey": "CARE", "sortOrder": 6, "title": "관리 방식", "core": true, "usagePercent": null,
       "fillStatus": "SUDAM_FILLS", "isAiDraft": true, "isLocked": false, "body": "숙제는 다음 수업 첫 10분에 …", "length": 120 }
   ]
 }
@@ -131,7 +131,8 @@
 - `core`는 짧게(SHORT)에서도 보이는 5칸이다. 해당 칸은 한 줄 소개 · 선생님 소개 · 수업 방식 · 관리 방식 · 수업 안내다.
 - `fillStatus`(진단 배지): `FILLED` 작성됨 · `SUDAM_FILLS` 수담이 채워요 · `BETTER_IF_WRITTEN` 쓰면 더 좋아요.
 - `totalLength`는 모든 칸의 글자 수 합이고, 진단의 '약 n자'에 쓴다. 전문 화면의 '지금 n자'는 `lengthMode`에 맞는 칸의 `length`를 더한다.
-- `referenceCount`(인기 선생님 소개서 N건)는 서버가 기동 때 읽은 사례 DB(`reference/intro-references.csv`) 건수다(지금 500). 사례 파일을 못 읽었을 때만 설정값 `sudam.intro.reference-count`(500)를 쓴다. `typicalLength`, `usagePercent`는 설정값(`sudam.intro.*`)이다.
+- `referenceCount`(인기 선생님 소개서 N건)는 서버가 기동 때 읽은 사례 DB(`reference/intro-references.csv`) 건수다(지금 500). 사례 파일을 못 읽었을 때만 설정값 `sudam.intro.reference-count`(500)를 쓴다. `typicalLength`는 설정값(`sudam.intro.*`)이다.
+- `usagePercent`(칸별 사용 비율)는 근거 있는 통계가 없어 지금은 항상 `null`이다 (#230). `null`이면 화면은 'N건 중 n%가 쓴 칸' 줄을 숨긴다. 통계가 생기면 `sudam.intro.usage-percent`에 넣는다.
 - `subjects`는 프로필 과목이고, 머리 카드 'OO대 · 영어 · 고등학생'에 쓴다.
 - 관리 방식 칸의 '선택한 강점인 ○○을 반영했어요'는 `inputs.strengths`로 만든다.
 - `draft`는 작성 중인 입력이고 `inputs`와 같은 모양이다. 고르지 않은 칸은 `null`(강점은 `[]`), 임시 저장이 없으면 `draft` 자체가 `null`이다. 입력 화면은 `draft`가 있으면 `draft`로, 없으면 `inputs`로 채운다.

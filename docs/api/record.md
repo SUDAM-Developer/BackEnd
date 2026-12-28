@@ -249,7 +249,7 @@
 
 **흐름 (ERD session_time_changes)**
 
-1. 칩을 조회한다. `hasAcceptedParent: false`면 시트 대신 '학부모님이 초대를 수락하면 보낼 수 있어요'를 띄운다.
+1. 칩을 조회한다. **학부모가 초대를 수락하기 전에도 시간을 바꿀 수 있다** (휴강도 같다. 수락이 필요한 것은 보강 후보 보내기뿐이다, #230). `hasAcceptedParent`는 참고용이고 `false`여도 막지 않는다.
 2. [00:00로 바꾸고 카톡으로 알리기] → `POST /time-changes`가 `REQUESTED`를 만든다. 같은 회차에 남은 `REQUESTED`는 `CANCELED`로 대체된다.
 3. `POST /api/v1/shares` `{ "kind": "TIME_CHANGE", "sourceId": timeChangeId, "participantId": … }`로 카톡 공유 창을 연다.
 4. 보냈으면 `POST /time-changes/{id}/apply`를 부른다. 이때 회차 시각이 바뀌고(`APPLIED`), 공유 기록은 `SENT`(`MANUAL`)가 된다. **공유 창을 닫았으면 부르지 않는다**('아직 안 바꿨어요'). 요청은 `REQUESTED`로 남고, daily `pendingTimeChange`가 `true`다.
@@ -298,5 +298,4 @@
 | 시간 바꾸기 요청 없음 · 남의 요청 (반영 · 공유) | 404 | `SESSION404_2` |
 | 기록 · 휴강한 회차, 지난 날짜, 이미 시작한 오늘 회차 | 409 | `SESSION409_4` |
 | 같은 날 다른 수업과 겹침 | 409 | `SESSION409_5` |
-| 초대를 수락한 학부모 없음 | 409 | `SESSION409_6` |
 | 대체 · 취소된 요청 (반영), 이미 반영 · 대체 · 취소된 요청 (공유) | 409 | `SESSION409_7` |
