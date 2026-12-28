@@ -36,4 +36,17 @@ public class LinkShareRecorder {
         return linkShareRepository.markRequestedSent(kind, sourceType, sourceId, ShareStatus.SENT,
                 ShareSentVia.MANUAL, sentAt);
     }
+
+    /***
+     * 함수 기능: 받는 사람이 회차 링크(근황 · 숙제)를 열었을 때 그 회차 공유에 처음 연 시각을 남긴다 (발송 기록 '확인함').
+     *          카톡 없이 링크만 연 경우처럼 남길 공유가 없으면 아무것도 바꾸지 않는다.
+     * @param kind          LESSON_UPDATE 또는 HOMEWORK
+     * @param sessionId     연 회차
+     * @param participantId 링크를 연 참여자
+     * @param viewedAt      연 시각
+     * @return 이번에 처음 연 것으로 남긴 공유 수
+     */
+    public int markSessionViewed(ShareKind kind, Long sessionId, Long participantId, LocalDateTime viewedAt) {
+        return linkShareRepository.markViewed(kind, ShareSourceType.SESSION, sessionId, participantId, viewedAt);
+    }
 }

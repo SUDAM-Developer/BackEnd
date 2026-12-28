@@ -213,7 +213,101 @@ class LinkShareRepositoryIntegrationTest {
         }
 
         @Test
-        @DisplayName("열람 기록이 없는 근황 공유는 보냄에만 나온다")
+        @DisplayName("숙제 · 근황은 받는 사람이 그 회차 링크를 열면 확인함이 되고, 다른 회차 · 다른 종류 · 다른 사람의 공유는 보냄에 남는다")
+        void 회차_링크_열람() {
+            // given
+            Participant student = Participant.createStudent(tutoring, "01000000004");
+            student.issueLinkToken("link-share-it-student", NOW);
+            em.persist(student);
+            LinkShare opened = sent(ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L, NOW);
+            LinkShare otherSession = sent(ShareKind.HOMEWORK, ShareSourceType.SESSION, 302L, NOW.minusMinutes(1));
+            LinkShare otherKind = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW.minusMinutes(2));
+            LinkShare otherPerson = LinkShare.request(student, ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L, NOW);
+            otherPerson.markSentByWebhook("DirectChat", "hash-chat", NOW.minusMinutes(3));
+            em.persist(otherPerson);
+            em.flush();
+
+            // when
+            int viewed = linkShareRepository.markViewed(ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L,
+                    parent.getId(), NOW.plusMinutes(5));
+            em.clear();
+
+            // then
+            assertThat(viewed).isEqualTo(1);
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(opened.getId());
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(otherSession.getId(), otherKind.getId(), otherPerson.getId());
+        }
+
+        @Test
+        @DisplayName("연 뒤 다시 보낸 공유는 다시 열기 전까지 보냄이고, 다시 열어도 처음 연 시각은 바뀌지 않는다")
+        void 회차_링크_다시_보내기() {
+            // given
+            LinkShare first = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW);
+            em.flush();
+            linkShareRepository.markViewed(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, parent.getId(),
+                    NOW.plusMinutes(1));
+            LinkShare again = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW.plusHours(1));
+            em.flush();
+
+            // when & then: 다시 보낸 직후
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(again.getId());
+
+            // when & then: 다시 연 뒤
+            linkShareRepository.markViewed(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, parent.getId(),
+                    NOW.plusHours(2));
+            em.clear();
+            assertThat(ids(linkShareRepository.findSentHistory(teacher.getId(), FIRST_PAGE))).isEmpty();
+            assertThat(em.find(LinkShare.class, first.getId()).getViewedAt()).isEqualTo(NOW.plusMinutes(1));
+            assertThat(em.find(LinkShare.class, again.getId()).getViewedAt()).isEqualTo(NOW.plusHours(2));
+        }
+
+        @Test
+        @DisplayName("[보냈어요]보다 먼저 열면 발송 전에 있다가, 보낸 것이 확인되는 순간 확인함이 된다")
+        void 회차_링크_먼저_열기() {
+            // given
+            LinkShare share = em.persist(LinkShare.request(parent, ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L,
+                    NOW));
+            em.flush();
+            linkShareRepository.markViewed(ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L, parent.getId(),
+                    NOW.plusMinutes(1));
+            em.clear();
+            assertThat(ids(linkShareRepository.findNotSentHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(share.getId());
+
+            // when
+            em.find(LinkShare.class, share.getId()).markSentByTeacher(NOW.plusMinutes(2));
+            em.flush();
+
+            // then
+            assertThat(ids(linkShareRepository.findConfirmedHistory(teacher.getId(), FIRST_PAGE)))
+                    .containsExactly(share.getId());
+        }
+
+        @Test
+        @DisplayName("보낸 것을 확인하는 처리와 링크 열기가 겹쳐도, 먼저 읽어 둔 공유를 저장하면서 연 시각을 지우지 않는다")
+        void 회차_링크_열기와_보냄_확인_겹침() {
+            // given: 웹훅이 공유를 읽은 뒤 저장하기 전에 학부모가 링크를 연다
+            LinkShare loadedByWebhook = em.persist(LinkShare.request(parent, ShareKind.HOMEWORK,
+                    ShareSourceType.SESSION, 301L, NOW));
+            em.flush();
+            linkShareRepository.markViewed(ShareKind.HOMEWORK, ShareSourceType.SESSION, 301L, parent.getId(),
+                    NOW.plusMinutes(1));
+
+            // when
+            loadedByWebhook.markSentByWebhook("DirectChat", "hash-chat", NOW);
+            em.flush();
+            em.clear();
+
+            // then
+            assertThat(em.find(LinkShare.class, loadedByWebhook.getId()).getViewedAt())
+                    .isEqualTo(NOW.plusMinutes(1));
+        }
+
+        @Test
+        @DisplayName("아직 열지 않은 근황 공유는 보냄에만 나온다")
         void 근황() {
             // given
             LinkShare update = sent(ShareKind.LESSON_UPDATE, ShareSourceType.SESSION, 301L, NOW);
