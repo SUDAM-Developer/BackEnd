@@ -26,7 +26,7 @@
 | `id` | BIGINT UNSIGNED | PK |  |
 | `teacher_id` | BIGINT UNSIGNED | NOT NULL, UNIQUE, FK → teacher_profiles | 선생님당 1개. 다시 만들면 칸 내용을 덮어씀 |
 | `school_major` | VARCHAR(24) | NOT NULL | 학교 · 전공 1~24자 (공백만이면 빈 값) |
-| `inputs` | JSON | NOT NULL | 칩 입력 6그룹. {“currentStatus”:{code, other}, “targetLevel”:{…}, “fitStudent”:{…}, “experience”:{…}, “strengths”:[{code, other}…], “style”:{…}}. 각 그룹 끝 [기타]는 other 1~20자 |
+| `inputs` | JSON | NOT NULL | 칩 입력 6그룹. {“currentStatus”:{code, other}, “targetLevels”:[{code, other}…], “fitStudents”:[{code, other}…], “experience”:{…}, “strengths”:[{code, other}…], “style”:{…}}. 각 그룹 끝 [기타]는 other 1~20자. #231 전에 저장한 행은 단일 값 “targetLevel” · “fitStudent”이고, 읽을 때 하나짜리 목록으로 바꿔요 |
 | `achievement_line` | VARCHAR(80) | NULL | 성과 · 내 경험 한 줄 (선택) |
 | `length_mode` | ENUM(‘SHORT’,‘NORMAL’) | NOT NULL, DEFAULT ‘NORMAL’ | 짧게 · 핵심 5칸 / 보통 · 8칸 (11.2.4) |
 | `ai_status` | ENUM(‘PENDING’,‘DONE’,‘FAILED’) | NULL | 생성 중 / 완료 / 실패(입력값 유지 + [다시 시도]) |
@@ -34,7 +34,7 @@
 | `generated_at` | DATETIME | NULL | 마지막 생성 시각 |
 | `copied_at` | DATETIME | NULL | 마지막 [복사하기] 시각. 준비 카드 완료 조건에서는 빠짐 |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
-- 입력 코드: currentStatus = ENROLLED · ON_LEAVE · GRADUATED, targetLevel = ELEMENTARY · MIDDLE · HIGH, fitStudent = BASICS · LOWER_TO_MIDDLE · TOP_KEEP · SCHOOL_EXAM · SUNEUNG, experience = NONE · MENTORING · ACADEMY_ASSISTANT · ACADEMY_TEACHER, strengths(1~2개) = GRADES · EASY_EXPLAIN · EXAM_ANALYSIS · HOMEWORK_CARE · DIAGNOSIS · OWN_STRUGGLE, style = CONCEPT · PROBLEM · SCHOOL_EXAM · SUNEUNG. 모든 그룹에 OTHER(기타). 강점에서는 기타도 2개 중 1개로 셈.
+- 입력 코드: currentStatus = ENROLLED · ON_LEAVE · GRADUATED, targetLevels(1개 이상) = ELEMENTARY · MIDDLE · HIGH, fitStudents(1~3개) = BASICS · LOWER_TO_MIDDLE · TOP_KEEP · SCHOOL_EXAM · SUNEUNG, experience = NONE · MENTORING · ACADEMY_ASSISTANT · ACADEMY_TEACHER, strengths(1~2개) = GRADES · EASY_EXPLAIN · EXAM_ANALYSIS · HOMEWORK_CARE · DIAGNOSIS · OWN_STRUGGLE, style = CONCEPT · PROBLEM · SCHOOL_EXAM · SUNEUNG. 모든 그룹에 OTHER(기타). 강점에서는 기타도 2개 중 1개로 셈.
 - 과목 · 이름은 프로필 값을 써요. 인공지능에는 연락처 · 실명을 보내지 않아요.
 
 ### teacher_intro_input_drafts (소개서 입력 임시 저장)
@@ -83,8 +83,7 @@
 | `subject_other` | VARCHAR(20) | NULL | 과목 ‘기타’ (11.3.1은 20자) |
 | `current_level` | ENUM(‘TOP’,‘UPPER_MIDDLE’,‘MIDDLE’,‘LOWER’,‘OTHER’) | NOT NULL | 지금 성적 4단계 + 기타 (상위권 · 중상위권 · 중위권 · 하위권) |
 | `current_level_other` | VARCHAR(20) | NULL |  |
-| `goal` | ENUM(‘SCHOOL_EXAM’,‘SUNEUNG’,‘ADVANCE’,‘BASICS’,‘OTHER’) | NOT NULL | 내신 대비 / 수능 대비 / 선행 / 기초 다지기 / 기타 |
-| `goal_other` | VARCHAR(20) | NULL |  |
+| `goals` | JSON | NOT NULL | 고른 순서의 목표 [{code, other}…] 1개 이상 (#231, V20). code = SCHOOL_EXAM 내신 대비 · SUNEUNG 수능 대비 · ADVANCE 선행 · BASICS 기초 다지기 · OTHER 기타(other 1~20자). V20이 옛 goal · goal_other를 하나짜리 목록으로 옮겼어요 |
 | `upcoming_exam` | VARCHAR(50) | NULL | 다가오는 시험 (선택) |
 | `period_label` | VARCHAR(20) | NOT NULL | 기간 칩(1개월 · 3개월 · 6개월 · 1년) 또는 기타 입력 |
 | `period_weeks` | TINYINT UNSIGNED | NOT NULL | 계산용 주 수. 1개월 4 · 3개월 12 · 6개월 24 · 1년 48. 기타는 숫자를 읽어 계산(‘2개월’ → 8), 못 읽으면 12 |
