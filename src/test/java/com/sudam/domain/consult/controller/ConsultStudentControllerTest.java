@@ -139,6 +139,23 @@ class ConsultStudentControllerTest {
     }
 
     @Test
+    @DisplayName("학생 이름의 이모지는 400이고 result.studentName에 메시지가 담긴다. 상담 메모의 이모지는 저장된다")
+    void 이름_이모지_400_메모_이모지_201() throws Exception {
+        // given
+        given(consultStudentService.create(eq(TEACHER_ID), any(ConsultStudentRequest.class)))
+                .willReturn(new ConsultStudentSaveResponse(12L, null, false, NOW));
+
+        // when & then
+        mockMvc.perform(create(BODY.replaceFirst("\"studentName\": \"[^\"]+\"", "\"studentName\": \"도윤😀\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON400"))
+                .andExpect(jsonPath("$.result.studentName").value("학생 이름에는 이모지를 쓸 수 없어요."));
+        mockMvc.perform(create(BODY.replace("실수가 많아요.", "실수가 많아요 😀"), "22222227-2222-4222-8222-222222222222"))
+                .andExpect(status().isCreated());
+        then(consultStudentService).should(times(1)).create(eq(TEACHER_ID), any(ConsultStudentRequest.class));
+    }
+
+    @Test
     @DisplayName("조회는 200 · CONSULT200_2, 없으면 404 · CONSULT404_1이다")
     void 조회() throws Exception {
         // given

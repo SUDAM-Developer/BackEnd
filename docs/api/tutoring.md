@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `preset.skipped` | O | boolean. `true`면 운영 방식 답을 무시한다 |
 | `preset.parentUpdateAnswer` | 조건 | `EVERY_SESSION` / `AT_SETTLEMENT` / `NONE`. `skipped`가 `false`면 필수 |
-| `student.name` | O | 1~10자 |
+| `student.name` | O | 1~10자. 이모지 불가 (#230) |
 | `student.gradeLevel` | O | 0~12 (0 = 기타) |
 | `student.gradeOther` | 조건 | 10자 이내. `gradeLevel`이 0이면 공백 아닌 값 필수, 아니면 저장하지 않는다 |
 | `student.subjects[]` | O | 1개 이상, `ENGLISH` / `MATH` / `KOREAN` / `SCIENCE` / `SOCIAL` / `OTHER`, 중복 불가 |
@@ -30,7 +30,7 @@
 | `account.bankCode` | X | 숫자 3자리. 은행 목록(`GET /api/v1/banks`)의 `code`. '기타' 직접 입력이면 보내지 않는다 |
 | `account.bankName` | O | 1~20자 |
 | `account.accountNumber` | O | 숫자와 하이픈만, 숫자 10~14자리 |
-| `account.accountHolder` | O | 1~20자 |
+| `account.accountHolder` | O | 1~20자. 이모지 불가 (#230) |
 | `settings.parentUpdateFrequency` | O | `EVERY_SESSION` / `AT_SETTLEMENT` / `NONE` |
 | `settings.homeworkNotifyEnabled` | O | boolean |
 | `settings.unpaidReminderEnabled` | X | boolean. 없으면 `false` |

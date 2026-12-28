@@ -35,7 +35,7 @@ public class SessionTimeChangeController {
 
     @Operation(summary = "바꿀 수 있는 시간",
             description = "T-35 시간 칩. 09:00~22:00 30분 단위에서 지금 시각 · 같은 날 다른 수업과 겹치는 시각 · 오늘이면 지난 시각을 뺀다. "
-                    + "hasAcceptedParent가 false면 시트 대신 '학부모님이 초대를 수락하면 보낼 수 있어요'.")
+                    + "hasAcceptedParent는 참고용이다. false여도 시간을 바꿀 수 있다.")
     @GetMapping("/api/v1/tutorings/{tutoringId}/time-change-options")
     public ApiResponse<TimeChangeOptionsResponse> options(
             @AuthenticationPrincipal CustomOAuth2User principal,

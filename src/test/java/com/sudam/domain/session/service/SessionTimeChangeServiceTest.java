@@ -166,7 +166,6 @@ class SessionTimeChangeServiceTest {
             LessonSlot lesson = planned(LESSON_DATE, 18, 0, 19, 30);
             given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(lesson));
             given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, LESSON_DATE)).willReturn(List.of(lesson));
-            givenParent(true);
             given(schedule.getId()).willReturn(SCHEDULE_ID);
             SessionTimeChange previous = SessionTimeChange.request(tutoring, lesson, schedule, null,
                     LocalTime.of(20, 0), LocalTime.of(21, 30));
@@ -223,17 +222,22 @@ class SessionTimeChangeServiceTest {
         }
 
         @Test
-        @DisplayName("초대를 수락한 학부모가 없으면 SESSION409_6")
-        void 학부모_없음() {
+        @DisplayName("초대를 수락한 학부모가 없어도 요청할 수 있다 (수락 여부를 묻지 않는다)")
+        void 수락_전_요청() {
             // given
             LessonSlot lesson = planned(LESSON_DATE, 18, 0, 19, 30);
             given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(lesson));
             given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, LESSON_DATE)).willReturn(List.of(lesson));
-            givenParent(false);
+            given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
+            given(timeChangeRepository.save(any(SessionTimeChange.class)))
+                    .willAnswer(invocation -> invocation.getArgument(0));
 
-            // when & then
-            assertThatThrownBy(() -> service.request(TEACHER_ID, TUTORING_ID, REF, LocalTime.of(19, 0)))
-                    .extracting("errorCode").isEqualTo(SessionErrorCode.NO_ACCEPTED_PARENT);
+            // when
+            TimeChangeResponse response = service.request(TEACHER_ID, TUTORING_ID, REF, LocalTime.of(19, 0));
+
+            // then
+            assertThat(response.status()).isEqualTo(TimeChangeStatus.REQUESTED);
+            then(participantRepository).shouldHaveNoInteractions();
         }
 
         @Test
@@ -289,7 +293,6 @@ class SessionTimeChangeServiceTest {
             given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
             given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(lesson));
             given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, LESSON_DATE)).willReturn(List.of(lesson));
-            givenParent(true);
             given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
             given(sessionRepository.save(any(Session.class))).willAnswer(invocation -> {
                 Session session = invocation.getArgument(0);
@@ -313,6 +316,7 @@ class SessionTimeChangeServiceTest {
             assertThat(session.getTimeChangedAt()).isEqualTo(NOW);
             assertThat(response.status()).isEqualTo(TimeChangeStatus.APPLIED);
             assertThat(response.sessionId()).isEqualTo(600L);
+            then(participantRepository).shouldHaveNoInteractions();
             then(linkShareRecorder).should().markSentByTeacher(ShareKind.TIME_CHANGE, ShareSourceType.TIME_CHANGE,
                     90L, NOW);
         }
@@ -360,7 +364,6 @@ class SessionTimeChangeServiceTest {
             given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
             given(lessonCalendar.findLesson(tutoring, REF)).willReturn(Optional.of(lesson));
             given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, LESSON_DATE)).willReturn(List.of(lesson));
-            givenParent(true);
             given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
             given(sessionRepository.save(any(Session.class))).willAnswer(invocation -> invocation.getArgument(0));
 

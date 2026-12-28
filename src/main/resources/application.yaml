@@ -79,21 +79,13 @@ sudam:
       bank-name: ${PAYMENT_ACCOUNT_BANK:}
       account-number: ${PAYMENT_ACCOUNT_NUMBER:}
       account-holder: ${PAYMENT_ACCOUNT_HOLDER:}
-  # 소개서 화면 숫자 (11.2). 인기 선생님 소개서 DB 통계라 DB가 바뀌면 숫자만 바꾼다. 지금 값은 HI-FI 예시 값이다
+  # 소개서 화면 숫자 (11.2). 인기 선생님 소개서 DB 통계라 DB가 바뀌면 숫자만 바꾼다
   intro:
     reference-count: 500 # 인기 선생님 소개서 건수 N. 응답은 읽은 사례 DB(reference/intro-references.csv) 건수를 쓰고, 파일을 못 읽었을 때만 이 값을 쓴다
     typical-length: # '보통 900~2,300자' (11.2.4)
       min: 900
       max: 2300
-    usage-percent: # 칸별 사용 비율 'N건 중 49%가 쓴 칸' (11.2.3)
-      HEADLINE: 49
-      ABOUT: 70
-      STYLE: 74
-      FIT: 34
-      CURRICULUM: 70
-      CARE: 70
-      PROOF: 70
-      GUIDE: 84
+    # 칸별 사용 비율(usage-percent)은 근거 있는 통계가 없어 두지 않는다 (2차 QA 결정). 비우면 응답이 null이고 화면이 그 줄을 숨긴다
   curriculum: # 커리큘럼 (11.4)
     fee-per-lesson: 45000 # 과외 만들기 미리 채움 수업료 예시 = 정산 회차 × 회당 단가 (11.4.3)
   kakao:

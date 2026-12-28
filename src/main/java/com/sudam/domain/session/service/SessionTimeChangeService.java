@@ -85,7 +85,7 @@ public class SessionTimeChangeService {
 
     /***
      * 함수 기능: 시간 바꾸기를 요청한다 (REQUESTED). 회차는 아직 바뀌지 않는다. 같은 회차에 남은 요청은 대체(CANCELED)한다.
-     * @throws SessionException 시각 형식(400_1) · 회차 없음(404_1) · 바꿀 수 없는 회차(409_4) · 겹침(409_5) · 학부모 없음(409_6)
+     * @throws SessionException 시각 형식(400_1) · 회차 없음(404_1) · 바꿀 수 없는 회차(409_4) · 겹침(409_5)
      */
     @Transactional
     public TimeChangeResponse request(Long teacherId, Long tutoringId, LessonRef ref, LocalTime startTime) {
@@ -94,7 +94,7 @@ public class SessionTimeChangeService {
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new SessionException(SessionErrorCode.SESSION_NOT_FOUND));
         LessonSlot lesson = findLesson(tutoring, ref);
-        LocalTime endTime = validate(teacherId, tutoringId, lesson, startTime, LocalDateTime.now(clock));
+        LocalTime endTime = validate(teacherId, lesson, startTime, LocalDateTime.now(clock));
 
         // 같은 회차에 아직 보내지 않은 요청이 있으면 새 요청으로 대체한다 (ERD).
         timeChangeRepository.findByStatusIn(List.of(tutoringId), TimeChangeStatus.REQUESTED, lesson.date(),
@@ -114,7 +114,7 @@ public class SessionTimeChangeService {
      * 함수 기능: '보냈어요'를 받아 회차에 반영한다 (APPLIED). 그사이 기록 · 휴강됐거나 다른 수업과 겹치게 됐으면
      *          반영하지 않고 요청을 CANCELED로 남긴 채 409를 낸다 (그래서 이 예외로는 롤백하지 않는다).
      *          카톡 공유 기록(TIME_CHANGE)은 보냄(선생님 확인)으로 바꾼다. 웹훅이 먼저 반영했으면 그 결과를 돌려준다.
-     * @throws SessionException 요청 없음(404_2) · 취소됨(409_7) · 재검사 실패(409_4 · 409_5 · 409_6)
+     * @throws SessionException 요청 없음(404_2) · 취소됨(409_7) · 재검사 실패(409_4 · 409_5)
      */
     @Transactional(noRollbackFor = SessionException.class)
     public TimeChangeResponse apply(Long teacherId, Long timeChangeId) {
@@ -162,7 +162,7 @@ public class SessionTimeChangeService {
         LessonSlot lesson;
         try {
             lesson = findLesson(tutoring, change.lessonRef());
-            validate(teacherId, tutoring.getId(), lesson, change.getAfterStartTime(), now);
+            validate(teacherId, lesson, change.getAfterStartTime(), now);
         } catch (SessionException e) {
             change.cancel();
             throw e;
@@ -192,8 +192,8 @@ public class SessionTimeChangeService {
     }
 
     // 요청 · 반영 공통 검사. 통과하면 새 끝 시각(길이 그대로)을 돌려준다.
-    private LocalTime validate(Long teacherId, Long tutoringId, LessonSlot lesson, LocalTime startTime,
-                               LocalDateTime now) {
+    // 학부모가 초대를 수락하기 전에도 바꿀 수 있다 (2차 QA 결정). 수락이 필요한 것은 보강 후보 보내기뿐이다.
+    private LocalTime validate(Long teacherId, LessonSlot lesson, LocalTime startTime, LocalDateTime now) {
         checkChangeable(lesson, now);
         LocalTime endTime = startTime.plus(Duration.between(lesson.startTime(), lesson.endTime()));
         if (!isSelectable(lesson, startTime, endTime, now)) {
@@ -201,9 +201,6 @@ public class SessionTimeChangeService {
         }
         if (overlapsAny(otherLessonsOn(teacherId, lesson), startTime, endTime)) {
             throw new SessionException(SessionErrorCode.CHANGE_TIME_TAKEN);
-        }
-        if (!hasAcceptedParent(tutoringId)) {
-            throw new SessionException(SessionErrorCode.NO_ACCEPTED_PARENT);
         }
         return endTime;
     }
