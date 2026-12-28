@@ -26,6 +26,7 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
 
     // 발송 기록 '확인함'(#123): 받는 사람이 링크를 열어 확인한 공유. 열람을 따로 기록하는 종류만 판단할 수 있다.
     // 정산 리포트 = 그 받는 사람의 리포트 열람, 초대 = 초대 수락, 보강 = 학부모가 후보를 고르거나 다른 날짜를 요청함.
+    // 근황 · 숙제 = 그 회차 링크를 연 시각(viewed_at)이 있음 (#232).
     // 보강은 후보를 다시 보내면 SENT로 돌아가므로, 이 공유 뒤에 다른 날짜를 요청한 적이 있으면 확인함으로 본다 (#172).
     String CONFIRMED = """
              ((s.kind = com.sudam.domain.share.enums.ShareKind.SETTLEMENT_REPORT
@@ -38,7 +39,10 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
                    and exists (select 1 from MakeupRequest m
                                where m.id = s.sourceId
                                  and (m.status <> com.sudam.domain.makeup.enums.MakeupRequestStatus.SENT
-                                      or m.otherDateRequestedAt > s.requestedAt))))
+                                      or m.otherDateRequestedAt > s.requestedAt)))
+               or (s.kind in (com.sudam.domain.share.enums.ShareKind.LESSON_UPDATE,
+                              com.sudam.domain.share.enums.ShareKind.HOMEWORK)
+                   and s.viewedAt is not null))
             """;
 
     // 로그인한 선생님의 공유 기록만 찾는다 (teacher_profiles.id = users.id).
@@ -109,6 +113,23 @@ public interface LinkShareRepository extends JpaRepository<LinkShare, Long> {
                          @Param("sourceType") ShareSourceType sourceType,
                          @Param("sourceId") Long sourceId,
                          @Param("participantId") Long participantId);
+
+    // 받는 사람이 링크를 열면 그 사람 · 그 원인의 공유에 처음 연 시각을 남긴다. 이미 연 공유는 그대로다.
+    // [보냈어요]나 웹훅보다 먼저 열 수 있어 REQUESTED도 남긴다 (SENT가 되는 순간 확인함이 된다).
+    @Modifying
+    @Query("""
+            update LinkShare s set s.viewedAt = :viewedAt
+            where s.kind = :kind and s.sourceType = :sourceType and s.sourceId = :sourceId
+              and s.participant.id = :participantId
+              and s.status in (com.sudam.domain.share.enums.ShareStatus.REQUESTED,
+                               com.sudam.domain.share.enums.ShareStatus.SENT)
+              and s.viewedAt is null
+            """)
+    int markViewed(@Param("kind") ShareKind kind,
+                   @Param("sourceType") ShareSourceType sourceType,
+                   @Param("sourceId") Long sourceId,
+                   @Param("participantId") Long participantId,
+                   @Param("viewedAt") LocalDateTime viewedAt);
 
     // 원인 데이터의 그 종류 REQUESTED 공유를 모두 SENT로 바꾼다.
     @Modifying

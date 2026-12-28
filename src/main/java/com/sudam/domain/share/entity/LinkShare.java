@@ -101,6 +101,11 @@ public class LinkShare {
 
     private LocalDateTime sentAt;
 
+    // 받는 사람이 이 공유의 링크를 처음 연 시각. 근황 · 숙제만 남긴다 (다른 종류의 확인함은 LinkShareRepository.CONFIRMED가 판단).
+    // LinkShareRepository.markViewed만 쓴다. 웹훅 · [보냈어요]가 먼저 읽어 둔 공유를 저장하면서 그 사이에 남은 값을 지우지 않게 엔티티 저장에서는 뺀다.
+    @Column(updatable = false)
+    private LocalDateTime viewedAt;
+
     private LinkShare(Participant participant, ShareKind kind, ShareSourceType sourceType, Long sourceId,
                       LocalDateTime requestedAt) {
         this.tutoring = participant.getTutoring();

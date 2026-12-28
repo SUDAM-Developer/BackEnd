@@ -50,7 +50,7 @@ public class SessionRecord extends BaseTimeEntity {
     @Column(length = 100)
     private String nextHomework;
 
-    // 관찰 한 줄. 근황에는 그대로 공개하고 정산 리포트에는 원문을 보여주지 않는다.
+    // 관찰 한 줄. 선생님만 보는 비공개 값이라 근황 · 정산 리포트에 원문을 보내지 않는다.
     @Column(length = 100)
     private String observationMemo;
 

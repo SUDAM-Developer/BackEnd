@@ -21,7 +21,7 @@ public record ParentLessonUpdateResponse(
         HomeworkResult previousHomeworkResult, // 지난 숙제 결과. 기록에 없으면 null
         List<Progress> progress,               // 오늘 진도 (교재 ID 순). [안 함] 교재는 없다
         String nextHomework,                   // 다음 숙제. 없으면 null
-        String observationMemo,                // 선생님 코멘트(관찰 한 줄). 없으면 null
+        String observationMemo,                // 항상 null. 관찰 메모는 비공개라 보내지 않는다 (#232, 프론트가 칸을 지우면 필드도 지운다)
         List<RecentUpdate> recentUpdates       // 지난 근황: 이 회차 이전 기록 최근 3회, 최신순. 없으면 빈 배열
 ) {
 

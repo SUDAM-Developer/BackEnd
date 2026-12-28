@@ -16,7 +16,7 @@
 | `attitude` | ENUM(‘HIGH’,‘MEDIUM’,‘LOW’) | NULL | 태도 · 집중도. P2 (4.2.5와 함께) |
 | `previous_homework_result` | ENUM(‘DONE’,‘PARTIAL’,‘NOT_DONE’) | NULL | 지난 숙제. 첫 회차 · 지난 숙제 없으면 NULL |
 | `next_homework` | VARCHAR(100) | NULL | 다음 숙제. 없음이면 NULL |
-| `observation_memo` | VARCHAR(100) | NULL | 관찰 한 줄. 근황 ’선생님 한 줄’로 그대로 공개, 리포트에는 원문 비공개 |
+| `observation_memo` | VARCHAR(100) | NULL | 관찰 한 줄. 선생님만 보는 비공개 값 (근황 카톡 · 근황 링크 · 리포트에 원문을 보내지 않음, #232) |
 | `created_at / updated_at` | DATETIME | NOT NULL |  |
 - 이해도는 P0 필수, 태도는 P2(4.2.1)라 attitude는 그때까지 쓰지 않아요.
 - 중복 저장은 sessions의 UNIQUE(schedule_id, original_date)와 이 테이블의 UNIQUE(session_id)로 막아요. 같은 회차를 두 번 저장하면 409예요.

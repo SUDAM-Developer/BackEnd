@@ -24,6 +24,7 @@
 | `hash_chat_id` | VARCHAR(100) | NULL | 웹훅 HASH_CHAT_ID |
 | `requested_at` | DATETIME | NOT NULL |  |
 | `sent_at` | DATETIME | NULL |  |
+| `viewed_at` | DATETIME | NULL | 받는 사람이 이 공유의 링크를 처음 연 시각 (#232, V21). 지금은 LESSON_UPDATE · HOMEWORK만 남겨요 |
 - 제약: INDEX(tutoring_id, kind, requested_at), INDEX(source_type, source_id), INDEX(teacher_id, status, sent_at).
 - 발송 기록(1.2.4, 탭)은 보냄 = SENT 중 확인 안 한 것 / 확인함 = SENT 중 받는 사람이 확인한 것 + VIEWED / 발송 전 = REQUESTED. DISMISSED는 어느 탭에도 없다. REQUESTED는 홈 할 일 ‘안 보낸 카톡’(3.2.1)에도 쓴다.
 - 같은 종류(kind) · 같은 원인(source_type · source_id) · 같은 참여자로 새 REQUESTED가 생기면 이전 REQUESTED는 DISMISSED로 바꿔요. 공유 창을 여러 번 열어도 할 일에는 1건만 보여요. 같은 회차로 보낸 근황(LESSON_UPDATE)과 숙제(HOMEWORK)는 종류가 달라 서로 정리하지 않아요. 초대(INVITE · INVITE_RESEND)처럼 원인이 NULL이면 NULL끼리 같은 원인으로 봐요.
@@ -32,7 +33,8 @@
 - 구현 메모 (#77): 초대 수락은 공유 창 없이 서버가 바로 남겨요. `LinkShare.inviteAccepted` = kind INVITE_ACCEPTED, channel LINK_PAGE, status VIEWED, sent_via SYSTEM, requested_at · sent_at = 수락 시각, source_type · source_id NULL.
 - 구현 메모 (#121): [보냈어요] `POST /api/v1/shares/{shareId}/sent`가 `shareId` 한 건을 REQUESTED → SENT(sent_via = MANUAL)로 바꿔요 (`LinkShare.markSentByTeacher`). 대상은 INVITE · INVITE_RESEND · FIRST_INVOICE · LESSON_UPDATE · HOMEWORK · MAKEUP. 원인 데이터의 확인 API가 있는 종류(SETTLEMENT_REPORT · PAYMENT_RESEND · TIME_CHANGE)는 기존대로 `LinkShareRecorder`가 처리해요. 위 '후속 처리' 중 FIRST_INVOICE → notified_at은 #188에서 [보냈어요] 때 공유의 sent_at으로 남겨요 (이미 있으면 유지).
 - 구현 메모 (#122): 웹훅 `POST /webhooks/kakao-share`가 serverCallbackArgs의 `shareId` 기록을 SENT(sent_via = WEBHOOK)로 바꾸고 chat_type · hash_chat_id를 채워요 (`LinkShare.markSentByWebhook`). 종류는 따지지 않고, DISMISSED도 실제로 전달됐으니 SENT로 바꿔요. 이미 SENT면 채팅방 정보만 채워요. 위 '후속 처리'(리포트 발송 완료 · notified_at · 시간 변경 적용)는 웹훅에서 하지 않고 기존 확인 API가 해요.
-- 구현 메모 (#123): `GET /api/v1/shares?tab=`. 탭별 조회는 `LinkShareRepository.findSentHistory` · `findConfirmedHistory` · `findNotSentHistory`이고, 확인함 판단은 상수 `CONFIRMED` 하나(리포트 열람 · 초대 수락 · 보강 답변)를 보냄(not) · 확인함 쿼리가 함께 써요. 근황 · 숙제 · 시간 변경 · 일정 · 교육비의 열람 기록은 #134.
+- 구현 메모 (#123): `GET /api/v1/shares?tab=`. 탭별 조회는 `LinkShareRepository.findSentHistory` · `findConfirmedHistory` · `findNotSentHistory`이고, 확인함 판단은 상수 `CONFIRMED` 하나(리포트 열람 · 초대 수락 · 보강 답변 · 근황과 숙제 열람)를 보냄(not) · 확인함 쿼리가 함께 써요. 시간 변경 · 일정 · 교육비의 열람 기록은 #134.
+- 구현 메모 (#232, V21): 근황 · 숙제 링크를 열면 `LinkShareRecorder.markSessionViewed`가 그 회차 · 종류 · 참여자의 REQUESTED · SENT 중 `viewed_at`이 NULL인 행에 시각을 남겨요. status는 바꾸지 않아요. 다시 보내면 새 행이라 다시 열어야 확인함이 돼요. V21 전에 연 것은 알 수 없어 보냄에 남아요.
 
 ### notification_jobs (선생님 알림 작업)
 

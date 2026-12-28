@@ -14,6 +14,8 @@ import com.sudam.domain.record.repository.SessionProgressRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.repository.SessionRepository;
+import com.sudam.domain.share.enums.ShareKind;
+import com.sudam.domain.share.service.LinkShareRecorder;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -29,12 +31,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,6 +51,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.inOrder;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SessionRecordLinkService 수업 근황 · 다음 숙제 링크")
@@ -56,12 +62,15 @@ class SessionRecordLinkServiceTest {
     private static final Long TUTORING_ID = 10L;
     private static final Long SESSION_ID = 301L;
     private static final LocalDate DATE = LocalDate.of(2026, 9, 30);
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 9, 30, 21, 0);
 
     @Mock private ParticipantLinkService participantLinkService;
     @Mock private SessionRecordRepository sessionRecordRepository;
     @Mock private SessionProgressRepository sessionProgressRepository;
     @Mock private SessionRepository sessionRepository;
     @Mock private TutoringPolicyRepository tutoringPolicyRepository;
+    @Mock private LinkShareRecorder linkShareRecorder;
 
     private SessionRecordLinkService service;
     private Tutoring tutoring;
@@ -72,7 +81,8 @@ class SessionRecordLinkServiceTest {
     @BeforeEach
     void setUp() {
         service = new SessionRecordLinkService(participantLinkService, sessionRecordRepository,
-                sessionProgressRepository, sessionRepository, tutoringPolicyRepository);
+                sessionProgressRepository, sessionRepository, tutoringPolicyRepository, linkShareRecorder,
+                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         TeacherProfile teacher = TeacherProfile.create(
                 User.createTeacher(Provider.KAKAO, "kakao-1", "teacher@sudam.app"), "한서윤", List.of(Subject.ENGLISH), null);
         tutoring = withId(Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
@@ -84,7 +94,7 @@ class SessionRecordLinkServiceTest {
     }
 
     @Test
-    @DisplayName("수업 근황은 수업 현황 n/N · 이해도 · 지난 숙제 · 오늘 진도 · 다음 숙제 · 선생님 코멘트와 지난 근황(날짜 · 진도)을 담고 첫 입장 초대 수락을 처리한다")
+    @DisplayName("수업 근황은 수업 현황 n/N · 이해도 · 지난 숙제 · 오늘 진도 · 다음 숙제와 지난 근황(날짜 · 진도)을 담고, 첫 입장 초대 수락과 근황 공유 열람을 처리한다. 비공개인 관찰 메모는 담지 않는다")
     void 수업_근황() {
         // given: 9/26 · 9/28에 기록하고 오늘(9/30) 7번째 인정 회차
         Session older = session(299L, DATE.minusDays(4));
@@ -116,12 +126,13 @@ class SessionRecordLinkServiceTest {
         assertThat(response.progress()).containsExactly(
                 new ParentLessonUpdateResponse.Progress("수능특강", ProgressUnit.CUSTOM, "강", 5));
         assertThat(response.nextHomework()).isEqualTo("7강 예습");
-        assertThat(response.observationMemo()).isEqualTo("관계대명사 what을 구분해요.");
+        assertThat(response.observationMemo()).isNull();
         assertThat(response.recentUpdates())
                 .extracting(ParentLessonUpdateResponse.RecentUpdate::date,
                         update -> update.progress().getFirst().endPosition())
                 .containsExactly(tuple(DATE.minusDays(2), 4), tuple(DATE.minusDays(4), 3));
         then(participantLinkService).should().acceptInvite(parent);
+        then(linkShareRecorder).should().markSessionViewed(ShareKind.LESSON_UPDATE, SESSION_ID, 31L, NOW);
     }
 
     @Test
@@ -139,6 +150,7 @@ class SessionRecordLinkServiceTest {
         // when & then
         assertRecordNotFound(() -> service.getLessonUpdate(PARENT_TOKEN, SESSION_ID));
         assertRecordNotFound(() -> service.getHomework(PARENT_TOKEN, 400L));
+        then(linkShareRecorder).shouldHaveNoInteractions();
     }
 
     @Test
@@ -154,6 +166,7 @@ class SessionRecordLinkServiceTest {
         // then
         assertThat(response).isEqualTo(new SessionHomeworkResponse("한서윤", DATE, List.of("수능특강"), "7강 예습"));
         then(participantLinkService).should().acceptInvite(parent);
+        then(linkShareRecorder).should().markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 31L, NOW);
     }
 
     @Test
@@ -188,6 +201,31 @@ class SessionRecordLinkServiceTest {
         // then
         assertThat(response.nextHomework()).isEqualTo("7강 예습");
         then(participantLinkService).should().acceptInvite(student);
+        then(linkShareRecorder).should().markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 32L, NOW);
+    }
+
+    @Test
+    @DisplayName("열람 기록(link_shares)을 초대 수락(participants)보다 먼저 저장한다 (공유 만들기와 잠금 순서가 반대면 교착이 난다)")
+    void 잠금_순서() {
+        // given
+        Participant student = withId(Participant.createStudent(tutoring, "01000000003"), 32L);
+        given(participantLinkService.resolveStudent(STUDENT_TOKEN)).willReturn(student);
+        givenRecord(session(SESSION_ID, DATE), "7강 예습");
+        given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy(8)));
+
+        // when
+        service.getLessonUpdate(PARENT_TOKEN, SESSION_ID);
+        service.getHomework(PARENT_TOKEN, SESSION_ID);
+        service.getHomeworkForStudent(STUDENT_TOKEN, SESSION_ID);
+
+        // then
+        InOrder order = inOrder(linkShareRecorder, participantLinkService);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.LESSON_UPDATE, SESSION_ID, 31L, NOW);
+        then(participantLinkService).should(order).acceptInvite(parent);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 31L, NOW);
+        then(participantLinkService).should(order).acceptInvite(parent);
+        then(linkShareRecorder).should(order).markSessionViewed(ShareKind.HOMEWORK, SESSION_ID, 32L, NOW);
+        then(participantLinkService).should(order).acceptInvite(student);
     }
 
     private void givenRecord(Session session, String nextHomework) {
