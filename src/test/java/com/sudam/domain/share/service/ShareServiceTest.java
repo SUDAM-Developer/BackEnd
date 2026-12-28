@@ -307,7 +307,7 @@ class ShareServiceTest {
         }
 
         @Test
-        @DisplayName("지난 숙제 결과 · 다음 숙제 · 관찰 한 줄이 없으면 근황 설명은 이해도만 담는다")
+        @DisplayName("지난 숙제 결과 · 다음 숙제가 없으면 근황 설명은 이해도만 담는다")
         void 근황_값_없음() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))

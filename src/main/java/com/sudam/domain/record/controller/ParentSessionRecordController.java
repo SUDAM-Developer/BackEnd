@@ -22,8 +22,9 @@ public class ParentSessionRecordController {
     private final SessionRecordLinkService sessionRecordLinkService;
 
     @Operation(summary = "학부모 수업 근황 열기",
-            description = "카톡 [근황 보기]로 여는 화면. 기록한 회차의 수업 현황(n/N) · 이해도 · 지난 숙제 · 오늘 진도 · 다음 숙제 · "
-                    + "선생님 코멘트와, 그 전 근황 최근 3회(날짜 · 교재별 진도)를 돌려준다. 처음 열면 초대 수락으로 처리한다. "
+            description = "카톡 [근황 보기]로 여는 화면. 기록한 회차의 수업 현황(n/N) · 이해도 · 지난 숙제 · 오늘 진도 · 다음 숙제와, "
+                    + "그 전 근황 최근 3회(날짜 · 교재별 진도)를 돌려준다. 처음 열면 초대 수락으로 처리한다. "
+                    + "관찰 메모는 비공개라 observationMemo는 항상 null이다. "
                     + "링크가 없거나 만료 · 폐기됐으면 PARTICIPANT404_1, 그 과외의 기록한 회차가 아니면 RECORD404_5.")
     @GetMapping("/{sessionId}/lesson-update")
     public ApiResponse<ParentLessonUpdateResponse> getLessonUpdate(@PathVariable String token,
