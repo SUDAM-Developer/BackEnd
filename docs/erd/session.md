@@ -151,6 +151,7 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 | `teacher_id` | BIGINT UNSIGNED | NOT NULL, FK → teacher_profiles |  |
 | `tutoring_id` | BIGINT UNSIGNED | NULL, FK → tutorings | ’학생 없이’면 NULL |
 | `category` | ENUM(‘EXAM’,‘TEXTBOOK_FEE’,‘BIRTHDAY’,‘CONSULT’,‘ETC’) | NOT NULL | 학교 시험 / 교재비 / 생일 / 상담 / 기타 |
+| `category_other` | VARCHAR(20) | NULL | ‘기타’ 직접 입력. 다른 종류면 NULL. 학부모 링크 · 캘린더 피드에는 보내지 않음 |
 | `event_date` | DATE | NOT NULL | 날짜 (하루) |
 | `memo` | VARCHAR(40) | NULL | 메모 40자. 학부모 링크에는 보내지 않음 |
 | `share_with_parent` | BOOLEAN | NOT NULL, DEFAULT FALSE | ‘학부모님 링크에도 보이기’. 학생을 고른 경우만 TRUE 가능. 기본값: 시험 · 상담 TRUE, 교재비 · 생일 · 기타 FALSE |
@@ -158,8 +159,9 @@ WHERE tutoring_id = ? AND is_recognized = TRUE;
 | `deleted_at` | DATETIME | NULL | 삭제하면 학부모 링크 · 캘린더 피드에서도 사라짐 |
 - 제약: INDEX(teacher_id, event_date), INDEX(tutoring_id, share_with_parent, event_date).
 - 공유를 켜고 저장하면 발송 기록 ‘일정 공유 · 종류’(채널 ‘링크 화면’)를 남겨요 (link_shares, kind = EVENT_SHARE). 학부모 링크에는 종류 · 날짜만, 회차 · 정산에는 영향 없음.
-- 일정에는 제목이 없어요. 종류 · 날짜 · 학생 · 메모 · 공유 여부만 저장해요 (5.1.3).
+- 일정에는 제목이 없어요. 종류(기타는 직접 입력) · 날짜 · 학생 · 메모 · 공유 여부만 저장해요 (5.1.3).
 - 구현 메모 (#117, V8): 엔티티 `com.sudam.domain.schedule.entity.TeacherEvent`.
+- 구현 메모 (#236, V22): `category_other` 추가. 그전 ‘기타’ 내용은 메모에 함께 저장돼 있고 옮기지 않았어요.
 - 구현 메모 (#137): 학부모 링크 '다가오는 일정'(`upcoming[]`의 `SHARED_EVENT`)과 학부모 캘린더 피드가 `TeacherEventRepository.findSharedIn`(이 과외 · 공유 켬 · 삭제 제외)을 써요.
 
 ### session_time_changes (수업 시간 바꾸기)
