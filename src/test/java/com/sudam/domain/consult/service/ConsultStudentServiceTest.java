@@ -13,6 +13,7 @@ import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.repository.ConsultStudentRepository;
 import com.sudam.domain.curriculum.CurriculumFixtures;
 import com.sudam.domain.curriculum.repository.CurriculumRepository;
+import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.tutoring.entity.Tutoring;
@@ -204,7 +205,8 @@ class ConsultStudentServiceTest {
                 .studentName("이도윤").gradeLevel(9).gradeSchoolYear(2025)
                 .subject(Subject.OTHER).subjectOther("한국사")
                 .currentLevel(CurrentLevel.OTHER).currentLevelOther("전교 50등")
-                .goal(ConsultGoal.SCHOOL_EXAM).upcomingExam("12월 기말고사")
+                .goals(List.of(new IntroChoice<>(ConsultGoal.SCHOOL_EXAM, null), new IntroChoice<>(ConsultGoal.OTHER, "논술")))
+                .upcomingExam("12월 기말고사")
                 .periodLabel("2개월").periodWeeks(8).frequencyLabel("주 2회").lessonsPerWeek(2)
                 .consultMemo("메모").build());
         given(consultStudentRepository.findById(12L)).willReturn(Optional.of(saved));
@@ -216,7 +218,9 @@ class ConsultStudentServiceTest {
         assertThat(response.gradeLabel()).isEqualTo("고1");
         assertThat(response.subjectName()).isEqualTo("한국사");
         assertThat(response.currentLevel()).isEqualTo(new ConsultStudentResponse.Choice("OTHER", "전교 50등", "전교 50등"));
-        assertThat(response.goal()).isEqualTo(new ConsultStudentResponse.Choice("SCHOOL_EXAM", null, "내신 대비"));
+        assertThat(response.goals()).containsExactly(new ConsultStudentResponse.Choice("SCHOOL_EXAM", null, "내신 대비"),
+                new ConsultStudentResponse.Choice("OTHER", "논술", "논술"));
+        assertThat(response.goal()).isEqualTo(response.goals().getFirst());
         assertThat(response.period()).isEqualTo(new ConsultStudentResponse.Choice("OTHER", "2개월", "2개월"));
         assertThat(response.frequency()).isEqualTo(new ConsultStudentResponse.Choice("W2", null, "주 2회"));
         assertThat(response.periodWeeks()).isEqualTo(8);
@@ -289,14 +293,14 @@ class ConsultStudentServiceTest {
                                           IntroChoiceRequest<FrequencyChoice> frequency) {
         return new ConsultStudentRequest(" 이도윤 ", gradeLevel, gradeOther, subject, subjectOther,
                 new IntroChoiceRequest<>(CurrentLevel.MIDDLE, "버림"),
-                new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null), "  ", period, frequency, " 실수가 많아요. ",
+                List.of(new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null)), "  ", period, frequency, " 실수가 많아요. ",
                 null);
     }
 
     private ConsultStudentRequest requestFor(Long tutoringId) {
         return new ConsultStudentRequest("박도윤", 8, null, Subject.MATH, null,
                 new IntroChoiceRequest<>(CurrentLevel.MIDDLE, null),
-                new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null), null,
+                List.of(new IntroChoiceRequest<>(ConsultGoal.SCHOOL_EXAM, null)), null,
                 new IntroChoiceRequest<>(PeriodChoice.M3, null), new IntroChoiceRequest<>(FrequencyChoice.W2, null),
                 null, tutoringId);
     }
@@ -304,7 +308,7 @@ class ConsultStudentServiceTest {
     private ConsultStudent.Values values() {
         return ConsultStudent.Values.builder()
                 .studentName("이도윤").gradeLevel(10).gradeSchoolYear(2026).subject(Subject.ENGLISH)
-                .currentLevel(CurrentLevel.MIDDLE).goal(ConsultGoal.SCHOOL_EXAM)
+                .currentLevel(CurrentLevel.MIDDLE).goals(List.of(new IntroChoice<>(ConsultGoal.SCHOOL_EXAM, null)))
                 .periodLabel("3개월").periodWeeks(12).frequencyLabel("주 2회").lessonsPerWeek(2).build();
     }
 

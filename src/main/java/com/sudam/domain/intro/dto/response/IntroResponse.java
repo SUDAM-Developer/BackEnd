@@ -38,7 +38,7 @@ public record IntroResponse(
         List<Subject> subjects,
         String subjectOther,
         Inputs inputs,
-        IntroDraftInputs draft,
+        Inputs draft,
         IntroAiStatus aiStatus,
         IntroLengthMode lengthMode,
         LocalDateTime copiedAt,
@@ -50,10 +50,13 @@ public record IntroResponse(
     }
 
     // PUT 본문과 같은 모양. 설정 > 내 과외 소개서에서 다시 만들 때 입력 화면을 채운다.
+    // targetLevel · fitStudent는 여러 개 고르기(#231) 전 화면을 위한 첫 번째 값이다. 프론트가 배열로 옮기면 지운다.
     public record Inputs(
             String schoolMajor,
             IntroChoice<IntroCurrentStatus> currentStatus,
+            List<IntroChoice<IntroTargetLevel>> targetLevels,
             IntroChoice<IntroTargetLevel> targetLevel,
+            List<IntroChoice<IntroFitStudent>> fitStudents,
             IntroChoice<IntroFitStudent> fitStudent,
             IntroChoice<IntroExperience> experience,
             List<IntroChoice<IntroStrength>> strengths,
@@ -62,8 +65,21 @@ public record IntroResponse(
     ) {
 
         public static Inputs of(String schoolMajor, IntroInputs inputs, String achievementLine) {
-            return new Inputs(schoolMajor, inputs.currentStatus(), inputs.targetLevel(), inputs.fitStudent(),
+            return new Inputs(schoolMajor, inputs.currentStatus(),
+                    inputs.targetLevels(), first(inputs.targetLevels()),
+                    inputs.fitStudents(), first(inputs.fitStudents()),
                     inputs.experience(), inputs.strengths(), inputs.style(), achievementLine);
+        }
+
+        public static Inputs from(IntroDraftInputs draft) {
+            return new Inputs(draft.schoolMajor(), draft.currentStatus(),
+                    draft.targetLevels(), first(draft.targetLevels()),
+                    draft.fitStudents(), first(draft.fitStudents()),
+                    draft.experience(), draft.strengths(), draft.style(), draft.achievementLine());
+        }
+
+        private static <E extends Enum<E>> IntroChoice<E> first(List<IntroChoice<E>> choices) {
+            return choices.isEmpty() ? null : choices.getFirst();
         }
     }
 

@@ -30,8 +30,8 @@ public final class IntroFixtures {
     public static IntroInputs inputs() {
         return new IntroInputs(
                 new IntroChoice<>(IntroCurrentStatus.ENROLLED, null),
-                new IntroChoice<>(IntroTargetLevel.HIGH, null),
-                new IntroChoice<>(IntroFitStudent.TOP_KEEP, null),
+                List.of(new IntroChoice<>(IntroTargetLevel.HIGH, null)),
+                List.of(new IntroChoice<>(IntroFitStudent.TOP_KEEP, null)),
                 new IntroChoice<>(IntroExperience.OTHER, "교회 학생부 교사"),
                 List.of(new IntroChoice<>(IntroStrength.EXAM_ANALYSIS, null),
                         new IntroChoice<>(IntroStrength.OTHER, "영어 회화")),

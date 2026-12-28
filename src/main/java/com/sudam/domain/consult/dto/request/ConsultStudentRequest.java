@@ -1,5 +1,7 @@
 package com.sudam.domain.consult.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.enums.CurrentLevel;
 import com.sudam.domain.consult.enums.FrequencyChoice;
@@ -10,13 +12,17 @@ import com.sudam.global.validation.NoEmoji;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 /**
  * 상담 학생 정보 (11.3.1 T-26). 저장 · 수정 본문이 같다 (수정은 전체 덮어쓰기).
  * 필수 7개: 이름 · 학년 · 과목 · 성적 · 목표 · 기간 · 횟수. 칩 그룹의 [기타]는 입력칸이 채워져야 선택으로 본다.
  *
+ * @param goals      목표 1개 이상, 고른 순서. 하나만 고르던 때의 단일 필드(goal)도 프론트가 옮길 때까지 받는다
  * @param tutoringId 이미 과외 중인 학생이면 그 과외 (7.2.3). 저장할 때만 쓰고 수정에서는 무시한다
  */
 public record ConsultStudentRequest(
@@ -42,8 +48,10 @@ public record ConsultStudentRequest(
         @Valid @NotNull(message = "현재 성적을 골라 주세요.")
         IntroChoiceRequest<CurrentLevel> currentLevel,
 
-        @Valid @NotNull(message = "목표를 골라 주세요.")
-        IntroChoiceRequest<ConsultGoal> goal,
+        @NotEmpty(message = "목표를 골라 주세요.")
+        @JsonAlias("goal")
+        @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+        List<@Valid @NotNull(message = "목표를 골라 주세요.") IntroChoiceRequest<ConsultGoal>> goals,
 
         @Size(max = 50, message = "다가오는 시험은 50자까지 쓸 수 있어요.")
         String upcomingExam,
@@ -79,6 +87,11 @@ public record ConsultStudentRequest(
     @AssertTrue(message = "기타를 고르면 과목을 입력해 주세요.")
     public boolean isSubjectOtherFilled() {
         return subject != Subject.OTHER || hasText(subjectOther);
+    }
+
+    @AssertTrue(message = "같은 목표를 두 번 고를 수 없어요.")
+    public boolean isGoalsDistinct() {
+        return IntroChoiceRequest.isDistinct(goals);
     }
 
     private static boolean hasText(String value) {

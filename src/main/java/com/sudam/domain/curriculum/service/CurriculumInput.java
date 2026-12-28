@@ -10,7 +10,8 @@ import com.sudam.domain.user.enums.Subject;
  * @param gradeLabel  '중2' · 기타 입력
  * @param subjectName '수학' · 기타 입력
  * @param levelLabel  '중위권' · 기타 입력
- * @param goalLabel   '내신 대비' · 기타 입력
+ * @param goal        먼저 고른 목표. 단계 기본 틀은 이 목표로 정한다
+ * @param goalLabel   고른 목표를 모두 이은 글 ('내신 대비 · 수능 대비', 기타는 입력값)
  */
 public record CurriculumInput(
         String studentName,

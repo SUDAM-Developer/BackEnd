@@ -27,7 +27,7 @@
   "gradeLevel": 10, "gradeOther": null,
   "subject": "ENGLISH", "subjectOther": null,
   "currentLevel": { "code": "MIDDLE" },
-  "goal": { "code": "SCHOOL_EXAM" },
+  "goals": [ { "code": "SCHOOL_EXAM" }, { "code": "SUNEUNG" } ],
   "upcomingExam": "12월 기말고사",
   "period": { "code": "OTHER", "other": "2개월" },
   "frequency": { "code": "W2" },
@@ -42,13 +42,15 @@
 | `gradeLevel` · `gradeOther` | O | 6~12 = 초6~고3, `0` = 기타 → `gradeOther` 1~20자 필수 |
 | `subject` · `subjectOther` | O | `ENGLISH` · `MATH` · `KOREAN` · `SCIENCE` · `SOCIAL` · `OTHER` → `subjectOther` 1~20자 필수 |
 | `currentLevel` 현재 성적 | O | `TOP` 상위권 · `UPPER_MIDDLE` 중상위권 · `MIDDLE` 중위권 · `LOWER` 하위권 · `OTHER` |
-| `goal` 목표 | O | `SCHOOL_EXAM` 내신 대비 · `SUNEUNG` 수능 대비 · `ADVANCE` 선행 · `BASICS` 기초 다지기 · `OTHER` |
+| `goals` 목표 | O | 1개 이상, 고른 순서, 같은 코드 두 번 불가. `SCHOOL_EXAM` 내신 대비 · `SUNEUNG` 수능 대비 · `ADVANCE` 선행 · `BASICS` 기초 다지기 · `OTHER` |
 | `upcomingExam` 다가오는 시험 | | 0~50자 |
 | `period` 기간 | O | `M1` 1개월 · `M3` 3개월 · `M6` 6개월 · `Y1` 1년 · `OTHER` |
 | `frequency` 수업 횟수 | O | `W1` 주 1회 · `W2` 주 2회 · `W3` 주 3회 · `OTHER` |
 | `consultMemo` 상담 메모 | | 0~2,000자. **학부모 · 학생에게 공유하지 않는다**. 이모지를 쓸 수 있다 |
 
 - 칩 그룹(`{code, other}`)은 `OTHER`를 고르면 `other`(1~20자)를 반드시 채운다. 공백만이면 400이다. 칩을 고르면 `other`는 버린다.
+- 커리큘럼 단계의 기본 틀은 **먼저 고른 목표**로 정하고, 제목 한 줄과 AI에는 고른 목표를 모두 쓴다.
+- **옛 단일 필드 (#231):** 하나만 고르던 때의 `goal`(`{ code, other }`)도 프론트가 배열로 옮길 때까지 하나짜리 목록으로 받는다. `goals`와 **함께 보내지 않는다**(본문에서 뒤에 있는 값이 이긴다). 수정은 전체 덮어쓰기라 `goal`로 보내면 나머지 목표가 지워진다.
 - 학년 · 과목도 기타가 아니면 `gradeOther` · `subjectOther`를 버린다.
 - 학년은 저장한 학년도(3월 시작)를 함께 남긴다. 그래서 해가 바뀌면 다시 열 때 한 학년 오른다(과외 학년과 같은 규칙).
 - 기간 · 횟수는 커리큘럼 계산용 숫자로도 저장한다.
@@ -85,6 +87,10 @@
   "gradeLevel": 10, "gradeOther": null, "gradeLabel": "고1",
   "subject": "ENGLISH", "subjectOther": null, "subjectName": "영어",
   "currentLevel": { "code": "MIDDLE", "other": null, "label": "중위권" },
+  "goals": [
+    { "code": "SCHOOL_EXAM", "other": null, "label": "내신 대비" },
+    { "code": "SUNEUNG", "other": null, "label": "수능 대비" }
+  ],
   "goal": { "code": "SCHOOL_EXAM", "other": null, "label": "내신 대비" },
   "upcomingExam": "12월 기말고사",
   "period": { "code": "OTHER", "other": "2개월", "label": "2개월" },
@@ -101,7 +107,8 @@
 | `gradeLevel` · `gradeOther` | 저장한 칩 값 그대로(칩을 다시 고를 때 쓴다) |
 | `gradeLabel` | 오늘 기준 학년 라벨. 학년도가 바뀌면 오른다. 고3을 넘기면 '졸업', 기타면 입력값 |
 | `subjectName` | 과목 표시 이름. 기타면 입력값 |
-| `currentLevel` · `goal` · `period` · `frequency` | `code`(칩), `other`(기타 입력값, 칩이면 null), `label`(화면 문구, 기타면 입력값) |
+| `goals` · `goal` | 고른 순서의 목표 배열. `goal`은 옛 화면용 첫 번째 값이고 프론트가 배열로 옮기면 지운다 (#231) |
+| `currentLevel` · `goals[]` · `period` · `frequency` | `code`(칩), `other`(기타 입력값, 칩이면 null), `label`(화면 문구, 기타면 입력값) |
 | `periodWeeks` · `lessonsPerWeek` | 위 계산값 |
 | `curriculumId` | 받은 커리큘럼. 값이 있으면 하단 버튼을 [커리큘럼 보기]로 바꾼다. 생성에 성공한 커리큘럼이 없으면 null |
 | `tutoringId` · `readOnly` | 과외로 만들었거나 기존 과외에 연결했으면 값 · `true`(수정 불가) |

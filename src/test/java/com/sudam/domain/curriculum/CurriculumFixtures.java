@@ -8,6 +8,7 @@ import com.sudam.domain.curriculum.service.CurriculumDraft;
 import com.sudam.domain.curriculum.service.CurriculumInput;
 import com.sudam.domain.curriculum.service.CurriculumPlan;
 import com.sudam.domain.curriculum.service.CurriculumRule;
+import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.enums.Subject;
@@ -34,7 +35,7 @@ public final class CurriculumFixtures {
                 .gradeSchoolYear(SCHOOL_YEAR)
                 .subject(Subject.MATH)
                 .currentLevel(CurrentLevel.MIDDLE)
-                .goal(ConsultGoal.SCHOOL_EXAM)
+                .goals(List.of(new IntroChoice<>(ConsultGoal.SCHOOL_EXAM, null)))
                 .upcomingExam("12월 기말고사")
                 .periodLabel("3개월")
                 .periodWeeks(12)

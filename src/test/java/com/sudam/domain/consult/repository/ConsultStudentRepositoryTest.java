@@ -3,6 +3,7 @@ package com.sudam.domain.consult.repository;
 import com.sudam.domain.consult.entity.ConsultStudent;
 import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.enums.CurrentLevel;
+import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.curriculum.CurriculumFixtures;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -60,7 +61,8 @@ class ConsultStudentRepositoryTest {
         ConsultStudent saved = repository.saveAndFlush(ConsultStudent.create(teacher, ConsultStudent.Values.builder()
                 .studentName("이도윤").gradeLevel(0).gradeOther("재수생").gradeSchoolYear(2026)
                 .subject(Subject.OTHER).subjectOther("한국사")
-                .currentLevel(CurrentLevel.UPPER_MIDDLE).goal(ConsultGoal.OTHER).goalOther("내신 1등급")
+                .currentLevel(CurrentLevel.UPPER_MIDDLE)
+                .goals(List.of(new IntroChoice<>(ConsultGoal.SUNEUNG, null), new IntroChoice<>(ConsultGoal.OTHER, "내신 1등급")))
                 .upcomingExam("12월 기말고사").periodLabel("10주").periodWeeks(10)
                 .frequencyLabel("주 3회").lessonsPerWeek(3).consultMemo("가".repeat(2000)).build()));
         em.clear();
@@ -72,7 +74,8 @@ class ConsultStudentRepositoryTest {
         assertThat(found.getGradeOther()).isEqualTo("재수생");
         assertThat(found.getSubject()).isEqualTo(Subject.OTHER);
         assertThat(found.getCurrentLevel()).isEqualTo(CurrentLevel.UPPER_MIDDLE);
-        assertThat(found.getGoalOther()).isEqualTo("내신 1등급");
+        assertThat(found.getGoals()).containsExactly(new IntroChoice<>(ConsultGoal.SUNEUNG, null),
+                new IntroChoice<>(ConsultGoal.OTHER, "내신 1등급"));
         assertThat(found.getPeriodWeeks()).isEqualTo(10);
         assertThat(found.getConsultMemo()).hasSize(2000);
         assertThat(found.getCreatedAt()).isNotNull();
@@ -139,7 +142,7 @@ class ConsultStudentRepositoryTest {
     private static ConsultStudent.Values values(String name) {
         return ConsultStudent.Values.builder()
                 .studentName(name).gradeLevel(10).gradeSchoolYear(2026).subject(Subject.ENGLISH)
-                .currentLevel(CurrentLevel.MIDDLE).goal(ConsultGoal.SCHOOL_EXAM)
+                .currentLevel(CurrentLevel.MIDDLE).goals(List.of(new IntroChoice<>(ConsultGoal.SCHOOL_EXAM, null)))
                 .periodLabel("3개월").periodWeeks(12).frequencyLabel("주 2회").lessonsPerWeek(2).build();
     }
 }

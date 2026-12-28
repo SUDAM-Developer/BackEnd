@@ -136,8 +136,8 @@ public final class IntroPrompt {
                 subjects(input.subjects(), input.subjectOther()),
                 schoolMajor,
                 labelOf(inputs.currentStatus(), IntroPrompt::currentStatusLabel),
-                labelOf(inputs.targetLevel(), IntroPrompt::targetLevelLabel),
-                labelOf(inputs.fitStudent(), IntroPrompt::fitStudentLabel),
+                labelsOf(inputs.targetLevels(), IntroPrompt::targetLevelLabel),
+                labelsOf(inputs.fitStudents(), IntroPrompt::fitStudentLabel),
                 labelOf(inputs.experience(), IntroPrompt::experienceLabel),
                 String.join(", ", strengthLabels),
                 labelOf(inputs.style(), IntroPrompt::styleLabel),
@@ -209,6 +209,11 @@ public final class IntroPrompt {
             return quote(choice.other());
         }
         return label.apply(choice.code());
+    }
+
+    // 여러 개 고른 칸은 고른 순서대로 쉼표로 잇는다.
+    private static <E extends Enum<E>> String labelsOf(List<IntroChoice<E>> choices, Function<E, String> label) {
+        return choices.stream().map(choice -> labelOf(choice, label)).collect(Collectors.joining(", "));
     }
 
     private static String contentOf(IntroSectionKey key) {

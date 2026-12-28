@@ -4,10 +4,12 @@ import com.sudam.domain.consult.dto.request.ConsultStudentRequest;
 import com.sudam.domain.consult.dto.response.ConsultMemoExtractionResponse;
 import com.sudam.domain.consult.dto.response.ConsultStudentResponse;
 import com.sudam.domain.consult.dto.response.ConsultStudentSaveResponse;
+import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.exception.ConsultException;
 import com.sudam.domain.consult.exception.code.ConsultErrorCode;
 import com.sudam.domain.consult.service.ConsultStudentService;
 import com.sudam.domain.consult.service.memo.ConsultMemoExtractionService;
+import com.sudam.domain.intro.dto.request.IntroChoiceRequest;
 import com.sudam.domain.user.enums.Role;
 import com.sudam.domain.user.enums.Subject;
 import com.sudam.global.idempotency.InMemoryIdempotencyStore;
@@ -15,6 +17,7 @@ import com.sudam.global.security.oauth2.CustomOAuth2User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -34,7 +37,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -63,12 +68,13 @@ class ConsultStudentControllerTest {
     private static final String MEMO_URL = URL + "/memo-extractions";
     private static final String KEY = "22222222-2222-4222-8222-222222222222";
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 14, 15, 0);
+    private static final String GOALS = "\"goals\": [{ \"code\": \"SCHOOL_EXAM\" }, { \"code\": \"SUNEUNG\" }],";
     private static final String BODY = """
             {
               "studentName": "이도윤", "gradeLevel": 10, "gradeOther": null,
               "subject": "ENGLISH", "subjectOther": null,
               "currentLevel": { "code": "MIDDLE" },
-              "goal": { "code": "SCHOOL_EXAM" },
+              "goals": [{ "code": "SCHOOL_EXAM" }, { "code": "SUNEUNG" }],
               "upcomingExam": "12월 기말고사",
               "period": { "code": "OTHER", "other": "2개월" },
               "frequency": { "code": "W2" },
@@ -118,7 +124,7 @@ class ConsultStudentControllerTest {
     @Test
     @DisplayName("필수(목표) 누락 · 학년 범위 밖 · 과목 기타 빈칸 · 기간 기타 빈칸은 400이고 result에 필드가 담긴다")
     void 검증_400() throws Exception {
-        String noGoal = BODY.replace("\"goal\": { \"code\": \"SCHOOL_EXAM\" },", "");
+        String noGoal = BODY.replace(GOALS, "");
         String badGrade = BODY.replace("\"gradeLevel\": 10", "\"gradeLevel\": 5");
         String otherSubject = BODY.replace("\"subject\": \"ENGLISH\"", "\"subject\": \"OTHER\"");
         String blankPeriod = BODY.replace("\"other\": \"2개월\"", "\"other\": \" \"");
@@ -126,7 +132,7 @@ class ConsultStudentControllerTest {
 
         mockMvc.perform(create(noGoal)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON400"))
-                .andExpect(jsonPath("$.result.goal").exists());
+                .andExpect(jsonPath("$.result.goals").exists());
         mockMvc.perform(create(badGrade, "22222226-2222-4222-8222-222222222222")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.result.gradeLevelValid").exists());
         mockMvc.perform(create(otherSubject, "22222223-2222-4222-8222-222222222222")).andExpect(status().isBadRequest())
@@ -162,6 +168,8 @@ class ConsultStudentControllerTest {
         given(consultStudentService.get(TEACHER_ID, 12L)).willReturn(new ConsultStudentResponse(12L, "이도윤", 10,
                 null, "고1", Subject.ENGLISH, null, "영어",
                 new ConsultStudentResponse.Choice("MIDDLE", null, "중위권"),
+                List.of(new ConsultStudentResponse.Choice("SCHOOL_EXAM", null, "내신 대비"),
+                        new ConsultStudentResponse.Choice("SUNEUNG", null, "수능 대비")),
                 new ConsultStudentResponse.Choice("SCHOOL_EXAM", null, "내신 대비"), "12월 기말고사",
                 new ConsultStudentResponse.Choice("OTHER", "2개월", "2개월"),
                 new ConsultStudentResponse.Choice("W2", null, "주 2회"), 8, 2, "실수가 많아요.", null, null, 10L, false,
@@ -175,6 +183,8 @@ class ConsultStudentControllerTest {
                 .andExpect(jsonPath("$.code").value("CONSULT200_2"))
                 .andExpect(jsonPath("$.result.gradeLabel").value("고1"))
                 .andExpect(jsonPath("$.result.subject").value("ENGLISH"))
+                .andExpect(jsonPath("$.result.goals[1].label").value("수능 대비"))
+                .andExpect(jsonPath("$.result.goal.code").value("SCHOOL_EXAM"))
                 .andExpect(jsonPath("$.result.period.code").value("OTHER"))
                 .andExpect(jsonPath("$.result.period.other").value("2개월"))
                 .andExpect(jsonPath("$.result.periodWeeks").value(8))
@@ -245,6 +255,38 @@ class ConsultStudentControllerTest {
         mockMvc.perform(multipart(MEMO_URL).file(new MockMultipartFile("image", new byte[]{1})).with(teacher()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CONSULT400_2"));
+    }
+
+    @Test
+    @DisplayName("목표는 고른 순서대로 여러 개 받고, 옛 단일 필드(goal)도 하나짜리 목록으로 받는다")
+    void 목표_복수_옛_필드() throws Exception {
+        // given
+        given(consultStudentService.create(eq(TEACHER_ID), any(ConsultStudentRequest.class)))
+                .willReturn(new ConsultStudentSaveResponse(12L, null, false, NOW));
+
+        // when
+        mockMvc.perform(create(BODY)).andExpect(status().isCreated());
+        mockMvc.perform(create(BODY.replace(GOALS, "\"goal\": { \"code\": \"OTHER\", \"other\": \"논술\" },"),
+                "22222228-2222-4222-8222-222222222222")).andExpect(status().isCreated());
+
+        // then
+        ArgumentCaptor<ConsultStudentRequest> requests = ArgumentCaptor.forClass(ConsultStudentRequest.class);
+        then(consultStudentService).should(times(2)).create(eq(TEACHER_ID), requests.capture());
+        assertThat(requests.getAllValues().get(0).goals()).extracting(IntroChoiceRequest::code)
+                .containsExactly(ConsultGoal.SCHOOL_EXAM, ConsultGoal.SUNEUNG);
+        assertThat(requests.getAllValues().get(1).goals())
+                .containsExactly(new IntroChoiceRequest<>(ConsultGoal.OTHER, "논술"));
+    }
+
+    @Test
+    @DisplayName("목표가 빈 목록이거나 같은 목표가 두 번이면 400이고 result에 필드가 담긴다")
+    void 목표_검증() throws Exception {
+        mockMvc.perform(create(BODY.replace(GOALS, "\"goals\": [],"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.goals").exists());
+        mockMvc.perform(create(BODY.replace(GOALS, "\"goals\": [{ \"code\": \"BASICS\" }, { \"code\": \"BASICS\" }],"),
+                        "22222229-2222-4222-8222-222222222222")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.goalsDistinct").exists());
+        then(consultStudentService).should(never()).create(anyLong(), any());
     }
 
     @Test

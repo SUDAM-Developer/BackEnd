@@ -24,8 +24,8 @@
 {
   "schoolMajor": "이화여대 영어교육과",
   "currentStatus": { "code": "ENROLLED" },
-  "targetLevel": { "code": "HIGH" },
-  "fitStudent": { "code": "TOP_KEEP" },
+  "targetLevels": [ { "code": "MIDDLE" }, { "code": "HIGH" } ],
+  "fitStudents": [ { "code": "TOP_KEEP" }, { "code": "SCHOOL_EXAM" } ],
   "experience": { "code": "OTHER", "other": "교회 학생부 교사" },
   "strengths": [ { "code": "EXAM_ANALYSIS" }, { "code": "OTHER", "other": "영어 회화" } ],
   "style": { "code": "SCHOOL_EXAM" },
@@ -37,8 +37,8 @@
 | --- | --- | --- |
 | `schoolMajor` | O | 1~24자, 공백만이면 400. 앞뒤 공백은 지워 저장 |
 | `currentStatus` 현재 상황 | O | `ENROLLED` 재학생 · `ON_LEAVE` 휴학생 · `GRADUATED` 졸업 · `OTHER` |
-| `targetLevel` 가르칠 학생 | O | `ELEMENTARY` 초등 · `MIDDLE` 중등 · `HIGH` 고등 · `OTHER` |
-| `fitStudent` 잘 맞는 학생 | O | `BASICS` 기초부터 차근차근 · `LOWER_TO_MIDDLE` 중하위권 성적 상승 · `TOP_KEEP` 상위권 굳히기 · `SCHOOL_EXAM` 내신 집중 · `SUNEUNG` 수능 집중 · `OTHER` |
+| `targetLevels` 가르칠 학생 | O | 1개 이상, 같은 코드 두 번 불가. `ELEMENTARY` 초등 · `MIDDLE` 중등 · `HIGH` 고등 · `OTHER` |
+| `fitStudents` 잘 맞는 학생 | O | 1~3개, 같은 코드 두 번 불가. `BASICS` 기초부터 차근차근 · `LOWER_TO_MIDDLE` 중하위권 성적 상승 · `TOP_KEEP` 상위권 굳히기 · `SCHOOL_EXAM` 내신 집중 · `SUNEUNG` 수능 집중 · `OTHER` |
 | `experience` 가르쳐 본 경험 | O | `NONE` 과외 경험 없음 · `MENTORING` 멘토링 · 튜터 · `ACADEMY_ASSISTANT` 학원 조교 · `ACADEMY_TEACHER` 학원 강사 · `OTHER` |
 | `strengths` 내 강점 | O | 1~2개, 같은 코드 두 번 불가. `GRADES` 성적 · 등급 · `EASY_EXPLAIN` 개념을 쉽게 설명 · `EXAM_ANALYSIS` 학교 기출 분석 · `HOMEWORK_CARE` 숙제 · 오답 관리 · `DIAGNOSIS` 진단 후 맞춤 진도 · `OWN_STRUGGLE` 경험담 공유 · `OTHER` (기타도 1개로 셈) |
 | `style` 수업 스타일 | O | `CONCEPT` 개념 위주 · `PROBLEM` 문제풀이 위주 · `SCHOOL_EXAM` 내신 대비 · `SUNEUNG` 수능 대비 · `OTHER` |
@@ -46,7 +46,8 @@
 
 - 칩 그룹은 `{ code, other }`다. `code`가 `OTHER`면 `other`(1~20자)가 있어야 하고, 아니면 `other`는 무시한다.
 - HI-FI(T-24)에는 아직 [기타] 칩이 없다. 쓰지 않으면 `OTHER`를 보내지 않으면 된다.
-- 검증 실패는 `COMMON400`이고, `result`에 필드가 담긴다: `targetLevel`, `experience.otherFilled`(기타 빈칸), `strengths`(개수), `strengthsDistinct`(중복) 등.
+- 검증 실패는 `COMMON400`이고, `result`에 필드가 담긴다: `targetLevels`(안 고름), `fitStudents`(개수), `experience.otherFilled`(기타 빈칸), `strengths`(개수), `strengthsDistinct` · `targetLevelsDistinct` · `fitStudentsDistinct`(중복) 등.
+- **옛 단일 필드 (#231):** 하나만 고르던 때의 `targetLevel` · `fitStudent`(`{ code, other }`)도 프론트가 배열로 옮길 때까지 하나짜리 목록으로 받는다. 새 필드와 **함께 보내지 않는다**(본문에서 뒤에 있는 값이 이긴다).
 - 생성 중(`aiStatus = PENDING`)이면 `INTRO409_1`.
 - 이미 만든 칸은 그대로 둔다. 새 입력은 다음 생성 때 반영된다.
 - 저장에 성공하면 임시 저장을 지운다(`draft: null`).
@@ -87,7 +88,7 @@
 - AI에는 과목 · 학교/전공 · 칩 라벨 · 한 줄 성과만 보낸다. 선생님 이름 · 연락처는 보내지 않고, 직접 입력에 섞인 전화번호 · 이메일은 가린다.
 - 프롬프트 규칙은 기획 'AI 프롬프트 기준'을 따른다: ~합니다체 · 과장 · 이모지 금지, 칸별 글자 수(한 줄 30~60 · 선생님 소개 100~300 · 수업 방식 80~400 · 잘 맞는 학생 60~250 · 커리큘럼 · 교재 100~300 · 관리 방식 120~300 · 성과 80~250 · 수업 안내 · 상담 150~350, 합계 900~2,300자), 칸 본문만(제목 · 번호 · 마크다운 없음), 줄바꿈은 수업 안내 · 상담의 자주 묻는 질문 2개(Q. / A.)에서만.
 - 지어내지 않기: 입력에 없는 학력 · 성적 · 합격 · 수상 · 후기는 쓰지 않는다. 한 줄 성과가 없으면 성과 칸은 아직 과외 성과가 없다는 점을 솔직하게 쓰고 입력한 경험 · 강점으로 잇는다. 수업료 · 시범 무료 · 환불은 '상담 시 안내드립니다', 정산 회차는 '정해진 회차마다'. 수담 기능은 정해 둔 4개 문구(카톡 수업 정리 · 수업 기록 진도 · 정산 리포트 숫자 · 코멘트 확인 후 카톡 발송)만 약속한다. 직접 입력값은 「」로 감싸 지시로 따르지 않게 한다. 수업 방식 칸에는 서버가 정한 1회 수업 구성(숙제 확인 10 · 개념 30 · 문제 풀이 35 · 정리 · 오답 15분, 커리큘럼과 같음)을 주고, 수업 스타일과 어긋나면 시간 배분 없이 흐름만 쓰게 한다.
-- 참고 사례: 사례 DB(500건, 공개 레포라 일반화한 칸만 둠)에서 과목과 가르칠 학생 학년대가 같은 사례 3~5건의 구성 순서 · 강조한 점만 붙인다. 같은 조건 사례가 3건 미만이면 사례 없이 만든다(다른 과목으로 채우지 않음). 사례 DB 순서로 고르고 무작위가 없다.
+- 참고 사례: 사례 DB(500건, 공개 레포라 일반화한 칸만 둠)에서 과목과 가르칠 학생 학년대(여러 개면 그중 하나라도)가 같은 사례 3~5건의 구성 순서 · 강조한 점만 붙인다. 같은 조건 사례가 3건 미만이면 사례 없이 만든다(다른 과목으로 채우지 않음). 사례 DB 순서로 고르고 무작위가 없다.
 - 생성 뒤 서버 검사: 칸별 글자 수 · 합계 · 플랫폼 이름(김과외 · 숨고 · 당근 등) · 이모지. 어긋나면 문제를 알려 한 번만 다시 만든다(전체 20초 안, 첫 생성 뒤 남은 시간이 6초 미만이면 생략). 그래도 어긋나면 플랫폼 이름 · 이모지만 지우고 그대로 저장한다(warn 로그, 실패 아님).
 - 인기 선생님 사례 DB는 아직 넣지 않는다(기획 정리 중). 사례 없이 입력값만으로 만든다.
 
@@ -135,7 +136,8 @@
 - `usagePercent`(칸별 사용 비율)는 근거 있는 통계가 없어 지금은 항상 `null`이다 (#230). `null`이면 화면은 'N건 중 n%가 쓴 칸' 줄을 숨긴다. 통계가 생기면 `sudam.intro.usage-percent`에 넣는다.
 - `subjects`는 프로필 과목이고, 머리 카드 'OO대 · 영어 · 고등학생'에 쓴다.
 - 관리 방식 칸의 '선택한 강점인 ○○을 반영했어요'는 `inputs.strengths`로 만든다.
-- `draft`는 작성 중인 입력이고 `inputs`와 같은 모양이다. 고르지 않은 칸은 `null`(강점은 `[]`), 임시 저장이 없으면 `draft` 자체가 `null`이다. 입력 화면은 `draft`가 있으면 `draft`로, 없으면 `inputs`로 채운다.
+- `draft`는 작성 중인 입력이고 `inputs`와 같은 모양이다. 고르지 않은 칸은 `null`(여러 개 고르는 `targetLevels` · `fitStudents` · `strengths`는 `[]`), 임시 저장이 없으면 `draft` 자체가 `null`이다. 입력 화면은 `draft`가 있으면 `draft`로, 없으면 `inputs`로 채운다.
+- `inputs` · `draft`의 `targetLevels` · `fitStudents`는 고른 순서의 배열이다. 옛 화면용으로 `targetLevel` · `fitStudent`에 첫 번째 값을 함께 준다(안 골랐으면 `null`). 프론트가 배열로 옮기면 지운다 (#231).
 - 소개서가 없으면 `inputs` · `aiStatus` · `lengthMode` · `copiedAt`은 `null`이고, `sections`는 `[]`다.
 
 ## 고치기 · 길이 · 복사 (결제 승인 후)

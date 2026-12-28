@@ -193,7 +193,7 @@ public class IntroService {
                 teacher.getSubjectOther(),
                 intro == null ? null
                         : IntroResponse.Inputs.of(intro.getSchoolMajor(), intro.getInputs(), intro.getAchievementLine()),
-                draft == null ? null : draft.getInputs(),
+                draft == null ? null : IntroResponse.Inputs.from(draft.getInputs()),
                 intro == null ? null : intro.getAiStatus(),
                 intro == null ? null : intro.getLengthMode(),
                 intro == null ? null : intro.getCopiedAt(),

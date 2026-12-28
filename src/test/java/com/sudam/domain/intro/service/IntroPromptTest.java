@@ -1,7 +1,11 @@
 package com.sudam.domain.intro.service;
 
 import com.sudam.domain.intro.IntroFixtures;
+import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.intro.dto.IntroInputs;
+import com.sudam.domain.intro.enums.IntroFitStudent;
 import com.sudam.domain.intro.enums.IntroSectionKey;
+import com.sudam.domain.intro.enums.IntroTargetLevel;
 import com.sudam.domain.user.enums.Subject;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,6 +45,23 @@ class IntroPromptTest {
         assertThat(user).contains("과목: 영어", "「이화여대 영어교육과」", "재학 중", "고등", "상위권 굳히기",
                 "「교회 학생부 교사」", "학교 기출 분석, 「영어 회화」", "내신 대비", "한 줄 성과: 없음 (입력하지 않음)");
         assertThat(user).doesNotContain("ENROLLED", "EXAM_ANALYSIS", "OTHER");
+    }
+
+    @Test
+    @DisplayName("가르칠 학생 · 잘 맞는 학생을 여러 개 고르면 고른 순서대로 모두 담는다")
+    void user_프롬프트_복수_선택() {
+        // given
+        IntroInputs base = IntroFixtures.inputs();
+        IntroInputs inputs = new IntroInputs(base.currentStatus(),
+                List.of(new IntroChoice<>(IntroTargetLevel.HIGH, null), new IntroChoice<>(IntroTargetLevel.OTHER, "재수생")),
+                List.of(new IntroChoice<>(IntroFitStudent.SUNEUNG, null), new IntroChoice<>(IntroFitStudent.BASICS, null)),
+                base.experience(), base.strengths(), base.style());
+
+        // when
+        String user = IntroPrompt.user(new IntroPromptInput(Set.of(Subject.ENGLISH), null, "이화여대", inputs, null));
+
+        // then
+        assertThat(user).contains("가르칠 학생: 고등, 「재수생」", "잘 맞는 학생: 수능 집중, 기초부터 차근차근");
     }
 
     @Test

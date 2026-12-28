@@ -2,6 +2,7 @@ package com.sudam.domain.consult.entity;
 
 import com.sudam.domain.consult.enums.ConsultGoal;
 import com.sudam.domain.consult.enums.CurrentLevel;
+import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.user.entity.TeacherProfile;
@@ -27,6 +28,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 상담 학생 정보 (ERD consult_students, 11.3.1). 첫 과외 준비 ② '학생 정보 넣기'에서 저장하고 커리큘럼 초안의 재료가 된다.
@@ -74,12 +76,10 @@ public class ConsultStudent extends BaseTimeEntity {
     @Column(length = 20)
     private String currentLevelOther;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private ConsultGoal goal;
-
-    @Column(length = 20)
-    private String goalOther;
+    // 고른 순서. 1개 이상 (2차 QA 복수 선택, #231)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private List<IntroChoice<ConsultGoal>> goals;
 
     @Column(length = 50)
     private String upcomingExam;
@@ -145,8 +145,7 @@ public class ConsultStudent extends BaseTimeEntity {
         this.subjectOther = values.subjectOther();
         this.currentLevel = values.currentLevel();
         this.currentLevelOther = values.currentLevelOther();
-        this.goal = values.goal();
-        this.goalOther = values.goalOther();
+        this.goals = List.copyOf(values.goals());
         this.upcomingExam = values.upcomingExam();
         this.periodLabel = values.periodLabel();
         this.periodWeeks = values.periodWeeks();
@@ -193,7 +192,7 @@ public class ConsultStudent extends BaseTimeEntity {
     @Builder
     public record Values(String studentName, int gradeLevel, String gradeOther, int gradeSchoolYear,
                          Subject subject, String subjectOther, CurrentLevel currentLevel, String currentLevelOther,
-                         ConsultGoal goal, String goalOther, String upcomingExam, String periodLabel,
+                         List<IntroChoice<ConsultGoal>> goals, String upcomingExam, String periodLabel,
                          int periodWeeks, String frequencyLabel, int lessonsPerWeek, String consultMemo) {
     }
 }
