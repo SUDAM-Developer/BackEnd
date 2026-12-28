@@ -92,7 +92,7 @@ public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
         }
     }
 
-    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 "집중력이 좋았어요"". 값이 없는 부분은 뺀다.
+    // 예: "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽". 값이 없는 부분은 뺀다. 관찰 메모는 비공개라 넣지 않는다 (#232).
     private static String lessonSummary(SessionRecord record) {
         List<String> parts = new ArrayList<>();
         parts.add("이해도 " + switch (record.getUnderstanding()) {
@@ -109,10 +109,6 @@ public class SessionRecordShareMessageStrategy implements ShareMessageStrategy {
         }
         if (StringUtils.hasText(record.getNextHomework())) {
             parts.add("다음 숙제 " + record.getNextHomework());
-        }
-        // 관찰 한 줄은 선생님이 쓴 문장 그대로 공개한다 (ERD 2.3.2 '선생님 한 줄').
-        if (StringUtils.hasText(record.getObservationMemo())) {
-            parts.add("선생님 한 줄 \"" + record.getObservationMemo() + "\"");
         }
         return String.join(SEPARATOR, parts);
     }

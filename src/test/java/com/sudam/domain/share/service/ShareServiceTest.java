@@ -279,7 +279,7 @@ class ShareServiceTest {
     class SessionRecordShare {
 
         @Test
-        @DisplayName("근황은 학부모 수업 근황 화면 링크 · [근황 보기] 버튼과 이해도 · 지난 숙제 · 다음 숙제 · 관찰 한 줄로 만든 메시지를 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
+        @DisplayName("근황은 학부모 수업 근황 화면 링크 · [근황 보기] 버튼과 이해도 · 지난 숙제 · 다음 숙제로 만든 메시지(비공개인 관찰 메모는 뺀다)를 돌려주고 SESSION 원인으로 REQUESTED를 남긴다")
         void 근황_공유() {
             // given
             given(sessionRecordRepository.findWithTutoringBySessionId(SESSION_ID))
@@ -295,7 +295,7 @@ class ShareServiceTest {
             assertThat(response).isEqualTo(new ShareResponse(701L,
                     "https://sudam.app/l/mother-token/sessions/301/lesson-update",
                     "윤서아 학생 오늘 수업 근황",
-                    "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽 · 선생님 한 줄 \"집중력이 좋았어요\"",
+                    "이해도 상 · 지난 숙제 완료 · 다음 숙제 수학익힘 32~35쪽",
                     "근황 보기"));
             LinkShare saved = savedShare();
             assertThat(saved.getKind()).isEqualTo(ShareKind.LESSON_UPDATE);
