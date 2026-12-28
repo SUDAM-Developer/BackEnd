@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -70,9 +71,9 @@ public class CurriculumReferenceCatalog {
      * @param input 상담 학생 값
      */
     public List<CurriculumReference> select(CurriculumInput input) {
-        GradeBand band = GradeBand.parse(input.gradeLabel()).stream().findFirst().orElse(null);
+        Set<GradeBand> bands = GradeBand.parse(input.gradeLabel()).stream().limit(1).collect(Collectors.toSet());
         Set<Subject> subjects = input.subject() == null ? Set.of() : Set.of(input.subject());
-        return ReferenceSelector.select(references, subjects, band, PROMPT_MIN, PROMPT_MAX);
+        return ReferenceSelector.select(references, subjects, bands, PROMPT_MIN, PROMPT_MAX);
     }
 
     /***

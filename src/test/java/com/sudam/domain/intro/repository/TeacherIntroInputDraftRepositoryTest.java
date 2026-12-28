@@ -5,6 +5,7 @@ import com.sudam.domain.intro.dto.IntroDraftInputs;
 import com.sudam.domain.intro.entity.TeacherIntroInputDraft;
 import com.sudam.domain.intro.enums.IntroExperience;
 import com.sudam.domain.intro.enums.IntroStrength;
+import com.sudam.domain.intro.enums.IntroTargetLevel;
 import com.sudam.domain.user.entity.TeacherProfile;
 import com.sudam.domain.user.entity.User;
 import com.sudam.domain.user.enums.Provider;
@@ -64,6 +65,28 @@ class TeacherIntroInputDraftRepositoryTest {
 
         // then
         assertThat(found.getInputs()).isEqualTo(PARTIAL);
+    }
+
+    @Test
+    @DisplayName("여러 개 고르기 전에 저장한 단일 값(targetLevel · fitStudent)은 하나짜리 목록으로 읽는다")
+    void 옛_입력_읽기() {
+        // given
+        TeacherIntroInputDraft draft = repository.saveAndFlush(TeacherIntroInputDraft.create(teacher, PARTIAL));
+        em.getEntityManager().createNativeQuery("UPDATE teacher_intro_input_drafts SET inputs = :inputs WHERE id = :id")
+                .setParameter("inputs", """
+                        {"schoolMajor": "연세대", "currentStatus": null, "targetLevel": {"code": "HIGH", "other": null},
+                         "fitStudent": null, "experience": null, "strengths": [], "style": null, "achievementLine": null}
+                        """)
+                .setParameter("id", draft.getId())
+                .executeUpdate();
+        em.clear();
+
+        // when
+        IntroDraftInputs found = repository.findByTeacherId(teacher.getId()).orElseThrow().getInputs();
+
+        // then
+        assertThat(found.targetLevels()).containsExactly(new IntroChoice<>(IntroTargetLevel.HIGH, null));
+        assertThat(found.fitStudents()).isEmpty();
     }
 
     @Test

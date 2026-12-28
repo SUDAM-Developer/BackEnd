@@ -3,6 +3,7 @@ package com.sudam.global.reference;
 import com.sudam.domain.user.enums.Subject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -22,17 +23,17 @@ public final class ReferenceSelector {
     }
 
     /***
-     * 함수 기능: 과목 · 학년대가 같은 사례를 min~max건 고른다.
+     * 함수 기능: 과목이 같고 학년대가 하나라도 겹치는 사례를 min~max건 고른다.
      * @param references 사례 전체
      * @param subjects   선생님 · 학생 과목 (기타는 무시)
-     * @param band       학생 학년대 (null이면 고르지 않음)
+     * @param bands      학생 학년대 (비면 고르지 않음)
      * @param min        이보다 적게 맞으면 빈 목록
      * @param max        최대 건수
      * @return 고른 사례 (고른 순서)
      */
-    public static <T extends Reference> List<T> select(List<T> references, Set<Subject> subjects, GradeBand band,
+    public static <T extends Reference> List<T> select(List<T> references, Set<Subject> subjects, Set<GradeBand> bands,
                                                        int min, int max) {
-        if (band == null || max <= 0) {
+        if (bands.isEmpty() || max <= 0) {
             return List.of();
         }
         List<List<T>> bySubject = new ArrayList<>();
@@ -42,7 +43,8 @@ public final class ReferenceSelector {
                 continue;
             }
             List<T> matched = references.stream()
-                    .filter(ref -> ref.subject() == subject && ref.bands().contains(band) && ref.isInformative())
+                    .filter(ref -> ref.subject() == subject
+                            && !Collections.disjoint(ref.bands(), bands) && ref.isInformative())
                     .sorted(Comparator.comparingInt(Reference::order))
                     .toList();
             bySubject.add(matched);

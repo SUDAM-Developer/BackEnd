@@ -8,8 +8,9 @@ import com.sudam.global.reference.ReferenceSelector;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
@@ -43,24 +44,25 @@ public class IntroReferenceCatalog {
     }
 
     /***
-     * 함수 기능: 과목과 가르칠 학생 학년대가 같은 사례를 3~5건 고른다. 3건 미만이면 빈 목록이다 ({@link ReferenceSelector}).
+     * 함수 기능: 과목이 같고 가르칠 학생 학년대가 하나라도 겹치는 사례를 3~5건 고른다. 3건 미만이면 빈 목록이다 ({@link ReferenceSelector}).
      * @param input 생성 시작 때 복사한 입력값
      */
     public List<IntroReference> select(IntroPromptInput input) {
-        GradeBand band = bandOf(input.inputs().targetLevel()).orElse(null);
-        return ReferenceSelector.select(references, input.subjects(), band, PROMPT_MIN, PROMPT_MAX);
+        return ReferenceSelector.select(references, input.subjects(), bandsOf(input.inputs().targetLevels()),
+                PROMPT_MIN, PROMPT_MAX);
     }
 
     // 가르칠 학생 칩 → 학년대. 기타는 직접 쓴 말('중3 · 고1')을 읽어 본다.
-    static Optional<GradeBand> bandOf(IntroChoice<IntroTargetLevel> targetLevel) {
-        if (targetLevel == null || targetLevel.code() == null) {
-            return Optional.empty();
+    static Set<GradeBand> bandsOf(List<IntroChoice<IntroTargetLevel>> targetLevels) {
+        Set<GradeBand> bands = EnumSet.noneOf(GradeBand.class);
+        for (IntroChoice<IntroTargetLevel> targetLevel : targetLevels) {
+            switch (targetLevel.code()) {
+                case ELEMENTARY -> bands.add(GradeBand.ELEMENTARY);
+                case MIDDLE -> bands.add(GradeBand.MIDDLE);
+                case HIGH -> bands.add(GradeBand.HIGH);
+                case OTHER -> bands.addAll(GradeBand.parse(targetLevel.other()));
+            }
         }
-        return switch (targetLevel.code()) {
-            case ELEMENTARY -> Optional.of(GradeBand.ELEMENTARY);
-            case MIDDLE -> Optional.of(GradeBand.MIDDLE);
-            case HIGH -> Optional.of(GradeBand.HIGH);
-            case OTHER -> GradeBand.parse(targetLevel.other()).stream().findFirst();
-        };
+        return bands;
     }
 }

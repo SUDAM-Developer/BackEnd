@@ -1,9 +1,15 @@
 package com.sudam.domain.intro.controller;
 
+import com.sudam.domain.intro.dto.IntroChoice;
+import com.sudam.domain.intro.dto.IntroInputs;
+import com.sudam.domain.intro.dto.request.IntroDraftRequest;
+import com.sudam.domain.intro.dto.request.IntroInputRequest;
 import com.sudam.domain.intro.dto.response.IntroResponse;
 import com.sudam.domain.intro.enums.IntroFillStatus;
+import com.sudam.domain.intro.enums.IntroFitStudent;
 import com.sudam.domain.intro.enums.IntroLengthMode;
 import com.sudam.domain.intro.enums.IntroSectionKey;
+import com.sudam.domain.intro.enums.IntroTargetLevel;
 import com.sudam.domain.intro.exception.IntroException;
 import com.sudam.domain.intro.exception.code.IntroErrorCode;
 import com.sudam.domain.intro.service.IntroGenerationService;
@@ -16,6 +22,7 @@ import com.sudam.global.ai.exception.code.AiErrorCode;
 import com.sudam.global.security.oauth2.CustomOAuth2User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -33,12 +40,14 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -54,12 +63,14 @@ class IntroControllerTest {
 
     private static final Long TEACHER_ID = 1L;
     private static final String URL = "/api/v1/intros/me";
+    private static final String TARGETS = "\"targetLevels\": [{ \"code\": \"HIGH\" }, { \"code\": \"OTHER\", \"other\": \"재수생\" }],";
+    private static final String FITS = "\"fitStudents\": [{ \"code\": \"TOP_KEEP\" }, { \"code\": \"SUNEUNG\" }, { \"code\": \"SCHOOL_EXAM\" }],";
     private static final String BODY = """
             {
               "schoolMajor": "이화여대 영어교육과",
               "currentStatus": { "code": "ENROLLED" },
-              "targetLevel": { "code": "HIGH" },
-              "fitStudent": { "code": "TOP_KEEP" },
+              "targetLevels": [{ "code": "HIGH" }, { "code": "OTHER", "other": "재수생" }],
+              "fitStudents": [{ "code": "TOP_KEEP" }, { "code": "SUNEUNG" }, { "code": "SCHOOL_EXAM" }],
               "experience": { "code": "OTHER", "other": "교회 학생부 교사" },
               "strengths": [ { "code": "EXAM_ANALYSIS" }, { "code": "OTHER", "other": "영어 회화" } ],
               "style": { "code": "SCHOOL_EXAM" },
@@ -99,14 +110,90 @@ class IntroControllerTest {
     @DisplayName("필수 항목(가르칠 학생)이 없으면 400이고 result에 필드가 담긴다")
     void 필수_누락() throws Exception {
         // given
-        String body = BODY.replace("\"targetLevel\": { \"code\": \"HIGH\" },", "");
+        String body = BODY.replace(TARGETS, "");
 
         // when & then
         mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(body).with(teacher()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON400"))
-                .andExpect(jsonPath("$.result.targetLevel").exists());
+                .andExpect(jsonPath("$.result.targetLevels").exists());
         then(introService).should(never()).saveInputs(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("가르칠 학생 · 잘 맞는 학생은 고른 순서대로 여러 개 받고, 옛 단일 필드(targetLevel · fitStudent)도 하나짜리 목록으로 받는다")
+    void 복수_선택_옛_필드() throws Exception {
+        // given
+        given(introService.saveInputs(eq(TEACHER_ID), any())).willReturn(response());
+        String old = BODY.replace(TARGETS, "\"targetLevel\": { \"code\": \"MIDDLE\" },")
+                .replace(FITS, "\"fitStudent\": { \"code\": \"OTHER\", \"other\": \"꾸준한 학생\" },");
+
+        // when
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(BODY).with(teacher()))
+                .andExpect(status().isOk());
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(old).with(teacher()))
+                .andExpect(status().isOk());
+
+        // then
+        ArgumentCaptor<IntroInputRequest> requests = ArgumentCaptor.forClass(IntroInputRequest.class);
+        then(introService).should(times(2)).saveInputs(eq(TEACHER_ID), requests.capture());
+        IntroInputs multiple = requests.getAllValues().get(0).toInputs();
+        assertThat(multiple.targetLevels()).containsExactly(new IntroChoice<>(IntroTargetLevel.HIGH, null),
+                new IntroChoice<>(IntroTargetLevel.OTHER, "재수생"));
+        assertThat(multiple.fitStudents()).hasSize(3);
+        IntroInputs single = requests.getAllValues().get(1).toInputs();
+        assertThat(single.targetLevels()).containsExactly(new IntroChoice<>(IntroTargetLevel.MIDDLE, null));
+        assertThat(single.fitStudents()).containsExactly(new IntroChoice<>(IntroFitStudent.OTHER, "꾸준한 학생"));
+    }
+
+    @Test
+    @DisplayName("잘 맞는 학생 4개, 빈 목록, 같은 칩 두 번, 내용 없는 기타는 400이고 result에 필드가 담긴다")
+    void 복수_선택_검증() throws Exception {
+        // given
+        String four = BODY.replace("{ \"code\": \"SUNEUNG\" },", "{ \"code\": \"SUNEUNG\" }, { \"code\": \"BASICS\" },");
+        String empty = BODY.replace(TARGETS, "\"targetLevels\": [],").replace(FITS, "\"fitStudents\": [],");
+        String duplicated = BODY.replace(TARGETS, "\"targetLevels\": [{ \"code\": \"HIGH\" }, { \"code\": \"HIGH\" }],")
+                .replace(FITS, "\"fitStudents\": [{ \"code\": \"BASICS\" }, { \"code\": \"BASICS\" }],");
+        String blankOther = BODY.replace("\"other\": \"재수생\"", "\"other\": \" \"");
+
+        // when & then
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(four).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.fitStudents").value("잘 맞는 학생은 1~3개 골라 주세요."));
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(empty).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.targetLevels").exists())
+                .andExpect(jsonPath("$.result.fitStudents").exists());
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(duplicated).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.targetLevelsDistinct").exists())
+                .andExpect(jsonPath("$.result.fitStudentsDistinct").exists());
+        mockMvc.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content(blankOther).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result['targetLevels[1].otherFilled']").exists());
+        then(introService).should(never()).saveInputs(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("임시 저장도 옛 단일 필드를 받고, 잘 맞는 학생은 3개까지다")
+    void 임시_저장_복수_선택() throws Exception {
+        // given
+        given(introService.saveDraft(eq(TEACHER_ID), any())).willReturn(response());
+        String old = "{ \"targetLevel\": { \"code\": \"HIGH\" }, \"fitStudent\": null }";
+        String four = "{ \"fitStudents\": [{ \"code\": \"BASICS\" }, { \"code\": \"SUNEUNG\" }, { \"code\": \"TOP_KEEP\" }, "
+                + "{ \"code\": \"SCHOOL_EXAM\" }] }";
+
+        // when & then
+        mockMvc.perform(put(URL + "/draft").contentType(MediaType.APPLICATION_JSON).content(old).with(teacher()))
+                .andExpect(status().isOk());
+        mockMvc.perform(put(URL + "/draft").contentType(MediaType.APPLICATION_JSON).content(four).with(teacher()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.result.fitStudents").exists());
+        ArgumentCaptor<IntroDraftRequest> request = ArgumentCaptor.forClass(IntroDraftRequest.class);
+        then(introService).should().saveDraft(eq(TEACHER_ID), request.capture());
+        assertThat(request.getValue().toInputs().targetLevels())
+                .containsExactly(new IntroChoice<>(IntroTargetLevel.HIGH, null));
+        assertThat(request.getValue().toInputs().fitStudents()).isEmpty();
     }
 
     @Test

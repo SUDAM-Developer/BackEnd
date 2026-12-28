@@ -83,8 +83,10 @@ class IntroServiceTest {
         return new IntroInputRequest(
                 "  이화여대 영어교육과 ",
                 new IntroChoiceRequest<>(IntroCurrentStatus.OTHER, " 대학원 재학 "),
-                new IntroChoiceRequest<>(IntroTargetLevel.HIGH, "무시됨"),
-                new IntroChoiceRequest<>(IntroFitStudent.TOP_KEEP, null),
+                List.of(new IntroChoiceRequest<>(IntroTargetLevel.HIGH, "무시됨"),
+                        new IntroChoiceRequest<>(IntroTargetLevel.OTHER, " 재수생 ")),
+                List.of(new IntroChoiceRequest<>(IntroFitStudent.TOP_KEEP, null),
+                        new IntroChoiceRequest<>(IntroFitStudent.SUNEUNG, null)),
                 new IntroChoiceRequest<>(IntroExperience.ACADEMY_ASSISTANT, null),
                 List.of(new IntroChoiceRequest<>(IntroStrength.EXAM_ANALYSIS, null)),
                 new IntroChoiceRequest<>(IntroStyle.SCHOOL_EXAM, null),
@@ -114,12 +116,18 @@ class IntroServiceTest {
         TeacherIntro intro = saved.getValue();
         assertThat(intro.getSchoolMajor()).isEqualTo("이화여대 영어교육과");
         assertThat(intro.getInputs().currentStatus().other()).isEqualTo("대학원 재학");
-        assertThat(intro.getInputs().targetLevel().other()).isNull();
+        assertThat(intro.getInputs().targetLevels()).containsExactly(
+                new IntroChoice<>(IntroTargetLevel.HIGH, null), new IntroChoice<>(IntroTargetLevel.OTHER, "재수생"));
         assertThat(intro.getAchievementLine()).isNull();
         assertThat(intro.getLengthMode()).isEqualTo(IntroLengthMode.NORMAL);
 
         assertThat(response.status()).isEqualTo(IntroState.NONE);
         assertThat(response.inputs().schoolMajor()).isEqualTo("이화여대 영어교육과");
+        assertThat(response.inputs().fitStudents()).extracting(IntroChoice::code)
+                .containsExactly(IntroFitStudent.TOP_KEEP, IntroFitStudent.SUNEUNG);
+        // 배열로 옮기기 전 화면을 위한 첫 번째 값
+        assertThat(response.inputs().targetLevel()).isEqualTo(new IntroChoice<>(IntroTargetLevel.HIGH, null));
+        assertThat(response.inputs().fitStudent()).isEqualTo(new IntroChoice<>(IntroFitStudent.TOP_KEEP, null));
         assertThat(response.sections()).isEmpty();
     }
 
@@ -161,13 +169,13 @@ class IntroServiceTest {
         return new IntroDraftRequest(schoolMajor,
                 new IntroDraftRequest.Choice<>(IntroCurrentStatus.ENROLLED, "버려질 값"),
                 null,
-                new IntroDraftRequest.Choice<>(null, null),
+                List.of(new IntroDraftRequest.Choice<>(null, null)),
                 new IntroDraftRequest.Choice<>(IntroExperience.OTHER, " "),
                 null, null, null);
     }
 
     @Test
-    @DisplayName("일부 칸만 채워도 임시 저장하고, 고르지 않은 칸은 null로 돌려준다")
+    @DisplayName("일부 칸만 채워도 임시 저장하고, 고르지 않은 칸은 null(여러 개 고르는 칸은 빈 목록)로 돌려준다")
     void 임시_저장_처음() {
         // given
         given(teacherProfileRepository.findByIdForUpdate(TEACHER_ID)).willReturn(Optional.of(teacher));
@@ -180,8 +188,8 @@ class IntroServiceTest {
         IntroResponse response = service.saveDraft(TEACHER_ID, draftRequest("이화여대 "));
 
         // then
-        assertThat(response.draft()).isEqualTo(new IntroDraftInputs("이화여대 ",
-                new IntroChoice<>(IntroCurrentStatus.ENROLLED, null), null, null,
+        assertThat(response.draft()).isEqualTo(new IntroResponse.Inputs("이화여대 ",
+                new IntroChoice<>(IntroCurrentStatus.ENROLLED, null), List.of(), null, List.of(), null,
                 new IntroChoice<>(IntroExperience.OTHER, " "), List.of(), null, null));
         assertThat(response.status()).isEqualTo(IntroState.NONE);
         assertThat(response.inputs()).isNull();

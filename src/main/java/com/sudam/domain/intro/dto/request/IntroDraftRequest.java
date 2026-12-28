@@ -1,5 +1,7 @@
 package com.sudam.domain.intro.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sudam.domain.intro.dto.IntroChoice;
 import com.sudam.domain.intro.dto.IntroDraftInputs;
 import com.sudam.domain.intro.enums.IntroCurrentStatus;
@@ -15,7 +17,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 작성 중인 소개서 입력 (11.2.1). 모든 칸이 선택이고 글자 수 · 강점 개수 상한만 본다.
+ * 작성 중인 소개서 입력 (11.2.1). 모든 칸이 선택이고 글자 수 · 잘 맞는 학생과 강점의 개수 상한만 본다.
  * 필수 여부와 [기타] 내용은 정식 저장({@link IntroInputRequest})이 확인한다.
  */
 public record IntroDraftRequest(
@@ -26,11 +28,14 @@ public record IntroDraftRequest(
         @Valid
         Choice<IntroCurrentStatus> currentStatus,
 
-        @Valid
-        Choice<IntroTargetLevel> targetLevel,
+        @JsonAlias("targetLevel")
+        @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+        List<@Valid Choice<IntroTargetLevel>> targetLevels,
 
-        @Valid
-        Choice<IntroFitStudent> fitStudent,
+        @Size(max = 3, message = "잘 맞는 학생은 3개까지 골라 주세요.")
+        @JsonAlias("fitStudent")
+        @JsonFormat(with = JsonFormat.Feature.ACCEPT_SINGLE_VALUE_AS_ARRAY)
+        List<@Valid Choice<IntroFitStudent>> fitStudents,
 
         @Valid
         Choice<IntroExperience> experience,
@@ -64,13 +69,17 @@ public record IntroDraftRequest(
         return new IntroDraftInputs(
                 schoolMajor,
                 toChoice(currentStatus),
-                toChoice(targetLevel),
-                toChoice(fitStudent),
+                toChoices(targetLevels),
+                toChoices(fitStudents),
                 toChoice(experience),
-                strengths == null ? List.of()
-                        : strengths.stream().map(IntroDraftRequest::toChoice).filter(Objects::nonNull).toList(),
+                toChoices(strengths),
                 toChoice(style),
                 achievementLine);
+    }
+
+    private static <E extends Enum<E>> List<IntroChoice<E>> toChoices(List<Choice<E>> choices) {
+        return choices == null ? List.of()
+                : choices.stream().map(IntroDraftRequest::toChoice).filter(Objects::nonNull).toList();
     }
 
     // 코드가 없으면 고르지 않은 칸이다. 기타가 아니면 other는 버린다 (정식 저장과 같음).
