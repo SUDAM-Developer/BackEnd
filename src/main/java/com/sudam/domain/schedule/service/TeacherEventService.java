@@ -54,7 +54,8 @@ public class TeacherEventService {
         List<Participant> parents = parentsToShare(tutoring, request.shareWithParent());
 
         TeacherEvent event = eventRepository.save(TeacherEvent.create(teacher, tutoring, request.category(),
-                request.date(), request.normalizedMemo(), request.shareWithParent()));
+                request.normalizedCategoryOther(), request.date(), request.normalizedMemo(),
+                request.shareWithParent()));
         recordShares(parents, event);
         log.info("[일정 추가] eventId={}", event.getId());
         return TeacherEventResponse.from(event);
@@ -72,8 +73,8 @@ public class TeacherEventService {
 
         boolean alreadySharedToSameStudent = event.isShareWithParent() && event.getTutoring() != null
                 && tutoring != null && Objects.equals(event.getTutoring().getId(), tutoring.getId());
-        event.update(tutoring, request.category(), request.date(), request.normalizedMemo(),
-                request.shareWithParent());
+        event.update(tutoring, request.category(), request.normalizedCategoryOther(), request.date(),
+                request.normalizedMemo(), request.shareWithParent());
         if (!alreadySharedToSameStudent) {
             recordShares(parents, event);
         }

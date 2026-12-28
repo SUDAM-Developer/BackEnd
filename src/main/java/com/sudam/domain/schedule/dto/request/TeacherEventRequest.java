@@ -15,6 +15,10 @@ public record TeacherEventRequest(
         @NotNull(message = "종류를 골라 주세요.")
         EventCategory category,
 
+        // '기타'를 골랐을 때 직접 입력한 내용. 안 보내도 되고, 다른 종류면 저장하지 않는다 (#236)
+        @Size(max = 20, message = "기타 내용은 20자까지 쓸 수 있어요.")
+        String categoryOther,
+
         // null = '학생 없이'
         Long tutoringId,
 
@@ -33,8 +37,17 @@ public record TeacherEventRequest(
         return !Boolean.TRUE.equals(shareWithParent) || tutoringId != null;
     }
 
-    // 공백만 쓴 메모는 쓰지 않은 것으로 본다.
+    // 종류가 '기타'가 아니면 버린다.
+    public String normalizedCategoryOther() {
+        return category == EventCategory.ETC ? blankToNull(categoryOther) : null;
+    }
+
     public String normalizedMemo() {
-        return memo == null || memo.isBlank() ? null : memo.strip();
+        return blankToNull(memo);
+    }
+
+    // 공백만 쓴 값은 쓰지 않은 것으로 본다.
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 }

@@ -156,7 +156,7 @@ public class CalendarFeedService {
         return title;
     }
 
-    // 종류만, 학생이 있으면 ' · 서아'. 메모는 넣지 않는다.
+    // 종류만, 학생이 있으면 ' · 서아'. 메모와 '기타' 직접 입력은 넣지 않는다.
     static String eventTitle(TeacherEvent event) {
         String title = event.getCategory().getDisplayName();
         return event.getTutoring() == null ? title : title + " · " + givenName(event.getTutoring().getStudentName());
