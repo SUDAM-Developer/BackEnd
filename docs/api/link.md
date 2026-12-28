@@ -231,7 +231,9 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
   "candidates": [
     { "index": 0, "date": "2026-10-10", "startTime": "18:00", "isExpired": false },
     { "index": 1, "date": "2026-10-11", "startTime": "14:00", "isExpired": false }
-  ]
+  ],
+  "selectedDate": null,
+  "selectedStartTime": null
 }
 ```
 
@@ -239,6 +241,7 @@ L-07 '다가오는 일정' 아래 [내 캘린더에 추가] (9.2.3, #137). 앱�
 - `status`: `SENT`(선택 대기) · `SELECTED`(확정, '이미 일정 확정' 화면) · `OTHER_DATE_REQUESTED`(다른 날짜 요청).
 - `candidates[].index`: 후보 순번. 답변의 `candidateIndex`로 보낸다.
 - `candidates[].isExpired`: 시작 시각이 서버 시각을 지난 후보. 모두 `true`면 '후보날짜 만료' 화면.
+- `selectedDate` · `selectedStartTime`: 확정된 보강 날짜(yyyy-MM-dd) · 시작 시각(HH:mm). 일정 daily의 `makeup`과 같은 이름이다. 고른 후보가 아니라 보강 회차에서 읽어, 확정한 뒤 선생님이 시간을 바꾸면 바뀐 시각이 나온다. 확정 전이거나 그 보강이 다시 휴강되면(`status`는 `SELECTED` 그대로) 둘 다 `null`이다 (#238).
 - 학생 · 선생님 이름과 종료 시각은 화면에 없어 담지 않는다.
 
 | 상황 | HTTP | code |

@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -62,7 +63,9 @@ class ParentMakeupControllerTest {
                 .andExpect(jsonPath("$.result.candidates[0].index").value(0))
                 .andExpect(jsonPath("$.result.candidates[0].date").value("2026-10-10"))
                 .andExpect(jsonPath("$.result.candidates[0].startTime").value("18:00"))
-                .andExpect(jsonPath("$.result.candidates[0].isExpired").value(false));
+                .andExpect(jsonPath("$.result.candidates[0].isExpired").value(false))
+                .andExpect(jsonPath("$.result.selectedDate").value(nullValue()))
+                .andExpect(jsonPath("$.result.selectedStartTime").value(nullValue()));
     }
 
     @Test
@@ -79,7 +82,9 @@ class ParentMakeupControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.code").value("MAKEUP200_2"))
-                .andExpect(jsonPath("$.result.status").value("SELECTED"));
+                .andExpect(jsonPath("$.result.status").value("SELECTED"))
+                .andExpect(jsonPath("$.result.selectedDate").value("2026-10-10"))
+                .andExpect(jsonPath("$.result.selectedStartTime").value("18:00"));
     }
 
     @Test
@@ -110,8 +115,10 @@ class ParentMakeupControllerTest {
     }
 
     private static ParentMakeupResponse response(MakeupRequestStatus status) {
+        boolean selected = status == MakeupRequestStatus.SELECTED;
         return new ParentMakeupResponse(LocalDate.of(2026, 10, 8), status, List.of(
-                new ParentMakeupResponse.Candidate(0, LocalDate.of(2026, 10, 10), LocalTime.of(18, 0), false)));
+                new ParentMakeupResponse.Candidate(0, LocalDate.of(2026, 10, 10), LocalTime.of(18, 0), false)),
+                selected ? LocalDate.of(2026, 10, 10) : null, selected ? LocalTime.of(18, 0) : null);
     }
 
     /**

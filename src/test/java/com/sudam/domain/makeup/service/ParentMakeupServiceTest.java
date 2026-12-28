@@ -106,6 +106,8 @@ class ParentMakeupServiceTest {
         assertThat(response.candidates()).containsExactly(
                 new ParentMakeupResponse.Candidate(0, LocalDate.of(2026, 10, 10), LocalTime.of(18, 0), false),
                 new ParentMakeupResponse.Candidate(1, LocalDate.of(2026, 10, 1), LocalTime.of(20, 0), true));
+        assertThat(response.selectedDate()).isNull();
+        assertThat(response.selectedStartTime()).isNull();
         then(participantLinkService).should().acceptInvite(parent);
     }
 
@@ -153,6 +155,8 @@ class ParentMakeupServiceTest {
         // 선생님 다시 보내기 · 다른 학부모 답변과 겹쳐도 덮어쓰지 않도록 요청 행을 잠근다.
         then(makeupRequestRepository).should().findByIdForUpdate(MAKEUP_REQUEST_ID);
         assertThat(response.status()).isEqualTo(MakeupRequestStatus.SELECTED);
+        assertThat(response.selectedDate()).isEqualTo(LocalDate.of(2026, 10, 10));
+        assertThat(response.selectedStartTime()).isEqualTo(LocalTime.of(18, 0));
         then(pushNotificationService).should()
                 .makeupSelected(1L, "윤서아", LocalDate.of(2026, 10, 10), LocalTime.of(18, 0));
     }
@@ -200,6 +204,8 @@ class ParentMakeupServiceTest {
         assertThat(makeupRequest.getStatus()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
         assertThat(makeupRequest.getOtherDateRequestedAt()).isEqualTo(NOW);
         assertThat(response.status()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
+        assertThat(response.selectedDate()).isNull();
+        assertThat(response.selectedStartTime()).isNull();
         then(sessionRepository).should(never()).save(any());
         then(pushNotificationService).should().makeupOtherDateRequested(1L, "윤서아");
     }
@@ -231,6 +237,64 @@ class ParentMakeupServiceTest {
         // when & then
         assertErrorCode(() -> parentMakeupService.answer(TOKEN, MAKEUP_REQUEST_ID,
                 new AnswerMakeupRequest(MakeupChoice.OTHER_DATE, null)), "MAKEUP409_4");
+    }
+
+    @Test
+    @DisplayName("확정된 링크를 다시 열면 보강 회차의 날짜 · 시작 시각을 돌려준다")
+    void 확정된_링크_다시_열기() {
+        // given
+        selectFirstCandidate();
+        givenOwnRequest();
+
+        // when
+        ParentMakeupResponse response = parentMakeupService.get(TOKEN, MAKEUP_REQUEST_ID);
+
+        // then
+        assertThat(response.status()).isEqualTo(MakeupRequestStatus.SELECTED);
+        assertThat(response.selectedDate()).isEqualTo(LocalDate.of(2026, 10, 10));
+        assertThat(response.selectedStartTime()).isEqualTo(LocalTime.of(18, 0));
+    }
+
+    @Test
+    @DisplayName("확정한 뒤 선생님이 보강 시간을 바꿨으면 고른 후보가 아니라 바뀐 시각을 돌려준다")
+    void 확정_뒤_시간_변경() {
+        // given
+        Session makeupSession = selectFirstCandidate();
+        makeupSession.changeTime(LocalTime.of(19, 30), LocalTime.of(21, 0), NOW);
+        givenOwnRequest();
+
+        // when
+        ParentMakeupResponse response = parentMakeupService.get(TOKEN, MAKEUP_REQUEST_ID);
+
+        // then
+        assertThat(response.selectedDate()).isEqualTo(LocalDate.of(2026, 10, 10));
+        assertThat(response.selectedStartTime()).isEqualTo(LocalTime.of(19, 30));
+        assertThat(response.candidates().getFirst().startTime()).isEqualTo(LocalTime.of(18, 0));
+    }
+
+    @Test
+    @DisplayName("확정한 보강이 다시 휴강되면 취소된 날짜를 확정 일정으로 보여 주지 않도록 null이다")
+    void 확정한_보강이_휴강됨() {
+        // given
+        Session makeupSession = selectFirstCandidate();
+        makeupSession.cancel(null, CancelReason.TEACHER, false, NOW);
+        givenOwnRequest();
+
+        // when
+        ParentMakeupResponse response = parentMakeupService.get(TOKEN, MAKEUP_REQUEST_ID);
+
+        // then
+        assertThat(response.status()).isEqualTo(MakeupRequestStatus.SELECTED);
+        assertThat(response.selectedDate()).isNull();
+        assertThat(response.selectedStartTime()).isNull();
+    }
+
+    // 후보 [0] 10-10 18:00으로 이미 확정한 상태
+    private Session selectFirstCandidate() {
+        Session makeupSession = withId(Session.scheduleMakeup(tutoring, LocalDate.of(2026, 10, 10),
+                LocalTime.of(18, 0), LocalTime.of(19, 30)), 501L);
+        makeupRequest.select(parent, makeupSession, NOW.minusHours(1));
+        return makeupSession;
     }
 
     private void givenOwnRequest() {
