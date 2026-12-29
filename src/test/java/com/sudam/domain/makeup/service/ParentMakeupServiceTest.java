@@ -207,7 +207,7 @@ class ParentMakeupServiceTest {
         assertThat(response.selectedDate()).isNull();
         assertThat(response.selectedStartTime()).isNull();
         then(sessionRepository).should(never()).save(any());
-        then(pushNotificationService).should().makeupOtherDateRequested(1L, "윤서아");
+        then(pushNotificationService).should().makeupOtherDateRequested(1L, 10L, "윤서아");
     }
 
     @Test
@@ -224,7 +224,7 @@ class ParentMakeupServiceTest {
         // then
         assertThat(makeupRequest.getStatus()).isEqualTo(MakeupRequestStatus.OTHER_DATE_REQUESTED);
         assertThat(makeupRequest.getOtherDateRequestedAt()).isEqualTo(firstRequestedAt);
-        then(pushNotificationService).should(never()).makeupOtherDateRequested(any(), any());
+        then(pushNotificationService).should(never()).makeupOtherDateRequested(any(), any(), any());
     }
 
     @Test

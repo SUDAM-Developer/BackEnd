@@ -213,6 +213,7 @@ class PushReminderSchedulerTest {
         // given
         SettlementReport report = mock(SettlementReport.class);
         given(report.getTutoring()).willReturn(tutoring);
+        given(report.getId()).willReturn(21L);
         LocalDate createdOn = TODAY.minusDays(2);
         given(settlementReportRepository.findCreatedBetween(ReportStatus.GENERATED,
                 createdOn.atStartOfDay(), createdOn.plusDays(1).atStartOfDay())).willReturn(List.of(report));
@@ -221,7 +222,7 @@ class PushReminderSchedulerTest {
         schedulerAt(TODAY.atTime(9, 0)).sendReportUnsentReminders();
 
         // then
-        then(pushNotificationService).should().reportUnsent(TEACHER_ID, "윤서아");
+        then(pushNotificationService).should().reportUnsent(TEACHER_ID, 21L, "윤서아");
     }
 
     private static LessonSlot slot(LocalDate date, LocalTime endTime, SessionStatus status) {

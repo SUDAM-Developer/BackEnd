@@ -68,6 +68,7 @@ class ParticipantLinkServiceTest {
         teacher = PaymentFixtures.teacher(TEACHER_ID, "한서윤");
         tutoring = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH)).studentName("윤서아")
                 .gradeLevel(9).gradeSchoolYear(2026).build();
+        ReflectionTestUtils.setField(tutoring, "id", 10L);
     }
 
     @Test
@@ -225,7 +226,7 @@ class ParticipantLinkServiceTest {
         assertThat(share.getStatus()).isEqualTo(ShareStatus.VIEWED);
         assertThat(share.getSentVia()).isEqualTo(ShareSentVia.SYSTEM);
         assertThat(share.getSentAt()).isEqualTo(NOW);
-        then(pushNotificationService).should().inviteAccepted(TEACHER_ID, "윤서아", ParticipantLabel.MOTHER);
+        then(pushNotificationService).should().inviteAccepted(TEACHER_ID, 10L, "윤서아", ParticipantLabel.MOTHER);
     }
 
     @Test
@@ -240,8 +241,8 @@ class ParticipantLinkServiceTest {
         participantLinkService.acceptInvite(student);
 
         // then
-        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, "윤서아");
-        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any());
+        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, 10L, "윤서아");
+        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any(), any());
     }
 
     @Test
@@ -259,7 +260,7 @@ class ParticipantLinkServiceTest {
         // then
         then(participantRepository).should(never()).acceptInvite(any(), any());
         then(linkShareRepository).should(never()).save(any());
-        then(pushNotificationService).should(never()).studentInviteAccepted(any(), any());
+        then(pushNotificationService).should(never()).studentInviteAccepted(any(), any(), any());
     }
 
     @Test
@@ -268,6 +269,7 @@ class ParticipantLinkServiceTest {
         // given
         Tutoring underFourteen = Tutoring.builder().teacher(teacher).subjects(List.of(Subject.ENGLISH))
                 .studentName("윤서아").gradeLevel(8).gradeSchoolYear(2026).build();
+        ReflectionTestUtils.setField(underFourteen, "id", 11L);
         Participant student = Participant.createStudent(underFourteen, "01000000003");
         ReflectionTestUtils.setField(student, "id", 41L);
         ReflectionTestUtils.setField(student, "guardianConsentAt", NOW.minusDays(1));
@@ -277,7 +279,7 @@ class ParticipantLinkServiceTest {
         participantLinkService.acceptInvite(student);
 
         // then
-        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, "윤서아");
+        then(pushNotificationService).should().studentInviteAccepted(TEACHER_ID, 11L, "윤서아");
     }
 
     @Test
@@ -293,7 +295,7 @@ class ParticipantLinkServiceTest {
 
         // then
         then(linkShareRepository).should(never()).save(any());
-        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any());
+        then(pushNotificationService).should(never()).inviteAccepted(any(), any(), any(), any());
     }
 
     private Participant parent() {

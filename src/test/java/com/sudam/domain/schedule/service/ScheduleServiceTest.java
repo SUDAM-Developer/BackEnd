@@ -6,6 +6,7 @@ import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.record.repository.SessionRecordRepository;
@@ -14,20 +15,22 @@ import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
 import com.sudam.domain.schedule.entity.TeacherEvent;
 import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.schedule.enums.LessonAction;
-import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.schedule.exception.ScheduleException;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.entity.SessionTimeChange;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
-import com.sudam.domain.session.repository.SessionRepository;
-import com.sudam.domain.session.entity.SessionTimeChange;
-import com.sudam.domain.session.enums.TimeChangeStatus;
-import com.sudam.domain.session.repository.SessionTimeChangeRepository;
 import com.sudam.domain.session.enums.SessionType;
+import com.sudam.domain.session.enums.TimeChangeStatus;
 import com.sudam.domain.session.repository.RecognizedSession;
+import com.sudam.domain.session.repository.SessionRepository;
+import com.sudam.domain.session.repository.SessionTimeChangeRepository;
 import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
@@ -91,6 +94,7 @@ class ScheduleServiceTest {
     @Mock private SessionTimeChangeRepository timeChangeRepository;
     @Mock private SessionRepository sessionRepository;
     @Mock private MakeupRequestRepository makeupRequestRepository;
+    @Mock private LinkShareRepository linkShareRepository;
 
     private ScheduleService scheduleService;
     private Tutoring seoa;
@@ -101,7 +105,7 @@ class ScheduleServiceTest {
         Clock clock = Clock.fixed(TODAY.atTime(NOW).atZone(SEOUL).toInstant(), SEOUL);
         scheduleService = new ScheduleService(tutoringRepository, lessonCalendar, sessionRecordRepository,
                 tutoringScheduleRepository, eventRepository, participantRepository, timeChangeRepository,
-                sessionRepository, makeupRequestRepository, clock);
+                sessionRepository, makeupRequestRepository, linkShareRepository, clock);
         seoa = tutoring(SEOA_ID, "김서아", List.of(Subject.MATH));
         doyun = tutoring(DOYUN_ID, "이도윤", List.of(Subject.MATH, Subject.ENGLISH));
     }
@@ -479,7 +483,7 @@ class ScheduleServiceTest {
         }
 
         @Test
-        @DisplayName("일정만 있는 날도 담고, 일정 종류는 등록순 중복 없이 2개까지, 링크 있는 학부모가 있으면 hasParentLink다")
+        @DisplayName("일정만 있는 날도 담고, 일정 종류는 등록순 중복 없이 2개까지, 초대를 수락한 학부모가 있으면 hasParentLink다")
         void 일정_네모와_학부모_링크() {
             // given
             YearMonth november = YearMonth.of(2026, 11);
@@ -496,7 +500,12 @@ class ScheduleServiceTest {
                             TeacherEvent.create(teacher, null, EventCategory.BIRTHDAY, null, eventOnly, null, false)));
             Participant parent = org.mockito.Mockito.mock(Participant.class);
             given(parent.getTutoring()).willReturn(seoa);
-            given(participantRepository.findShareableParents(List.of(SEOA_ID, DOYUN_ID))).willReturn(List.of(parent));
+            given(parent.getNotificationConsent()).willReturn(NotificationConsent.AGREED);
+            // 도윤이 학부모는 링크는 있지만 초대 수락 전이라 공유를 켤 수 없다.
+            Participant pending = org.mockito.Mockito.mock(Participant.class);
+            given(pending.getNotificationConsent()).willReturn(NotificationConsent.PENDING);
+            given(participantRepository.findShareableParents(List.of(SEOA_ID, DOYUN_ID)))
+                    .willReturn(List.of(parent, pending));
 
             // when
             MonthlyScheduleResponse response = scheduleService.monthly(TEACHER_ID, november);
@@ -597,7 +606,24 @@ class ScheduleServiceTest {
             // then
             assertThat(lesson.cancelReason()).isEqualTo(CancelReason.TEACHER);
             assertThat(lesson.makeup()).isEqualTo(
-                    new DailyScheduleResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null, false));
+                    new DailyScheduleResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null, false, false));
+        }
+
+        @Test
+        @DisplayName("지금 후보로 보강 카톡을 보냈으면 isCandidatesShared, 후보 저장 전에 보낸 카톡이면 아니다")
+        void 보강_카톡_보냄() {
+            // given — 후보 저장 09:00
+            MakeupRequest shared = makeupRequest(504L, TODAY.plusDays(1));
+            given(makeupRequestRepository.findAllByCanceledSessionIdIn(Set.of(canceledId))).willReturn(List.of(shared));
+            given(linkShareRepository.findLastMakeupSentAt(List.of(504L)))
+                    .willReturn(List.of(new MakeupShareSentAt(504L, TODAY.atTime(9, 5))));
+
+            // when
+            DailyScheduleResponse.Lesson lesson = onlyLesson();
+
+            // then
+            assertThat(lesson.makeup().isCandidatesShared()).isTrue();
+            assertThat(shared.isCandidatesShared(TODAY.atTime(8, 0))).isFalse();
         }
 
         @Test
@@ -615,7 +641,7 @@ class ScheduleServiceTest {
 
             // then
             assertThat(lesson.makeup()).isEqualTo(new DailyScheduleResponse.Makeup(502L,
-                    MakeupRequestStatus.SELECTED, TODAY.plusDays(1), LocalTime.of(20, 0), false));
+                    MakeupRequestStatus.SELECTED, TODAY.plusDays(1), LocalTime.of(20, 0), false, false));
         }
 
         @Test
@@ -633,7 +659,7 @@ class ScheduleServiceTest {
 
             // then
             assertThat(lesson.makeup()).isEqualTo(
-                    new DailyScheduleResponse.Makeup(503L, MakeupRequestStatus.SENT, null, null, true));
+                    new DailyScheduleResponse.Makeup(503L, MakeupRequestStatus.SENT, null, null, true, false));
         }
 
         private DailyScheduleResponse.Lesson onlyLesson() {

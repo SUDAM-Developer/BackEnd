@@ -1,6 +1,7 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.payment.PaymentFixtures;
 import com.sudam.domain.schedule.dto.request.TeacherEventRequest;
@@ -82,9 +83,16 @@ class TeacherEventServiceTest {
         return new TeacherEventRequest(EventCategory.EXAM, null, tutoringId, DATE, "  기말고사 · 수학 ", share);
     }
 
+    // 초대를 수락한 학부모
     private Participant parent() {
-        Participant parent = mock(Participant.class);
+        Participant parent = acceptedParent();
         given(parent.getTutoring()).willReturn(seoa);
+        return parent;
+    }
+
+    private static Participant acceptedParent() {
+        Participant parent = mock(Participant.class);
+        given(parent.getNotificationConsent()).willReturn(NotificationConsent.AGREED);
         return parent;
     }
 
@@ -167,12 +175,14 @@ class TeacherEventServiceTest {
     }
 
     @Test
-    @DisplayName("공유를 켜고 추가하면 링크 있는 학부모마다 '일정 공유' 발송 기록(링크 화면 · 보냄 · 서버)을 남긴다")
+    @DisplayName("공유를 켜고 추가하면 초대를 수락한 학부모마다 '일정 공유' 발송 기록(링크 화면 · 보냄 · 서버)을 남긴다")
     void 공유_추가() {
         // given
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         given(tutoringRepository.findById(SEOA_ID)).willReturn(Optional.of(seoa));
-        List<Participant> parents = List.of(parent(), parent());
+        Participant pending = mock(Participant.class);
+        given(pending.getNotificationConsent()).willReturn(NotificationConsent.PENDING);
+        List<Participant> parents = List.of(parent(), parent(), pending);
         given(participantRepository.findShareableParents(List.of(SEOA_ID))).willReturn(parents);
         givenSaveReturnsWithId();
 
@@ -197,12 +207,14 @@ class TeacherEventServiceTest {
     }
 
     @Test
-    @DisplayName("학부모 링크가 없는 학생에게 공유를 켜면 SCHEDULE409_1이고 저장하지 않는다")
-    void 링크_없이_공유() {
+    @DisplayName("초대를 수락한 학부모가 없는 학생에게 공유를 켜면 SCHEDULE409_1이고 저장하지 않는다")
+    void 수락_학부모_없이_공유() {
         // given
+        Participant pending = mock(Participant.class);
+        given(pending.getNotificationConsent()).willReturn(NotificationConsent.PENDING);
         given(teacherProfileRepository.findById(TEACHER_ID)).willReturn(Optional.of(teacher));
         given(tutoringRepository.findById(SEOA_ID)).willReturn(Optional.of(seoa));
-        given(participantRepository.findShareableParents(List.of(SEOA_ID))).willReturn(List.of());
+        given(participantRepository.findShareableParents(List.of(SEOA_ID))).willReturn(List.of(pending));
 
         // when & then
         assertThatThrownBy(() -> service.create(TEACHER_ID, request(SEOA_ID, true)))
@@ -239,7 +251,8 @@ class TeacherEventServiceTest {
         given(eventRepository.findById(70L)).willReturn(Optional.of(event));
         given(tutoringRepository.findById(SEOA_ID)).willReturn(Optional.of(seoa));
         // 기록을 다시 만들지 않으니 학부모의 과외는 읽히지 않는다.
-        given(participantRepository.findShareableParents(List.of(SEOA_ID))).willReturn(List.of(mock(Participant.class)));
+        Participant accepted = acceptedParent();
+        given(participantRepository.findShareableParents(List.of(SEOA_ID))).willReturn(List.of(accepted));
 
         // when
         TeacherEventResponse response = service.update(TEACHER_ID, 70L,
