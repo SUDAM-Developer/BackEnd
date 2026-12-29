@@ -28,6 +28,8 @@ import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.dto.response.TutoringDetailResponse;
 import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
@@ -104,6 +106,7 @@ class TutoringDetailServiceTest {
     @Mock private SessionProgressRepository sessionProgressRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private MakeupRequestRepository makeupRequestRepository;
+    @Mock private LinkShareRepository linkShareRepository;
     @Mock private LessonCalendar lessonCalendar;
     @Mock private CycleRepository cycleRepository;
     @Mock private NextCycleStartFinder nextCycleStartFinder;
@@ -119,7 +122,7 @@ class TutoringDetailServiceTest {
     void setUp() {
         tutoringDetailService = new TutoringDetailService(tutoringRepository, tutoringPolicyRepository,
                 tutoringScheduleRepository, tutoringSettingRepository, textbookRepository, sessionProgressRepository,
-                participantRepository, makeupRequestRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
+                participantRepository, makeupRequestRepository, linkShareRepository, lessonCalendar, cycleRepository, nextCycleStartFinder,
                 invoiceRepository,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), curriculumRepository, consultStudentRepository);
         tutoring = tutoring(TEACHER_ID, 10);
@@ -449,18 +452,21 @@ class TutoringDetailServiceTest {
     }
 
     @Test
-    @DisplayName("학부모 선택 대기 보강 요청이 있으면 날짜 없이 상태만 준다")
+    @DisplayName("학부모 선택 대기 보강 요청이 있으면 날짜 없이 상태와 카톡 발송 여부를 준다")
     void 보강_선택_대기() {
         // given
         MakeupRequest sent = withId(makeupRequest(), 501L);
         given(makeupRequestRepository.findOpenByTutoringId(any(), anyCollection())).willReturn(List.of(sent));
+        // 후보를 저장한 뒤 보강 카톡을 보냈다.
+        given(linkShareRepository.findLastMakeupSentAt(List.of(501L)))
+                .willReturn(List.of(new MakeupShareSentAt(501L, sent.getCandidatesSentAt().plusMinutes(1))));
 
         // when
         TutoringDetailResponse response = tutoringDetailService.get(TEACHER_ID, TUTORING_ID);
 
         // then
         assertThat(response.upcoming().makeup()).isEqualTo(
-                new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null));
+                new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SENT, null, null, true));
         then(makeupRequestRepository).should().findOpenByTutoringId(TUTORING_ID, Set.of(MakeupRequestStatus.SENT,
                 MakeupRequestStatus.OTHER_DATE_REQUESTED, MakeupRequestStatus.SELECTED));
     }
@@ -489,7 +495,7 @@ class TutoringDetailServiceTest {
         // then
         assertThat(onlyPast.upcoming().makeup()).isNull();
         assertThat(withUpcoming.upcoming().makeup()).isEqualTo(new TutoringDetailResponse.Makeup(502L,
-                MakeupRequestStatus.SELECTED, TODAY.plusDays(4), LocalTime.of(20, 0)));
+                MakeupRequestStatus.SELECTED, TODAY.plusDays(4), LocalTime.of(20, 0), false));
     }
 
     // ===== 픽스처 =====

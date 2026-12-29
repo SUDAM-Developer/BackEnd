@@ -143,8 +143,8 @@ public class PushReminderScheduler {
                         createdOn.atStartOfDay(), createdOn.plusDays(1).atStartOfDay())
                 .forEach(report -> {
                     try {
-                        pushNotificationService.reportUnsent(
-                                report.getTutoring().getTeacher().getId(), report.getTutoring().getStudentName());
+                        pushNotificationService.reportUnsent(report.getTutoring().getTeacher().getId(),
+                                report.getId(), report.getTutoring().getStudentName());
                     } catch (RuntimeException e) {
                         log.warn("[리포트 재알림 실패] reportId={}", report.getId(), e);
                     }

@@ -28,9 +28,10 @@ public class PushSendService {
      * @param userId 선생님 (= users.id)
      * @param title  알림 제목
      * @param body   알림 본문
+     * @param url    알림을 누르면 열 앱 화면 경로
      * @return 기기 하나에라도 보냈으면 true. 토큰이 없거나 키가 없거나 모두 실패하면 false
      */
-    public boolean send(Long userId, String title, String body) {
+    public boolean send(Long userId, String title, String body, String url) {
         List<String> tokens = pushTokenRepository.findAllByUserIdAndRevokedAtIsNull(userId).stream()
                 .map(PushToken::getToken)
                 .toList();
@@ -38,7 +39,7 @@ public class PushSendService {
             return false;
         }
 
-        FcmSendResult result = fcmClient.send(tokens, title, body);
+        FcmSendResult result = fcmClient.send(tokens, title, body, url);
         if (!result.invalidTokens().isEmpty()) {
             pushTokenService.revokeInvalid(userId, result.invalidTokens());
         }

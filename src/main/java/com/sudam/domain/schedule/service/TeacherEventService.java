@@ -1,6 +1,7 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.schedule.dto.request.TeacherEventRequest;
 import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
@@ -27,7 +28,7 @@ import java.util.Objects;
 
 /**
  * 선생님 일정 추가 · 수정 · 삭제 (5.1.3). 회차 · 정산에는 영향이 없다.
- * 공유를 켜면 링크가 있는 학부모마다 발송 기록 '일정 공유'를 남긴다 (ERD teacher_events).
+ * 공유를 켜면 초대를 수락한 학부모마다 발송 기록 '일정 공유'를 남긴다 (ERD teacher_events).
  */
 @Slf4j
 @Service
@@ -108,12 +109,15 @@ public class TeacherEventService {
                 .orElseThrow(() -> new ScheduleException(ScheduleErrorCode.TUTORING_NOT_FOUND));
     }
 
-    // 공유를 켰으면 링크가 있는 학부모가 1명 이상이어야 한다 (시트는 링크 없는 학생의 스위치를 막는다).
+    // 공유를 켰으면 초대를 수락한 학부모가 1명 이상이어야 한다 (시트는 수락한 학부모가 없는 학생의 스위치를 막는다).
+    // 수락 전 학부모에게는 발송 기록 '보냄'을 남기지 않는다.
     private List<Participant> parentsToShare(Tutoring tutoring, boolean share) {
         if (!share || tutoring == null) {
             return List.of();
         }
-        List<Participant> parents = participantRepository.findShareableParents(List.of(tutoring.getId()));
+        List<Participant> parents = participantRepository.findShareableParents(List.of(tutoring.getId())).stream()
+                .filter(parent -> parent.getNotificationConsent() == NotificationConsent.AGREED)
+                .toList();
         if (parents.isEmpty()) {
             throw new ScheduleException(ScheduleErrorCode.PARENT_LINK_REQUIRED);
         }

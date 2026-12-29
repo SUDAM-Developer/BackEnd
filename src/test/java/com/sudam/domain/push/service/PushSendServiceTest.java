@@ -31,6 +31,7 @@ class PushSendServiceTest {
     private static final Long USER_ID = 1L;
     private static final String TITLE = "수담";
     private static final String BODY = "민준 학생 수업이 끝났어요";
+    private static final String URL = "/schedule";
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 17, 15, 0);
 
     @Mock
@@ -56,11 +57,11 @@ class PushSendServiceTest {
         given(pushTokenRepository.findAllByUserIdAndRevokedAtIsNull(USER_ID)).willReturn(List.of());
 
         // when
-        boolean delivered = service.send(USER_ID, TITLE, BODY);
+        boolean delivered = service.send(USER_ID, TITLE, BODY, URL);
 
         // then
         assertThat(delivered).isFalse();
-        verify(fcmClient, never()).send(anyList(), any(), any());
+        verify(fcmClient, never()).send(anyList(), any(), any(), any());
     }
 
     @Test
@@ -69,11 +70,11 @@ class PushSendServiceTest {
         // given
         given(pushTokenRepository.findAllByUserIdAndRevokedAtIsNull(USER_ID))
                 .willReturn(List.of(tokenOf("token-a"), tokenOf("token-b")));
-        given(fcmClient.send(List.of("token-a", "token-b"), TITLE, BODY))
+        given(fcmClient.send(List.of("token-a", "token-b"), TITLE, BODY, URL))
                 .willReturn(new FcmSendResult(1, List.of("token-b")));
 
         // when
-        boolean delivered = service.send(USER_ID, TITLE, BODY);
+        boolean delivered = service.send(USER_ID, TITLE, BODY, URL);
 
         // then
         assertThat(delivered).isTrue();
@@ -85,10 +86,10 @@ class PushSendServiceTest {
     void 발송_못함() {
         // given
         given(pushTokenRepository.findAllByUserIdAndRevokedAtIsNull(USER_ID)).willReturn(List.of(tokenOf("token-a")));
-        given(fcmClient.send(List.of("token-a"), TITLE, BODY)).willReturn(FcmSendResult.notSent());
+        given(fcmClient.send(List.of("token-a"), TITLE, BODY, URL)).willReturn(FcmSendResult.notSent());
 
         // when
-        boolean delivered = service.send(USER_ID, TITLE, BODY);
+        boolean delivered = service.send(USER_ID, TITLE, BODY, URL);
 
         // then
         assertThat(delivered).isFalse();

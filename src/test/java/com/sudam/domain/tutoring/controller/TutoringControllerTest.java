@@ -391,7 +391,8 @@ class TutoringControllerTest {
                 .andExpect(jsonPath("$.result.schedules[0].startTime").value("18:00"))
                 .andExpect(jsonPath("$.result.upcoming.nextLesson.startTime").value("18:00"))
                 .andExpect(jsonPath("$.result.upcoming.nextLesson.endTime").value("19:30"))
-                .andExpect(jsonPath("$.result.upcoming.makeup.selectedStartTime").value("20:00"));
+                .andExpect(jsonPath("$.result.upcoming.makeup.selectedStartTime").value("20:00"))
+                .andExpect(jsonPath("$.result.upcoming.makeup.isCandidatesShared").value(true));
     }
 
     @Test
@@ -446,7 +447,7 @@ class TutoringControllerTest {
                         new TutoringDetailResponse.NextLesson(LocalDate.of(2026, 12, 16), LocalTime.of(18, 0),
                                 LocalTime.of(19, 30), SessionType.REGULAR, false),
                         new TutoringDetailResponse.Makeup(501L, MakeupRequestStatus.SELECTED,
-                                LocalDate.of(2026, 12, 18), LocalTime.of(20, 0))),
+                                LocalDate.of(2026, 12, 18), LocalTime.of(20, 0), true)),
                 new TutoringDetailResponse.EndPreview(5, 8, 45_000, PaymentTiming.PREPAID, 360_000, 135_000, true));
     }
 

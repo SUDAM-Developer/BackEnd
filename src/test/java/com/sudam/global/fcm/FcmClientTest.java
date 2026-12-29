@@ -63,7 +63,7 @@ class FcmClientTest {
         given(messaging.sendEachForMulticast(any(MulticastMessage.class))).willReturn(batch);
 
         // when
-        FcmSendResult result = client.send(TOKENS, "제목", "본문");
+        FcmSendResult result = client.send(TOKENS, "제목", "본문", "/home");
 
         // then
         assertThat(result.successCount()).isEqualTo(1);
@@ -79,7 +79,7 @@ class FcmClientTest {
                 .willThrow(new IllegalStateException("boom"));
 
         // when & then
-        assertThat(client.send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
+        assertThat(client.send(TOKENS, "제목", "본문", "/home")).isEqualTo(FcmSendResult.notSent());
     }
 
     @Test
@@ -90,13 +90,13 @@ class FcmClientTest {
                 .willThrow(mock(FirebaseMessagingException.class));
 
         // when & then
-        assertThat(client.send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
+        assertThat(client.send(TOKENS, "제목", "본문", "/home")).isEqualTo(FcmSendResult.notSent());
     }
 
     @Test
     @DisplayName("키가 없으면 FCM을 부르지 않고 보내지 못함(성공 0)을 돌려준다")
     void 키_없음() {
         // when & then
-        assertThat(new FcmClient((FirebaseMessaging) null).send(TOKENS, "제목", "본문")).isEqualTo(FcmSendResult.notSent());
+        assertThat(new FcmClient((FirebaseMessaging) null).send(TOKENS, "제목", "본문", "/home")).isEqualTo(FcmSendResult.notSent());
     }
 }

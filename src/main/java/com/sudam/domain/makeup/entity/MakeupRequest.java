@@ -165,9 +165,14 @@ public class MakeupRequest extends BaseTimeEntity {
         if (status == MakeupRequestStatus.OTHER_DATE_REQUESTED || isExpiredAt(now)) {
             return true;
         }
-        return status == MakeupRequestStatus.SENT && lastSharedAt != null
-                && !lastSharedAt.isBefore(candidatesSentAt)
+        return status == MakeupRequestStatus.SENT && isCandidatesShared(lastSharedAt)
                 && !lastSharedAt.plus(REPLY_WAIT).isAfter(now);
+    }
+
+    // 지금 후보를 카톡으로 보냈는지. 후보 저장 뒤 공유 창을 닫았으면 false (학생 상세 · 일정의 [카톡 보내기] 표시).
+    // lastSharedAt은 마지막으로 보낸 보강 카톡 시각이고, 보낸 적이 없으면 null이다.
+    public boolean isCandidatesShared(LocalDateTime lastSharedAt) {
+        return lastSharedAt != null && !lastSharedAt.isBefore(candidatesSentAt);
     }
 
     // '보강 답변 확인'에 잡힌 요청에만 새 후보를 보낸다. 답을 기다리는 중에 바꾸면 학부모가 옛 후보 순번으로 고를 수 있다.

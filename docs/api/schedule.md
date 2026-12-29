@@ -19,7 +19,7 @@
 }
 ```
 
-- `students`: 범례, 수업 중 과외만 tutoringId 오름차순(프론트가 이 순서로 색을 정함). 일정 추가 시트의 학생 칩도 이 목록을 쓴다. `hasParentLink`는 링크가 있는 학부모가 있는지이고, '학부모님 링크에도 보이기' 스위치를 켤 수 있는지 판단한다. 종료한 과외는 `days`에 지난 기록이 나와도 범례에는 없다.
+- `students`: 범례, 수업 중 과외만 tutoringId 오름차순(프론트가 이 순서로 색을 정함). 일정 추가 시트의 학생 칩도 이 목록을 쓴다. `hasParentLink`는 초대를 수락한(`AGREED`) 학부모가 있는지이고, '학부모님 링크에도 보이기' 스위치를 켤 수 있는지 판단한다. 종료한 과외는 `days`에 지난 기록이 나와도 범례에는 없다.
 - `days`: 수업이나 선생님 일정이 있는 날만 날짜순, `lessons`는 시작 시각순. 일정만 있는 날은 `lessons: []`, `lessonCount: 0`.
 - `eventCategories`: 그날 선생님 일정 종류(`EXAM` · `TEXTBOOK_FEE` · `BIRTHDAY` · `CONSULT` · `ETC`). 등록순으로 중복 없이 최대 2개이고, 달력 칸의 네모로 그린다.
 
@@ -67,7 +67,7 @@
 - `makeup`: 그 휴강 회차에 걸린 보강 요청(휴강 1건당 최대 1건). 휴강이 아니거나 요청이 없으면 `null` → 카드는 '휴강'만.
 
   ```json
-  "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00", "isExpired": false }
+  "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00", "isExpired": false, "isCandidatesShared": true }
   ```
 
   | 값 | 카드 (T-11 '휴강 · 보강 …') |
@@ -77,6 +77,7 @@
   | `SENT`, `isExpired: true` | 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료') |
   | `OTHER_DATE_REQUESTED` | 학부모가 다른 날짜를 요청함 |
 
+  - `isCandidatesShared`: 지금 후보를 보강 카톡으로 보냈는지. 후보를 저장하고 공유 창을 닫았으면 `false`라 '학부모 선택 대기' 대신 [카톡 보내기]를 띄운다.
   - `SELECTED`가 아니면 `selectedDate` · `selectedStartTime`은 `null`. `isExpired`는 `SENT`일 때만 true가 될 수 있다(서버 시각 기준).
   - 학생 상세 `upcoming.makeup`([tutoring.md](./tutoring.md))과 같은 모양 + `isExpired`다. 상세는 **진행 중인 요청 하나**만 보여 줘서 만료된 `SENT` · 지난 `SELECTED`를 빼지만, 이 카드는 **그 휴강 회차의 요청**이라 지난 보강 · 만료된 요청도 그대로 준다. 만료 · 확정 판단은 두 API가 같은 규칙(`MakeupRequest`)을 쓴다.
   - 휴강 카드 수와 상관없이 회차 · 보강 요청을 한 번씩(회차 id IN) 읽고, 휴강 카드가 없으면 읽지 않는다.
@@ -109,10 +110,10 @@
 | `tutoringId` | X | 내 수업 중 과외. `null`이면 '학생 없이' |
 | `date` | O | 날짜 (하루) |
 | `memo` | X | 40자. 공백만이면 쓰지 않은 것으로 본다. 학부모 링크 · 캘린더 피드에는 보내지 않는다 |
-| `shareWithParent` | O | '학부모님 링크에도 보이기'. 학생을 골랐고 그 학생에게 링크가 있는 학부모가 있을 때만 `true`. 기본값(시험 · 상담만 켬)은 프론트가 정한다 |
+| `shareWithParent` | O | '학부모님 링크에도 보이기'. 학생을 골랐고 그 학생에게 초대를 수락한 학부모가 있을 때만 `true`. 기본값(시험 · 상담만 켬)은 프론트가 정한다 |
 
 - 응답은 daily `events[]`의 항목과 같은 모양이다. `categoryName`은 화면에 그대로 쓰는 이름이라, '기타'에 직접 입력한 내용이 있으면 그 내용이고 없으면 '기타'다. 수정 시트를 채울 때는 `category`와 `categoryOther`를 쓴다.
-- 공유가 켜지면(새로 켰거나, 공유 중에 학생을 바꿨을 때) 링크가 있는 학부모마다 발송 기록 '일정 공유'가 남는다(`link_shares`: kind `EVENT_SHARE`, 채널 `LINK_PAGE`, 상태 `SENT`, `sent_via` `SYSTEM`).
+- 공유가 켜지면(새로 켰거나, 공유 중에 학생을 바꿨을 때) 초대를 수락한 학부모마다 발송 기록 '일정 공유'가 남는다. 수락 전 학부모에게는 남기지 않는다(`link_shares`: kind `EVENT_SHARE`, 채널 `LINK_PAGE`, 상태 `SENT`, `sent_via` `SYSTEM`).
 - 공유를 켠 일정은 학부모 링크 '다가오는 일정'(`GET /api/v1/links/{token}`의 `upcoming[]`, `SHARED_EVENT`)과 학부모 캘린더 피드에 종류 · 날짜만 나온다 (#137, [link.md](./link.md)).
 
 | 상황 | HTTP | code |
@@ -121,7 +122,7 @@
 | 학생이 내 수업 중 과외가 아님 | 404 | `SCHEDULE404_1` |
 | 내 일정이 아님 · 지운 일정 | 404 | `SCHEDULE404_2` |
 | 프로필 없음 | 404 | `SCHEDULE404_3` |
-| 학부모 링크가 없는 학생인데 공유 켬 | 409 | `SCHEDULE409_1` |
+| 초대를 수락한 학부모가 없는 학생인데 공유 켬 | 409 | `SCHEDULE409_1` |
 
 ## 캘린더 구독 (5.1.2)
 

@@ -1,6 +1,7 @@
 package com.sudam.domain.tutoring.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.enums.ParticipantRole;
@@ -102,9 +103,11 @@ public record TutoringDetailResponse(
                              SessionType sessionType, boolean timeChanged) {
     }
 
-    // 날짜가 정해지기 전(SENT · OTHER_DATE_REQUESTED)이면 selectedDate · selectedStartTime이 null
+    // 날짜가 정해지기 전(SENT · OTHER_DATE_REQUESTED)이면 selectedDate · selectedStartTime이 null.
+    // isCandidatesShared는 지금 후보를 카톡으로 보냈는지 (후보를 저장하고 공유 창을 닫았으면 false)
     public record Makeup(Long makeupRequestId, MakeupRequestStatus status, LocalDate selectedDate,
-                         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime selectedStartTime) {
+                         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm") LocalTime selectedStartTime,
+                         @JsonProperty("isCandidatesShared") boolean isCandidatesShared) {
     }
 
     /**

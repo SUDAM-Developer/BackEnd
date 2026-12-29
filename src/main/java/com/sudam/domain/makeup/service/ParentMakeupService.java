@@ -80,7 +80,7 @@ public class ParentMakeupService {
                 makeupRequest.requestOtherDate(now);
                 if (isFirstRequest) {
                     pushNotificationService.makeupOtherDateRequested(parent.getTutoring().getTeacher().getId(),
-                            parent.getTutoring().getStudentName());
+                            parent.getTutoring().getId(), parent.getTutoring().getStudentName());
                 }
             }
         }

@@ -14,7 +14,7 @@ public enum ScheduleErrorCode implements BaseErrorCode {
     EVENT_NOT_FOUND(HttpStatus.NOT_FOUND, "SCHEDULE404_2", "일정을 찾을 수 없습니다."),
     TEACHER_PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "SCHEDULE404_3", "선생님 프로필을 찾을 수 없습니다."),
     CALENDAR_NOT_FOUND(HttpStatus.NOT_FOUND, "SCHEDULE404_4", "캘린더 구독 주소를 찾을 수 없습니다."),
-    PARENT_LINK_REQUIRED(HttpStatus.CONFLICT, "SCHEDULE409_1", "학부모 링크가 있는 학생만 학부모님 링크에 보일 수 있어요."),
+    PARENT_LINK_REQUIRED(HttpStatus.CONFLICT, "SCHEDULE409_1", "학부모님이 초대를 수락한 학생만 학부모님 링크에 보일 수 있어요."),
     ;
 
     private final HttpStatus status;
