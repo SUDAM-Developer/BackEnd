@@ -63,9 +63,10 @@ public class FcmClient {
      * @param tokens 보낼 FCM 등록 토큰 (최대 500개)
      * @param title  알림 제목
      * @param body   알림 본문
+     * @param url    알림을 누르면 열 앱 화면 경로 (data.url, 예: /student/12). 프론트 서비스 워커가 허용 경로만 연다
      * @return 성공한 기기 수와 FCM이 UNREGISTERED로 답한 토큰. 발송하지 못했으면 성공 0 · 빈 목록
      */
-    public FcmSendResult send(List<String> tokens, String title, String body) {
+    public FcmSendResult send(List<String> tokens, String title, String body, String url) {
         if (messaging == null) {
             log.warn("[FCM 키 없음] FCM_CREDENTIALS_BASE64가 비어 있어 웹 푸시를 보내지 않음");
             return FcmSendResult.notSent();
@@ -78,6 +79,7 @@ public class FcmClient {
             MulticastMessage message = MulticastMessage.builder()
                     .addAllTokens(tokens)
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
+                    .putData("url", url)
                     .build();
             response = messaging.sendEachForMulticast(message);
         } catch (FirebaseMessagingException | RuntimeException e) {

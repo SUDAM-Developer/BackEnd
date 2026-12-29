@@ -100,11 +100,12 @@ public class ParticipantLinkService {
     // 학생은 호칭(label)이 없어 학부모 문구에 넣으면 NPE가 나므로 학생 문구로 보낸다.
     private void notifyInviteAccepted(Participant participant) {
         Long teacherId = participant.getTutoring().getTeacher().getId();
+        Long tutoringId = participant.getTutoring().getId();
         String studentName = participant.getTutoring().getStudentName();
         if (participant.getRole() == ParticipantRole.STUDENT) {
-            pushNotificationService.studentInviteAccepted(teacherId, studentName);
+            pushNotificationService.studentInviteAccepted(teacherId, tutoringId, studentName);
             return;
         }
-        pushNotificationService.inviteAccepted(teacherId, studentName, participant.getLabel());
+        pushNotificationService.inviteAccepted(teacherId, tutoringId, studentName, participant.getLabel());
     }
 }
