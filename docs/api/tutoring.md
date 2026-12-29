@@ -225,7 +225,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
   "schedules": [ { "scheduleId": 7, "dayOfWeek": 1, "startTime": "18:00", "endTime": "19:30" } ],
   "upcoming": {
     "nextLesson": { "date": "2026-12-16", "startTime": "18:00", "endTime": "19:30", "sessionType": "REGULAR", "timeChanged": false },
-    "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00" }
+    "makeup": { "makeupRequestId": 501, "status": "SELECTED", "selectedDate": "2026-12-18", "selectedStartTime": "20:00", "isCandidatesShared": true }
   },
   "endPreview": { "recognizedCount": 6, "settlementSessionCount": 8, "unitPrice": 45000, "paymentTiming": "PREPAID", "finalAmount": 360000, "refundableAmount": 90000, "prepaidPaid": true }
 }
@@ -246,7 +246,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | `schedules[]` | Array | 오늘 적용 중인 반복 일정. 요일 → 시작 시각 순 |
 | `upcoming` | Object | 일정 카드. **수업 중이고 수신 동의(AGREED)한 학부모가 있을 때만**, 아니면 `null` |
 | `upcoming.nextLesson` | Object | 8주 안에서 지금 이후 첫 회차 (휴강 · 오늘 이미 시작한 수업 제외). 없으면 `null`. `timeChanged`는 시간 변경 기능 전까지 항상 false |
-| `upcoming.makeup` | Object | 가장 최근의 진행 중 보강 요청. `SENT`('학부모 선택 대기') · `OTHER_DATE_REQUESTED`는 날짜가 `null`, `SELECTED`는 확정된 보강 날짜 · 시각. 진행 중으로 보지 않는 것: 후보 날짜가 모두 지난 `SENT`(학부모 화면도 '후보날짜 만료'), 확정 보강 날짜가 오늘보다 앞이거나(날짜 기준) 이미 기록 · 휴강된 `SELECTED`. 없으면 `null` |
+| `upcoming.makeup` | Object | 가장 최근의 진행 중 보강 요청. `isCandidatesShared`는 지금 후보를 보강 카톡으로 보냈는지(공유 창을 닫았으면 `false`). `SENT`('학부모 선택 대기') · `OTHER_DATE_REQUESTED`는 날짜가 `null`, `SELECTED`는 확정된 보강 날짜 · 시각. 진행 중으로 보지 않는 것: 후보 날짜가 모두 지난 `SENT`(학부모 화면도 '후보날짜 만료'), 확정 보강 날짜가 오늘보다 앞이거나(날짜 기준) 이미 기록 · 휴강된 `SELECTED`. 없으면 `null` |
 
 `receiveStatus` (위에서부터 먼저 맞는 것)
 
