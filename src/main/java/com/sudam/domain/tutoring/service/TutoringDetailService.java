@@ -16,6 +16,8 @@ import com.sudam.domain.invoice.entity.Invoice;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantRole;
@@ -82,6 +84,7 @@ public class TutoringDetailService {
     private final SessionProgressRepository sessionProgressRepository;
     private final ParticipantRepository participantRepository;
     private final MakeupRequestRepository makeupRequestRepository;
+    private final LinkShareRepository linkShareRepository;
     private final LessonCalendar lessonCalendar;
     private final CycleRepository cycleRepository;
     private final NextCycleStartFinder nextCycleStartFinder;
@@ -322,7 +325,7 @@ public class TutoringDetailService {
                     case OTHER_DATE_REQUESTED -> true;
                 })
                 .findFirst()
-                .map(TutoringDetailService::toMakeup)
+                .map(this::toMakeup)
                 .orElse(null);
     }
 
@@ -331,11 +334,14 @@ public class TutoringDetailService {
                 && !makeupSession.getSessionDate().isBefore(today);
     }
 
-    private static TutoringDetailResponse.Makeup toMakeup(MakeupRequest request) {
+    private TutoringDetailResponse.Makeup toMakeup(MakeupRequest request) {
         Session makeupSession = request.selectedMakeupSession().orElse(null);
+        LocalDateTime lastSharedAt = linkShareRepository.findLastMakeupSentAt(List.of(request.getId())).stream()
+                .findFirst().map(MakeupShareSentAt::sentAt).orElse(null);
         return new TutoringDetailResponse.Makeup(request.getId(), request.getStatus(),
                 makeupSession == null ? null : makeupSession.getSessionDate(),
-                makeupSession == null ? null : makeupSession.getStartTime());
+                makeupSession == null ? null : makeupSession.getStartTime(),
+                request.isCandidatesShared(lastSharedAt));
     }
 
     // 연결된 커리큘럼이 있으면 그것을, 없으면 이 과외용으로 받아 확인을 기다리는 커리큘럼을 준다 (7.2.3).

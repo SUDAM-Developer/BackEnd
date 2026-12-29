@@ -110,15 +110,18 @@ public record DailyScheduleResponse(
             LocalDate selectedDate,                        // SELECTED일 때 보강 날짜, 아니면 null
             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "HH:mm")
             LocalTime selectedStartTime,                   // SELECTED일 때 보강 시작 시각 (HH:mm), 아니면 null
-            @JsonProperty("isExpired") boolean isExpired   // SENT인데 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료')
+            @JsonProperty("isExpired") boolean isExpired,  // SENT인데 후보 시작 시각이 모두 지남 (학부모 화면 '후보날짜 만료')
+            @JsonProperty("isCandidatesShared")
+            boolean isCandidatesShared                     // 지금 후보를 카톡으로 보냈는지. 후보를 저장하고 공유 창을 닫았으면 false
     ) {
 
-        public static Makeup of(MakeupRequest request, LocalDateTime now) {
+        // lastSharedAt: 그 요청으로 마지막에 보낸 보강 카톡 시각. 보낸 적이 없으면 null
+        public static Makeup of(MakeupRequest request, LocalDateTime now, LocalDateTime lastSharedAt) {
             Session makeupSession = request.selectedMakeupSession().orElse(null);
             return new Makeup(request.getId(), request.getStatus(),
                     makeupSession == null ? null : makeupSession.getSessionDate(),
                     makeupSession == null ? null : makeupSession.getStartTime(),
-                    request.isExpiredAt(now));
+                    request.isExpiredAt(now), request.isCandidatesShared(lastSharedAt));
         }
     }
 

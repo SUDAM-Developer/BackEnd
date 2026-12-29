@@ -1,29 +1,32 @@
 package com.sudam.domain.schedule.service;
 
+import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
 import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.repository.ParticipantRepository;
-import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
-import com.sudam.domain.schedule.entity.TeacherEvent;
-import com.sudam.domain.schedule.enums.EventCategory;
-import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.record.repository.SessionRecordRepository;
 import com.sudam.domain.schedule.dto.response.DailyScheduleResponse;
 import com.sudam.domain.schedule.dto.response.MonthlyScheduleResponse;
+import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
+import com.sudam.domain.schedule.entity.TeacherEvent;
+import com.sudam.domain.schedule.enums.EventCategory;
 import com.sudam.domain.schedule.enums.LessonAction;
 import com.sudam.domain.schedule.exception.ScheduleException;
 import com.sudam.domain.schedule.exception.code.ScheduleErrorCode;
+import com.sudam.domain.schedule.repository.TeacherEventRepository;
 import com.sudam.domain.session.entity.Session;
 import com.sudam.domain.session.entity.SessionTimeChange;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
+import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.enums.TimeChangeStatus;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.repository.SessionTimeChangeRepository;
-import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.service.CycleTimeline;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.repository.MakeupShareSentAt;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringSchedule;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
@@ -75,6 +78,7 @@ public class ScheduleService {
     private final SessionTimeChangeRepository timeChangeRepository;
     private final SessionRepository sessionRepository;
     private final MakeupRequestRepository makeupRequestRepository;
+    private final LinkShareRepository linkShareRepository;
     private final Clock clock;
 
     /***
@@ -231,10 +235,13 @@ public class ScheduleService {
         Map<Long, CancelReason> reasons = sessionRepository.findAllById(canceledIds).stream()
                 .filter(session -> session.getCancelReason() != null)
                 .collect(Collectors.toMap(Session::getId, Session::getCancelReason));
-        Map<Long, DailyScheduleResponse.Makeup> makeups = makeupRequestRepository
-                .findAllByCanceledSessionIdIn(canceledIds).stream()
+        List<MakeupRequest> requests = makeupRequestRepository.findAllByCanceledSessionIdIn(canceledIds);
+        Map<Long, LocalDateTime> lastSharedAt = requests.isEmpty() ? Map.of() : linkShareRepository
+                .findLastMakeupSentAt(requests.stream().map(MakeupRequest::getId).toList()).stream()
+                .collect(Collectors.toMap(MakeupShareSentAt::makeupRequestId, MakeupShareSentAt::sentAt));
+        Map<Long, DailyScheduleResponse.Makeup> makeups = requests.stream()
                 .collect(Collectors.toMap(request -> request.getCanceledSession().getId(),
-                        request -> DailyScheduleResponse.Makeup.of(request, now)));
+                        request -> DailyScheduleResponse.Makeup.of(request, now, lastSharedAt.get(request.getId()))));
         return new CanceledDetails(reasons, makeups);
     }
 
