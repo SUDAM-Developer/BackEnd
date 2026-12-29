@@ -1,6 +1,7 @@
 package com.sudam.domain.schedule.service;
 
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.schedule.dto.response.TeacherEventResponse;
 import com.sudam.domain.schedule.entity.TeacherEvent;
@@ -120,8 +121,10 @@ public class ScheduleService {
         List<Tutoring> activeTutorings = tutorings.stream()
                 .filter(tutoring -> tutoring.getStatus() == TutoringStatus.ACTIVE)
                 .toList();
+        // hasParentLink: 초대를 수락한 학부모가 있어 '학부모 링크에도 보이기'를 켤 수 있는지 (TeacherEventService와 같은 기준).
         Set<Long> linkedTutoringIds = activeTutorings.isEmpty() ? Set.of() : participantRepository
                 .findShareableParents(activeTutorings.stream().map(Tutoring::getId).toList()).stream()
+                .filter(parent -> parent.getNotificationConsent() == NotificationConsent.AGREED)
                 .map(parent -> parent.getTutoring().getId())
                 .collect(Collectors.toSet());
         List<MonthlyScheduleResponse.Student> students = activeTutorings.stream()

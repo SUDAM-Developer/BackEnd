@@ -23,7 +23,7 @@ public record MonthlyScheduleResponse(
 ) {
 
     /**
-     * @param hasParentLink 링크가 있는 학부모가 있는지. 일정 추가 시트의 '학부모님 링크에도 보이기'를 켤 수 있다
+     * @param hasParentLink 초대를 수락한 학부모가 있는지. 일정 추가 시트의 '학부모님 링크에도 보이기'를 켤 수 있다
      */
     public record Student(Long tutoringId, String studentName, boolean hasParentLink) {
     }
