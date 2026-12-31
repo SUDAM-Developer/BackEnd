@@ -1,10 +1,12 @@
 package com.sudam.domain.tutoring.service;
 
 import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.NotificationConsent;
 import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
 import com.sudam.domain.payment.PaymentFixtures;
+import com.sudam.domain.schedule.service.CalendarSubscriptionService;
 import com.sudam.domain.tutoring.dto.response.StudentPhoneResponse;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
@@ -34,7 +36,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("TutoringParticipantService 받는 사람 링크 끄기 · 학생 번호")
+@DisplayName("TutoringParticipantService 받는 사람 링크 끄기 · 다시 발급 · 학생 번호")
 class TutoringParticipantServiceTest {
 
     private static final Long TEACHER_ID = 1L;
@@ -46,6 +48,7 @@ class TutoringParticipantServiceTest {
     @Mock private TutoringRepository tutoringRepository;
     @Mock private ParticipantRepository participantRepository;
     @Mock private LinkTokenGenerator linkTokenGenerator;
+    @Mock private CalendarSubscriptionService calendarSubscriptionService;
 
     private TutoringParticipantService service;
     private Tutoring tutoring;
@@ -54,7 +57,7 @@ class TutoringParticipantServiceTest {
     @BeforeEach
     void setUp() {
         service = new TutoringParticipantService(tutoringRepository, participantRepository, linkTokenGenerator,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
+                calendarSubscriptionService, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL));
         tutoring = Tutoring.builder().teacher(PaymentFixtures.teacher(TEACHER_ID, "한서윤"))
                 .subjects(List.of(Subject.ENGLISH)).studentName("윤서아").gradeLevel(10).gradeSchoolYear(2026).build();
         ReflectionTestUtils.setField(tutoring, "id", TUTORING_ID);
@@ -64,7 +67,7 @@ class TutoringParticipantServiceTest {
     }
 
     @Test
-    @DisplayName("이 과외의 받는 사람이면 링크 토큰을 폐기한다")
+    @DisplayName("이 과외의 받는 사람이면 링크 토큰과 캘린더 구독 주소를 폐기한다")
     void 링크_끄기() {
         // given
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
@@ -75,6 +78,7 @@ class TutoringParticipantServiceTest {
 
         // then
         assertThat(parent.getLinkToken()).isNull();
+        then(calendarSubscriptionService).should().revokeForParticipant(41L);
     }
 
     @Test
@@ -89,6 +93,56 @@ class TutoringParticipantServiceTest {
         assertErrorCode(() -> service.revokeLink(TEACHER_ID, 32L, 41L), "TUTORING404_4");
         assertErrorCode(() -> service.revokeLink(2L, TUTORING_ID, 41L), "TUTORING404_2");
         assertThat(parent.getLinkToken()).isEqualTo("parent-token");
+        then(calendarSubscriptionService).should(never()).revokeForParticipant(any());
+    }
+
+    @Test
+    @DisplayName("끈 링크를 다시 발급하면 새 토큰 · 발급 시각만 바뀌고 초대 수락 상태는 그대로다")
+    void 링크_다시_발급() {
+        // given
+        ReflectionTestUtils.setField(parent, "notificationConsent", NotificationConsent.AGREED);
+        parent.revokeLinkToken();
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(participantRepository.findByIdForUpdate(41L)).willReturn(Optional.of(parent));
+        given(linkTokenGenerator.generate()).willReturn("new-parent-token");
+
+        // when
+        service.reissueLink(TEACHER_ID, TUTORING_ID, 41L);
+
+        // then
+        assertThat(parent.getLinkToken()).isEqualTo("new-parent-token");
+        assertThat(parent.getLinkIssuedAt()).isEqualTo(NOW);
+        assertThat(parent.getNotificationConsent()).isEqualTo(NotificationConsent.AGREED);
+    }
+
+    @Test
+    @DisplayName("링크가 켜져 있으면 TUTORING409_6이고 토큰을 바꾸지 않는다")
+    void 켜진_링크_다시_발급() {
+        // given
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(participantRepository.findByIdForUpdate(41L)).willReturn(Optional.of(parent));
+
+        // when & then
+        assertErrorCode(() -> service.reissueLink(TEACHER_ID, TUTORING_ID, 41L), "TUTORING409_6");
+        assertThat(parent.getLinkToken()).isEqualTo("parent-token");
+        then(linkTokenGenerator).should(never()).generate();
+    }
+
+    @Test
+    @DisplayName("다른 과외의 받는 사람이면 TUTORING404_4, 종료 과외면 TUTORING409_2이고 새 링크를 만들지 않는다")
+    void 링크_다시_발급_불가() {
+        // given
+        parent.revokeLinkToken();
+        given(tutoringRepository.findById(32L)).willReturn(Optional.of(tutoring));
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(participantRepository.findByIdForUpdate(41L)).willReturn(Optional.of(parent));
+
+        // when & then
+        assertErrorCode(() -> service.reissueLink(TEACHER_ID, 32L, 41L), "TUTORING404_4");
+        tutoring.end(NOW);
+        assertErrorCode(() -> service.reissueLink(TEACHER_ID, TUTORING_ID, 41L), "TUTORING409_2");
+        assertThat(parent.getLinkToken()).isNull();
+        then(linkTokenGenerator).should(never()).generate();
     }
 
     @Test
