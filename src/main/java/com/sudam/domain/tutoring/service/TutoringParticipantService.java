@@ -4,6 +4,7 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
+import com.sudam.domain.schedule.service.CalendarSubscriptionService;
 import com.sudam.domain.tutoring.dto.response.StudentPhoneResponse;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
@@ -32,6 +33,7 @@ public class TutoringParticipantService {
     private final TutoringRepository tutoringRepository;
     private final ParticipantRepository participantRepository;
     private final LinkTokenGenerator linkTokenGenerator;
+    private final CalendarSubscriptionService calendarSubscriptionService;
     private final Clock clock;
 
     /***
@@ -45,6 +47,8 @@ public class TutoringParticipantService {
                 .filter(found -> found.getRemovedAt() == null && found.getTutoring().getId().equals(tutoringId))
                 .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
         participant.revokeLinkToken();
+        // 링크를 끄면 그 사람이 받아 둔 캘린더 구독 주소로도 일정이 보이지 않게 함께 폐기한다.
+        calendarSubscriptionService.revokeForParticipant(participantId);
         log.info("[링크 끄기] tutoringId={}, participantId={}", tutoringId, participantId);
     }
 
