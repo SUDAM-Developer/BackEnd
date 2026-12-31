@@ -27,6 +27,7 @@ public enum TutoringSuccessCode implements BaseSuccessCode {
     DRAFT_SAVED(HttpStatus.CREATED, "TUTORING201_2", "과외 정보를 저장하고 구독 입금 확인을 요청했습니다."),
     TUITION_SCHEDULED(HttpStatus.CREATED, "TUTORING201_3", "수업료 변경이 다음 사이클부터 적용되도록 저장되었습니다."),
     TEXTBOOK_ADDED(HttpStatus.CREATED, "TUTORING201_4", "교재를 추가했습니다."),
+    LINK_REISSUED(HttpStatus.CREATED, "TUTORING201_5", "새 링크를 만들었습니다."),
     ;
 
     private final HttpStatus status;

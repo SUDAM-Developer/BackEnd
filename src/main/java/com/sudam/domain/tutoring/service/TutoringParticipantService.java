@@ -49,6 +49,27 @@ public class TutoringParticipantService {
     }
 
     /***
+     * 함수 기능: 끈 링크를 새 토큰으로 다시 발급한다. 예전 링크는 계속 열리지 않고, 초대 수락 · 동의 상태는 그대로 둔다.
+     * @throws TutoringException 과외 없음(404_2) · 종료(409_2) · 이 과외의 받는 사람이 아님(404_4) · 링크가 켜져 있음(409_6)
+     */
+    @Transactional
+    public void reissueLink(Long teacherId, Long tutoringId, Long participantId) {
+        Tutoring tutoring = findOwned(teacherId, tutoringId);
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            throw new TutoringException(TutoringErrorCode.TUTORING_ENDED);
+        }
+        // 두 번 눌러도 토큰을 두 번 바꾸지 않게 받는 사람 행을 잠근다.
+        Participant participant = participantRepository.findByIdForUpdate(participantId)
+                .filter(found -> found.getRemovedAt() == null && found.getTutoring().getId().equals(tutoringId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
+        if (participant.getLinkToken() != null) {
+            throw new TutoringException(TutoringErrorCode.LINK_ALREADY_ACTIVE);
+        }
+        participant.issueLinkToken(linkTokenGenerator.generate(), LocalDateTime.now(clock));
+        log.info("[링크 다시 발급] tutoringId={}, participantId={}", tutoringId, participantId);
+    }
+
+    /***
      * 함수 기능: 학생 번호를 저장한다. 학생 받는 사람이 없으면 만들고 링크를 발급하고, 있으면 번호만 바꾼다.
      *          과외 행을 잠가 동시에 저장해도 학생 행이 둘 생기지 않게 한다.
      * @throws TutoringException 과외 없음(404_2) · 종료(409_2) · 학부모 번호와 같음(400_3)

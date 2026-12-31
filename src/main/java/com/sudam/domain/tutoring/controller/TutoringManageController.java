@@ -57,6 +57,20 @@ public class TutoringManageController {
         return ApiResponse.onSuccess(TutoringSuccessCode.LINK_REVOKED);
     }
 
+    @Operation(summary = "받는 사람 링크 다시 발급",
+            description = "끈 링크('링크 끔', LINK_REVOKED)를 새 링크로 다시 만든다. 예전 링크는 계속 열리지 않고 초대 수락 · 동의 상태는 그대로다. "
+                    + "이어서 초대 다시 보내기(POST /shares, INVITE_RESEND)로 보낸다. 링크가 켜져 있으면 TUTORING409_6, "
+                    + "종료 과외는 TUTORING409_2, 이 과외의 받는 사람이 아니면 TUTORING404_4.")
+    @PostMapping("/participants/{participantId}/link")
+    public ResponseEntity<ApiResponse<Void>> reissueLink(@AuthenticationPrincipal CustomOAuth2User principal,
+                                                         @PathVariable Long tutoringId,
+                                                         @PathVariable Long participantId) {
+        tutoringParticipantService.reissueLink(principal.getUserId(), tutoringId, participantId);
+        return ResponseEntity
+                .status(TutoringSuccessCode.LINK_REISSUED.getStatus())
+                .body(ApiResponse.onSuccess(TutoringSuccessCode.LINK_REISSUED));
+    }
+
     @Operation(summary = "학생 번호 추가 · 수정",
             description = "학생 받는 사람이 없으면 만들고 링크를 발급한다(이어서 학생 초대 카톡을 보낼 수 있다). 있으면 번호만 바꾼다. "
                     + "학부모 번호와 같으면 TUTORING400_3, 종료 과외는 TUTORING409_2.")
