@@ -252,7 +252,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 | 값 | 화면 문구 | 조건 |
 | --- | --- | --- |
-| `LINK_REVOKED` | 링크 끔 | 선생님이 링크를 껐다 (`link_token = NULL`, 아래 '받는 사람 링크 끄기') |
+| `LINK_REVOKED` | 링크 끔 | 선생님이 링크를 껐다 (`link_token = NULL`, 아래 '받는 사람 링크 끄기'). '받는 사람 링크 다시 발급'으로 되살린다 |
 | `NOT_RECEIVING` | 받지 않음 | `receive_method = NONE` |
 | `APP` | 앱으로 보는 중 | `receive_method = APP` (P1) |
 | `GUARDIAN_CONSENT_PENDING` | 학부모 동의 대기 | 학생이고 `needsGuardianConsent`이고 보호자 동의(`guardian_consent_at`) 없음 |
@@ -358,12 +358,30 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 
 - 끈 링크로는 학부모 · 학생 화면이 열리지 않는다 (`PARTICIPANT404_1`).
 - 그 받는 사람에게는 카톡을 만들 수 없다 (공유 받는 사람에서 빠진다).
-- 학생 상세 `receiveStatus`는 `LINK_REVOKED`. 다시 켜는 기능은 없다.
+- 그 받는 사람이 받아 둔 학부모 캘린더 구독 주소도 함께 폐기한다 (주소는 바로 404).
+- 학생 상세 `receiveStatus`는 `LINK_REVOKED`. 아래 '받는 사람 링크 다시 발급'으로 새 링크를 만들 수 있다.
 
 | 상황 | HTTP | code |
 | --- | --- | --- |
 | 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
 | 이 과외의 받는 사람이 아님 · 삭제된 받는 사람 | 404 | `TUTORING404_4` |
+
+### 받는 사람 링크 다시 발급 — `POST /api/v1/tutorings/{tutoringId}/participants/{participantId}/link` (`201`, `TUTORING201_5`)
+
+끈 링크(`LINK_REVOKED`)를 새 링크로 다시 만든다. 요청 본문 · 응답 결과 없음.
+
+- 새 토큰이라 예전 링크는 계속 열리지 않는다.
+- 초대 수락 · 수신 동의 · 보호자 동의는 그대로 둔다. 끄기 전 '링크로 보는 중'이었으면 다시 '링크로 보는 중'이다.
+- 캘린더 구독 주소는 되살리지 않는다. 학부모가 새 링크에서 다시 [캘린더에 추가]하면 새 주소가 발급된다.
+- 이어서 초대 다시 보내기(`POST /shares`, `INVITE_RESEND`, 이 `participantId`)로 새 링크를 보낸다.
+- 링크가 켜져 있으면 바꾸지 않는다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 과외 없음 · 남의 과외 · 삭제됨 | 404 | `TUTORING404_2` |
+| 이 과외의 받는 사람이 아님 · 삭제된 받는 사람 | 404 | `TUTORING404_4` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+| 링크가 켜져 있음 | 409 | `TUTORING409_6` |
 
 ### 학생 번호 추가 · 수정 — `PUT /api/v1/tutorings/{tutoringId}/student-phone` (`200`, `TUTORING200_14`)
 
