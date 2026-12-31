@@ -34,6 +34,7 @@ public enum TutoringErrorCode implements BaseErrorCode {
     GUARDIAN_CONSENT_NOT_NEEDED(HttpStatus.CONFLICT, "TUTORING409_3", "자녀 알림 동의가 필요 없는 과외입니다."),
     SCHEDULE_OVERLAP(HttpStatus.CONFLICT, "TUTORING409_4", "현재 진행 중인 수업 시간과 겹쳐요."),
     TEXTBOOK_LIMIT(HttpStatus.CONFLICT, "TUTORING409_5", "교재는 5권까지 등록할 수 있어요."),
+    LINK_ALREADY_ACTIVE(HttpStatus.CONFLICT, "TUTORING409_6", "이미 링크가 켜져 있어요."),
     ;
 
     private final HttpStatus status;

@@ -4,6 +4,7 @@ import com.sudam.domain.participant.entity.Participant;
 import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
+import com.sudam.domain.schedule.service.CalendarSubscriptionService;
 import com.sudam.domain.tutoring.dto.response.StudentPhoneResponse;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.enums.TutoringStatus;
@@ -32,6 +33,7 @@ public class TutoringParticipantService {
     private final TutoringRepository tutoringRepository;
     private final ParticipantRepository participantRepository;
     private final LinkTokenGenerator linkTokenGenerator;
+    private final CalendarSubscriptionService calendarSubscriptionService;
     private final Clock clock;
 
     /***
@@ -45,7 +47,30 @@ public class TutoringParticipantService {
                 .filter(found -> found.getRemovedAt() == null && found.getTutoring().getId().equals(tutoringId))
                 .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
         participant.revokeLinkToken();
+        // 링크를 끄면 그 사람이 받아 둔 캘린더 구독 주소로도 일정이 보이지 않게 함께 폐기한다.
+        calendarSubscriptionService.revokeForParticipant(participantId);
         log.info("[링크 끄기] tutoringId={}, participantId={}", tutoringId, participantId);
+    }
+
+    /***
+     * 함수 기능: 끈 링크를 새 토큰으로 다시 발급한다. 예전 링크는 계속 열리지 않고, 초대 수락 · 동의 상태는 그대로 둔다.
+     * @throws TutoringException 과외 없음(404_2) · 종료(409_2) · 이 과외의 받는 사람이 아님(404_4) · 링크가 켜져 있음(409_6)
+     */
+    @Transactional
+    public void reissueLink(Long teacherId, Long tutoringId, Long participantId) {
+        Tutoring tutoring = findOwned(teacherId, tutoringId);
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            throw new TutoringException(TutoringErrorCode.TUTORING_ENDED);
+        }
+        // 두 번 눌러도 토큰을 두 번 바꾸지 않게 받는 사람 행을 잠근다.
+        Participant participant = participantRepository.findByIdForUpdate(participantId)
+                .filter(found -> found.getRemovedAt() == null && found.getTutoring().getId().equals(tutoringId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
+        if (participant.getLinkToken() != null) {
+            throw new TutoringException(TutoringErrorCode.LINK_ALREADY_ACTIVE);
+        }
+        participant.issueLinkToken(linkTokenGenerator.generate(), LocalDateTime.now(clock));
+        log.info("[링크 다시 발급] tutoringId={}, participantId={}", tutoringId, participantId);
     }
 
     /***
