@@ -172,6 +172,30 @@ class ShareServiceTest {
         }
 
         @Test
+        @DisplayName("수업 종료로 정산 회차를 다 채우지 못한 리포트는 제목에 진행한 회차를 쓴다 (링크의 'N회차 수업을 모두 마무리'와 같은 숫자)")
+        void 중간_종료_리포트_제목() {
+            // given
+            SettlementReport report = withId(SettlementReport.builder().tutoring(tutoring)
+                    .cycle(withId(Cycle.open(tutoring, 1, LocalDateTime.of(2026, 9, 1, 0, 0)), 88L))
+                    .completedCount(1).targetCount(4).canceledCount(0).homeworkRate(null)
+                    .understandingHigh(0).understandingMedium(1).understandingLow(0).build(), REPORT_ID);
+            report.reviewComment("이번 달 서아는 …", NOW.minusHours(1));
+            given(settlementReportRepository.findWithTutoringById(REPORT_ID)).willReturn(Optional.of(report));
+            given(participantRepository.findById(PARENT_ID)).willReturn(Optional.of(parent));
+            given(invoiceRepository.findActiveByReportIdAndTeacherId(REPORT_ID, TEACHER_ID))
+                    .willReturn(Optional.empty());
+            givenSavedShareId(503L);
+
+            // when
+            ShareResponse response = shareService.create(TEACHER_ID,
+                    new CreateShareRequest(ShareKind.SETTLEMENT_REPORT, REPORT_ID, PARENT_ID));
+
+            // then
+            assertThat(response.title()).isEqualTo("윤서아 학생 1회차 정산 리포트");
+            assertThat(response.description()).isEqualTo("수업 1/4회");
+        }
+
+        @Test
         @DisplayName("숙제 결과와 함께 보낸 청구가 없으면 설명은 수업 회차만 담는다")
         void 숙제_청구_없음() {
             // given

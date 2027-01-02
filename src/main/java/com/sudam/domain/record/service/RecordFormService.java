@@ -24,6 +24,7 @@ import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
@@ -71,23 +72,27 @@ public class RecordFormService {
         // 2. 회차 찾기: 기록할 예정 회차, 또는 sessionId로 연 기록한 회차(수정 모드)가 돌아온다.
         LessonSlot lesson = recordLessonFinder.findForForm(tutoring, ref);
 
-        // 3. 사이클 확인: 진행 중 사이클이 없으면(수업 종료 등) 저장할 수 없으므로 RECORD409_2.
-        Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
-                .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
-
-        // 4. 사이클 순번: 일정 탭과 같은 계산기로 구한다. 예측 범위(until)를 이 회차 날짜로 넘긴다.
+        // 3. 사이클 순번: 일정 탭과 같은 계산기로 구한다. 예측 범위(until)를 이 회차 날짜로 넘긴다.
         LocalDate date = lesson.date();
         SlotCycle cycle = lessonCalendar.timelines(List.of(tutoring), date).get(tutoringId).cycleOf(lesson);
 
-        // 5. 휴강 시트 안내 문구: 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부.
-        boolean sameDayCancelRecognized = TutoringPolicies.applicableTo(
-                        tutoringPolicyRepository.findAllByTutoringId(tutoringId), inProgress.getCycleNo())
-                .map(TutoringPolicy::isSameDayCancelRecognized)
-                .orElse(false);
+        // 4. 휴강 시트 안내 문구: 종료한 과외는 기록 보기만 하므로 휴강 시트가 없어 false다.
+        boolean sameDayCancelRecognized = tutoring.getStatus() != TutoringStatus.ENDED
+                && isSameDayCancelRecognized(tutoringId);
 
-        // 6. 교재 · 지난 숙제 · 저장된 기록을 모아 응답을 만든다.
+        // 5. 교재 · 지난 숙제 · 저장된 기록을 모아 응답을 만든다.
         return RecordFormResponse.of(lesson, tutoring.getStudentName(), sameDayCancelRecognized, cycle,
                 textbooksOf(tutoringId, date), previousHomeworkOf(tutoringId, date), recordOf(lesson));
+    }
+
+    // 진행 중 사이클에 적용되는 정책의 학생 당일 취소 인정 여부. 진행 중 사이클이 없으면 저장할 수 없으므로 RECORD409_2.
+    private boolean isSameDayCancelRecognized(Long tutoringId) {
+        Cycle inProgress = cycleRepository.findByTutoringIdAndStatus(tutoringId, CycleStatus.IN_PROGRESS)
+                .orElseThrow(() -> new RecordException(RecordErrorCode.NO_IN_PROGRESS_CYCLE));
+        return TutoringPolicies.applicableTo(tutoringPolicyRepository.findAllByTutoringId(tutoringId),
+                        inProgress.getCycleNo())
+                .map(TutoringPolicy::isSameDayCancelRecognized)
+                .orElse(false);
     }
 
     /***

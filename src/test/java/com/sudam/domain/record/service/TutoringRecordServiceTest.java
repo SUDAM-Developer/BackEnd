@@ -451,6 +451,21 @@ class TutoringRecordServiceTest {
     }
 
     @Test
+    @DisplayName("종료한 과외의 기록을 고치면 TUTORING409_2이고 기록을 조회하지 않는다")
+    void 기록_수정_종료_과외() {
+        // given
+        givenRecordedSession();
+        tutoring.end(LocalDateTime.of(2026, 10, 1, 12, 0));
+
+        // when & then
+        assertThatThrownBy(() -> tutoringRecordService.update(TEACHER_ID, SESSION_ID, updateRequest(8, 9)))
+                .isInstanceOf(ProjectException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("TUTORING409_2");
+        verify(sessionRecordRepository, never()).findBySessionId(any());
+    }
+
+    @Test
     @DisplayName("기록하지 않은 회차(보강 예정 · 휴강)면 RECORD409_6")
     void 기록_수정_기록_없음() {
         // given

@@ -30,7 +30,8 @@ public class MakeupRequestController {
 
     @Operation(summary = "보강 요청 보내기",
             description = "선생님이 고른 후보 1~3개로 보강 요청을 만든다. 휴강 전 회차면 '선생님 사정' 휴강도 함께 저장하고, "
-                    + "이미 휴강한 미인정 회차면 휴강은 그대로 둔다. 응답의 makeupRequestId로 카톡 공유(POST /shares, kind = MAKEUP)를 부른다.")
+                    + "이미 휴강한 미인정 회차면 휴강은 그대로 둔다. 응답의 makeupRequestId로 카톡 공유(POST /shares, kind = MAKEUP)를 부른다. "
+                    + "학부모가 초대를 수락하기 전이어도 보낼 수 있고, 카톡을 받을 수 있는 학부모가 없을 때만 MAKEUP409_2.")
     @PostMapping("/makeup-requests")
     public ResponseEntity<ApiResponse<CreateMakeupResponse>> create(
             @AuthenticationPrincipal CustomOAuth2User principal,

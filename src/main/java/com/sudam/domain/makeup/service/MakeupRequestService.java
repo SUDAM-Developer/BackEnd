@@ -7,8 +7,6 @@ import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.exception.MakeupException;
 import com.sudam.domain.makeup.exception.code.MakeupErrorCode;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
-import com.sudam.domain.participant.enums.NotificationConsent;
-import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
@@ -19,6 +17,7 @@ import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.session.service.SessionCancelService;
 import com.sudam.domain.share.repository.LinkShareRepository;
 import com.sudam.domain.share.repository.MakeupShareSentAt;
+import com.sudam.domain.share.service.message.ShareRecipientFinder;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
 import lombok.RequiredArgsConstructor;
@@ -82,12 +81,9 @@ public class MakeupRequestService {
             throw new MakeupException(MakeupErrorCode.NOT_REQUESTABLE_LESSON);
         }
 
-        // 4. 학부모 확인: 카톡을 받을 수 있게 초대를 수락한 학부모가 있어야 한다.
-        boolean hasAcceptedParent = participantRepository
-                .existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(tutoringId,
-                        ParticipantRole.PARENT, NotificationConsent.AGREED);
-        if (!hasAcceptedParent) {
-            throw new MakeupException(MakeupErrorCode.NO_ACCEPTED_PARENT);
+        // 4. 학부모 확인: 보강 날짜를 물어볼 학부모가 있어야 한다. 초대 수락 전이어도 된다 (링크를 열면 그때 수락된다).
+        if (!hasReceivableParent(tutoringId)) {
+            throw new MakeupException(MakeupErrorCode.NO_RECEIVABLE_PARENT);
         }
 
         // 5. 후보 검사: 날짜 · 시각 · 중복 · 다른 수업과 같은 시작 시각.
@@ -150,6 +146,12 @@ public class MakeupRequestService {
     }
 
     // 휴강한 회차는 미인정이고 요청이 없을 때만, 휴강 전 회차는 기록 전이고 오늘 이후일 때만 받는다.
+    // 카톡을 받을 수 있는 학부모가 있는지. 초대 수락 전이어도 받을 수 있다 (3차 QA). 공유 정보 생성(POST /shares)과 같은 기준이다.
+    private boolean hasReceivableParent(Long tutoringId) {
+        return participantRepository.findShareableParents(List.of(tutoringId)).stream()
+                .anyMatch(ShareRecipientFinder::canReceive);
+    }
+
     private boolean isRequestable(LessonSlot lesson, boolean canceled, LocalDate today) {
         if (canceled) {
             return !Boolean.TRUE.equals(lesson.isRecognized())

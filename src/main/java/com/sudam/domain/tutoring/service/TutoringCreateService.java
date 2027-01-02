@@ -14,6 +14,7 @@ import com.sudam.domain.participant.service.ParentContact;
 import com.sudam.domain.participant.service.ParticipantInviter;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.service.LinkShareRecorder;
 import com.sudam.domain.share.service.ShareLinkFactory;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.ScheduleItem;
@@ -87,6 +88,7 @@ public class TutoringCreateService {
     private final SubscriptionAccessReader subscriptionAccessReader;
     private final Clock clock;
     private final CurriculumLinker curriculumLinker;
+    private final LinkShareRecorder linkShareRecorder;
 
     /***
      * 함수 기능: 과외 하나에 필요한 모든 행을 만들고 5/5 이후 화면에 쓸 값을 돌려준다.
@@ -136,6 +138,8 @@ public class TutoringCreateService {
         Optional<Invoice> firstInvoice = request.policy().paymentTiming() == PaymentTiming.PREPAID
                 ? Optional.of(firstInvoiceIssuer.issue(policy, cycle))
                 : Optional.empty();
+        // 첫 교육비 안내 창을 닫아도 홈 '안 보낸 카톡'에서 다시 보낼 수 있게 학부모마다 '발송 전'으로 남긴다.
+        firstInvoice.ifPresent(invoice -> linkShareRecorder.requestFirstInvoice(participants, invoice.getId(), now));
 
         draft.ifPresent(found -> found.markUsed(tutoring, now));
         curriculum.ifPresent(found -> curriculumLinker.link(found, tutoring, now));

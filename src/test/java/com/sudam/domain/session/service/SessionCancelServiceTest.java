@@ -3,8 +3,8 @@ package com.sudam.domain.session.service;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
-import com.sudam.domain.participant.enums.NotificationConsent;
-import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.session.dto.response.CancelSessionResponse;
 import com.sudam.domain.session.entity.Session;
@@ -107,7 +107,7 @@ class SessionCancelServiceTest {
         given(tutoringScheduleRepository.getReferenceById(SCHEDULE_ID)).willReturn(schedule);
         given(sessionRepository.save(any(Session.class))).willAnswer(invocation -> withId(invocation.getArgument(0),
                 SESSION_ID));
-        givenAgreedParent(true);
+        givenReceivableParent(true);
 
         // when
         CancelSessionResponse response = sessionCancelService.cancel(TEACHER_ID, TUTORING_ID, PLANNED_REF,
@@ -142,7 +142,7 @@ class SessionCancelServiceTest {
         givenLesson(ref, stored(SessionStatus.SCHEDULED));
         givenTimeline(Optional.empty());
         given(sessionRepository.findById(SESSION_ID)).willReturn(Optional.of(makeup));
-        givenAgreedParent(true);
+        givenReceivableParent(true);
 
         // when
         CancelSessionResponse response = sessionCancelService.cancel(TEACHER_ID, TUTORING_ID, ref,
@@ -158,11 +158,11 @@ class SessionCancelServiceTest {
     }
 
     @Test
-    @DisplayName("수신 동의한 학부모가 없으면 미인정 휴강이어도 canRequestMakeup은 false다")
+    @DisplayName("카톡을 받을 수 있는 학부모가 없으면 미인정 휴강이어도 canRequestMakeup은 false다")
     void 동의_전이면_보강_버튼_없음() {
         // given
         givenPlannedCancel();
-        givenAgreedParent(false);
+        givenReceivableParent(false);
 
         // when
         CancelSessionResponse response = sessionCancelService.cancel(TEACHER_ID, TUTORING_ID, PLANNED_REF,
@@ -211,7 +211,7 @@ class SessionCancelServiceTest {
         TutoringPolicy policy = mock(TutoringPolicy.class);
         given(tutoringPolicyRepository.findAllByTutoringId(TUTORING_ID)).willReturn(List.of(policy));
         given(timeline.currentCycleNo()).willReturn(2);
-        givenAgreedParent(true);
+        givenReceivableParent(true);
 
         // when
         CancelSessionResponse response = sessionCancelService.cancel(TEACHER_ID, TUTORING_ID, PLANNED_REF,
@@ -308,9 +308,12 @@ class SessionCancelServiceTest {
         given(timeline.settlementSessionCount()).willReturn(8);
     }
 
-    private void givenAgreedParent(boolean exists) {
-        given(participantRepository.existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(TUTORING_ID,
-                ParticipantRole.PARENT, NotificationConsent.AGREED)).willReturn(exists);
+    // 카톡을 받을 수 있는 학부모: 초대 수락 전(PENDING)이고 링크가 있는 어머님. 없으면 빈 목록.
+    private void givenReceivableParent(boolean exists) {
+        Participant mother = Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01024680525");
+        mother.issueLinkToken("tokenA", NOW);
+        given(participantRepository.findShareableParents(List.of(TUTORING_ID)))
+                .willReturn(exists ? List.of(mother) : List.of());
     }
 
     private void assertError(Runnable call, String code) {

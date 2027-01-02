@@ -259,11 +259,43 @@ class RecordFormServiceTest {
         // given
         given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
         given(recordLessonFinder.findForForm(tutoring, regularRef(WEDNESDAY))).willReturn(planned(WEDNESDAY));
+        CycleTimeline timeline = mock(CycleTimeline.class);
+        given(lessonCalendar.timelines(any(), any())).willReturn(Map.of(TUTORING_ID, timeline));
         given(cycleRepository.findByTutoringIdAndStatus(TUTORING_ID, CycleStatus.IN_PROGRESS))
                 .willReturn(Optional.empty());
 
         // when & then
         assertRecordError(TEACHER_ID, WEDNESDAY, "RECORD409_2");
+    }
+
+    @Test
+    @DisplayName("종료한 과외의 기록한 회차는 진행 중 사이클 없이 열고, 휴강 시트 안내는 false다")
+    void 종료_과외_기록_보기() {
+        // given
+        tutoring.end(LocalDateTime.of(2026, 10, 1, 12, 0));
+        LessonRef ref = LessonRef.ofSession(SESSION_ID);
+        LessonSlot recorded = new LessonSlot(TUTORING_ID, SESSION_ID, SCHEDULE_ID, WEDNESDAY, WEDNESDAY,
+                LocalTime.of(18, 0), LocalTime.of(19, 30), SessionType.REGULAR, SessionStatus.COMPLETED,
+                null, null, false);
+        given(tutoringRepository.findById(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(recordLessonFinder.findForForm(tutoring, ref)).willReturn(recorded);
+        CycleTimeline timeline = mock(CycleTimeline.class);
+        given(timeline.cycleOf(recorded)).willReturn(new SlotCycle(2, 8, 7, 9, false, true));
+        given(lessonCalendar.timelines(any(), any())).willReturn(Map.of(TUTORING_ID, timeline));
+        given(sessionProgressRepository.findPositionsBefore(TUTORING_ID, WEDNESDAY)).willReturn(List.of());
+        given(textbookRepository.findAllByTutoringIdOrderById(TUTORING_ID)).willReturn(List.of());
+        given(sessionRecordRepository.findPreviousHomework(TUTORING_ID, WEDNESDAY)).willReturn(Optional.empty());
+        given(sessionRecordRepository.findBySessionId(SESSION_ID)).willReturn(Optional.of(SessionRecord.create(
+                null, Understanding.MEDIUM, HomeworkResult.PARTIAL, "8강 풀기", "집중이 좋았음")));
+        given(sessionProgressRepository.findAllBySessionIdOrderByTextbookId(SESSION_ID)).willReturn(List.of());
+
+        // when
+        RecordFormResponse response = recordFormService.getRecordForm(TEACHER_ID, TUTORING_ID, ref);
+
+        // then
+        assertThat(response.sessionId()).isEqualTo(SESSION_ID);
+        assertThat(response.sameDayCancelRecognized()).isFalse();
+        then(cycleRepository).shouldHaveNoInteractions();
     }
 
     @Test

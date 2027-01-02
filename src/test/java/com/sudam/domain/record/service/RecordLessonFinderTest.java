@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -199,6 +200,35 @@ class RecordLessonFinderTest {
                 .isInstanceOf(RecordException.class)
                 .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
                 .isEqualTo("RECORD409_3");
+    }
+
+    @Test
+    @DisplayName("종료한 과외도 기록 화면은 sessionId로 연 기록한 회차를 보기로 돌려준다")
+    void 기록_화면_종료_과외_기록한_회차() {
+        // given
+        tutoring.end(LocalDateTime.of(2026, 10, 1, 12, 0));
+        LessonSlot recorded = makeup(WEDNESDAY, SessionStatus.COMPLETED);
+        given(lessonCalendar.findRecordedLesson(tutoring, SESSION_ID)).willReturn(Optional.of(recorded));
+
+        // when
+        LessonSlot lesson = recordLessonFinder.findForForm(tutoring, LessonRef.ofSession(SESSION_ID));
+
+        // then
+        assertThat(lesson).isEqualTo(recorded);
+    }
+
+    @Test
+    @DisplayName("종료한 과외에서 기록 안 한 회차를 sessionId로 열면 RECORD404_4")
+    void 기록_화면_종료_과외_미기록_회차() {
+        // given
+        tutoring.end(LocalDateTime.of(2026, 10, 1, 12, 0));
+        given(lessonCalendar.findRecordedLesson(tutoring, SESSION_ID)).willReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> recordLessonFinder.findForForm(tutoring, LessonRef.ofSession(SESSION_ID)))
+                .isInstanceOf(RecordException.class)
+                .extracting(e -> ((ProjectException) e).getErrorCode().getCode())
+                .isEqualTo("RECORD404_4");
     }
 
     @Test

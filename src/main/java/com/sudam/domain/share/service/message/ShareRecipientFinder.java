@@ -42,13 +42,19 @@ public class ShareRecipientFinder {
                 .filter(found -> found.getLinkToken() != null)
                 .orElseThrow(() -> new ShareException(ShareErrorCode.RECIPIENT_NOT_FOUND));
 
-        // 받지 않기로 했거나 첫 입장에서 수신을 거부한 사람에게는 보내지 않는다 (초대 수락 대기는 보낼 수 있다).
-        if (recipient.getReceiveMethod() == ReceiveMethod.NONE
-                || recipient.getNotificationConsent() == NotificationConsent.REJECTED) {
+        if (!canReceive(recipient)) {
             throw new ShareException(ShareErrorCode.RECIPIENT_REJECTED);
         }
 
         return recipient;
+    }
+
+    // 카톡을 받을 수 있는 참여자인지: 삭제되지 않고 링크가 있으며, 받지 않기로 했거나 첫 입장에서 수신을 거부하지 않았다 (초대 수락 대기는 받을 수 있다).
+    public static boolean canReceive(Participant participant) {
+        return participant.getRemovedAt() == null
+                && participant.getLinkToken() != null
+                && participant.getReceiveMethod() != ReceiveMethod.NONE
+                && participant.getNotificationConsent() != NotificationConsent.REJECTED;
     }
 
     // 선생님 본인 과외이고 삭제되지 않은 과외인지 확인한다.

@@ -37,7 +37,8 @@ public class TutoringRecordController {
                     + "(scheduleId, originalDate)(저장 전 정규 회차) 중 하나만 보낸다. "
                     + "date만 보내면 그 날짜의 추가 회차 기준으로 열고, 그날 기록한 회차(sameDayRecordSessionId)와 "
                     + "±3일 안 가장 가까운 미기록 정규 회차(nearbyLesson)를 함께 준다. "
-                    + "지난 진도 · 숙제는 이 회차 날짜보다 앞선 기록 기준이고, 앞선 기록이 없는 교재는 교재의 시작 진도를 준다.")
+                    + "지난 진도 · 숙제는 이 회차 날짜보다 앞선 기록 기준이고, 앞선 기록이 없는 교재는 교재의 시작 진도를 준다. "
+                    + "종료한 과외는 기록한 회차만 sessionId로 보기로 열린다.")
     @GetMapping("/record-form")
     public ApiResponse<RecordFormResponse> getRecordForm(
             @AuthenticationPrincipal CustomOAuth2User principal,

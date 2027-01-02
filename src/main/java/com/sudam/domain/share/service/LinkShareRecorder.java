@@ -1,19 +1,24 @@
 package com.sudam.domain.share.service;
 
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.share.entity.LinkShare;
 import com.sudam.domain.share.enums.ShareKind;
 import com.sudam.domain.share.enums.ShareSentVia;
 import com.sudam.domain.share.enums.ShareSourceType;
 import com.sudam.domain.share.enums.ShareStatus;
 import com.sudam.domain.share.repository.LinkShareRepository;
+import com.sudam.domain.share.service.message.ShareRecipientFinder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
- * 보낸 것이 확인된 공유를 SENT로 남긴다. 선생님 확인 API(리포트 발송 확인 · 입금 안내 다시 보내기 확인 · 시간 변경 반영)가
+ * 보낸 것이 확인된 공유를 SENT로 남기고, 선불 과외의 첫 교육비 안내는 '발송 전'으로 남긴다. 선생님 확인 API(리포트 발송 확인 · 입금 안내 다시 보내기 확인 · 시간 변경 반영)가
  * 원인 데이터를 바꾸는 같은 트랜잭션에서 부른다. 웹훅이 먼저 SENT로 바꿨으면 바꿀 행이 없다.
  */
 @Service
@@ -48,5 +53,22 @@ public class LinkShareRecorder {
      */
     public int markSessionViewed(ShareKind kind, Long sessionId, Long participantId, LocalDateTime viewedAt) {
         return linkShareRepository.markViewed(kind, ShareSourceType.SESSION, sessionId, participantId, viewedAt);
+    }
+
+    /***
+     * 함수 기능: 선불 과외를 만들 때 카톡을 받을 수 있는 학부모마다 첫 교육비 안내를 '발송 전'(REQUESTED)으로 남긴다 (3차 QA).
+     *          공유 창을 닫아도 홈 '안 보낸 카톡'에서 다시 보낼 수 있게 한다. 공유 창을 열면 ShareService가 이 기록을 새 기록으로 바꾼다.
+     * @param participants 과외를 만들 때 만든 참여자 (학생은 건너뛴다)
+     * @param invoiceId    첫 청구 ID
+     * @param requestedAt  과외를 만든 시각
+     */
+    public void requestFirstInvoice(List<Participant> participants, Long invoiceId, LocalDateTime requestedAt) {
+        List<LinkShare> shares = participants.stream()
+                .filter(participant -> participant.getRole() == ParticipantRole.PARENT)
+                .filter(ShareRecipientFinder::canReceive)
+                .map(parent -> LinkShare.request(parent, ShareKind.FIRST_INVOICE, ShareSourceType.INVOICE, invoiceId,
+                        requestedAt))
+                .toList();
+        linkShareRepository.saveAll(shares);
     }
 }
