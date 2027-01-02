@@ -4,6 +4,7 @@ import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.repository.RecognizedSession;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.session.repository.TutoringLastSettledDate;
@@ -130,6 +131,14 @@ public class LessonCalendar {
                         .map(LessonSlot::stored)
                         .map(slot -> slot.withTimesIfAbsent(rule.startTime(), rule.endTime()))
                         .orElseGet(() -> LessonSlot.planned(rule, ref.originalDate())));
+    }
+
+    // 기록 화면 보기 전용: 종료한 과외도 기록한 회차는 찾는다. findLesson의 종료 차단(새 기록 · 휴강 · 보강 · 시간 바꾸기)은 그대로 둔다.
+    public Optional<LessonSlot> findRecordedLesson(Tutoring tutoring, Long sessionId) {
+        return sessionRepository.findById(sessionId)
+                .filter(session -> session.getTutoring().getId().equals(tutoring.getId())
+                        && session.getStatus() == SessionStatus.COMPLETED)
+                .map(this::storedWithScheduleTimes);
     }
 
     /***

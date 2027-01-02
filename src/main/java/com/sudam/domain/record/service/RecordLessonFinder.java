@@ -11,6 +11,7 @@ import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonRef;
 import com.sudam.domain.session.service.LessonSlot;
 import com.sudam.domain.tutoring.entity.Tutoring;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
 import com.sudam.domain.tutoring.repository.TutoringScheduleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -51,6 +52,11 @@ public class RecordLessonFinder {
      * @return 기록 화면에 열 회차. 기록할 회차이거나 sessionId로 연 기록한 회차다
      */
     public LessonSlot findForForm(Tutoring tutoring, LessonRef ref) {
+        // 종료한 과외는 기록한 회차만 보기로 연다 (3차 QA). 기록 안 한 회차는 지금처럼 RECORD404_4다.
+        if (tutoring.getStatus() == TutoringStatus.ENDED && ref.isStored()) {
+            return lessonCalendar.findRecordedLesson(tutoring, ref.sessionId())
+                    .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_NOT_FOUND));
+        }
         LessonSlot lesson = locate(tutoring, ref);
         // 기록한 회차는 일정 탭이 항상 sessionId를 주므로, (scheduleId, originalDate)로 오면 지금처럼 막는다.
         if (ref.isStored() && lesson.status() == SessionStatus.COMPLETED) {

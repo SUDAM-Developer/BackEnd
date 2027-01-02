@@ -28,6 +28,9 @@ import com.sudam.domain.tutoring.entity.Textbook;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
+import com.sudam.domain.tutoring.enums.TutoringStatus;
+import com.sudam.domain.tutoring.exception.TutoringException;
+import com.sudam.domain.tutoring.exception.code.TutoringErrorCode;
 import com.sudam.domain.tutoring.repository.TextbookRepository;
 import com.sudam.domain.tutoring.repository.TutoringPolicyRepository;
 import com.sudam.domain.tutoring.repository.TutoringRepository;
@@ -174,6 +177,11 @@ public class TutoringRecordService {
                 .filter(found -> !found.getTutoring().isDeleted()
                         && found.getTutoring().getTeacher().getId().equals(teacherId))
                 .orElseThrow(() -> new RecordException(RecordErrorCode.SESSION_NOT_FOUND));
+
+        // 종료한 과외의 기록은 보기만 한다 (3차 QA). 정산이 끝난 기록이 바뀌지 않게 TUTORING409_2로 막는다.
+        if (session.getTutoring().getStatus() == TutoringStatus.ENDED) {
+            throw new TutoringException(TutoringErrorCode.TUTORING_ENDED);
+        }
 
         // 2. 기록 조회: 보강 예정 · 휴강 회차처럼 기록이 없으면 RECORD409_6.
         SessionRecord record = sessionRecordRepository.findBySessionId(sessionId)
