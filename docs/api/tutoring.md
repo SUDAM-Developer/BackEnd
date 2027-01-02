@@ -383,6 +383,23 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 | 종료한 과외 | 409 | `TUTORING409_2` |
 | 링크가 켜져 있음 | 409 | `TUTORING409_6` |
 
+### 학부모 번호 수정 — `PUT /api/v1/tutorings/{tutoringId}/participants/{participantId}/phone` (`200`, `TUTORING200_15`)
+
+학생 상세 '받는 사람'에서 학부모 번호를 고친다 (3차 QA, #247). `participantId`는 학생 상세 `receivers`의 학부모 ID다.
+
+```json
+{ "phone": "010-0000-0009" }
+```
+
+- 번호만 바꾼다. 링크 · 초대 수락 · 호칭은 그대로다. 하이픈은 지우고 저장한다. 응답 `result`는 `null`이다.
+
+| 상황 | HTTP | code |
+| --- | --- | --- |
+| 번호 없음 · 형식이 다름 | 400 | `COMMON400` |
+| 같은 과외의 다른 받는 사람(학부모 · 학생) 번호와 같음 | 400 | `TUTORING400_3` |
+| 과외 없음 · 남의 과외 · 삭제됨 / 이 과외의 학부모가 아님 (학생 ID 포함) | 404 | `TUTORING404_2` / `TUTORING404_4` |
+| 종료한 과외 | 409 | `TUTORING409_2` |
+
 ### 학생 번호 추가 · 수정 — `PUT /api/v1/tutorings/{tutoringId}/student-phone` (`200`, `TUTORING200_14`)
 
 과외를 만든 뒤 학생 번호를 넣거나 바꾼다.
