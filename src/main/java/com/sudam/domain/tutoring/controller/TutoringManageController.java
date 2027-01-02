@@ -1,5 +1,6 @@
 package com.sudam.domain.tutoring.controller;
 
+import com.sudam.domain.tutoring.dto.request.ParentPhoneRequest;
 import com.sudam.domain.tutoring.dto.request.StudentPhoneRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.response.StudentPhoneResponse;
@@ -69,6 +70,19 @@ public class TutoringManageController {
         return ResponseEntity
                 .status(TutoringSuccessCode.LINK_REISSUED.getStatus())
                 .body(ApiResponse.onSuccess(TutoringSuccessCode.LINK_REISSUED));
+    }
+
+    @Operation(summary = "학부모 번호 수정",
+            description = "학부모 받는 사람의 번호를 바꾼다. 링크 · 초대 수락 상태는 그대로다. "
+                    + "이 과외의 학부모가 아니면 TUTORING404_4, 다른 받는 사람 번호와 같으면 TUTORING400_3, 종료 과외는 TUTORING409_2.")
+    @PutMapping("/participants/{participantId}/phone")
+    public ApiResponse<Void> changeParentPhone(@AuthenticationPrincipal CustomOAuth2User principal,
+                                               @PathVariable Long tutoringId,
+                                               @PathVariable Long participantId,
+                                               @Valid @RequestBody ParentPhoneRequest request) {
+        tutoringParticipantService.changeParentPhone(principal.getUserId(), tutoringId, participantId,
+                request.normalizedPhone());
+        return ApiResponse.onSuccess(TutoringSuccessCode.PARENT_PHONE_SAVED);
     }
 
     @Operation(summary = "학생 번호 추가 · 수정",

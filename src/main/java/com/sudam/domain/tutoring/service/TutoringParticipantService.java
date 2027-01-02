@@ -107,6 +107,34 @@ public class TutoringParticipantService {
         return new StudentPhoneResponse(student.getId());
     }
 
+    /***
+     * 함수 기능: 학부모 번호를 바꾼다. 링크 · 초대 수락 상태는 그대로 둔다 (3차 QA).
+     *          학생 번호 저장과 같이 과외 행을 잠가 동시에 바꿔도 번호 중복 검사가 어긋나지 않게 한다.
+     * @throws TutoringException 과외 없음(404_2) · 종료(409_2) · 이 과외의 학부모가 아님(404_4) · 다른 받는 사람 번호와 같음(400_3)
+     */
+    @Transactional
+    public void changeParentPhone(Long teacherId, Long tutoringId, Long participantId, String phone) {
+        Tutoring tutoring = tutoringRepository.findByIdForUpdate(tutoringId)
+                .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.TUTORING_NOT_FOUND));
+        if (tutoring.getStatus() == TutoringStatus.ENDED) {
+            throw new TutoringException(TutoringErrorCode.TUTORING_ENDED);
+        }
+        List<Participant> participants = participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(
+                tutoringId);
+        Participant parent = participants.stream()
+                .filter(participant -> participant.getId().equals(participantId)
+                        && participant.getRole() == ParticipantRole.PARENT)
+                .findFirst()
+                .orElseThrow(() -> new TutoringException(TutoringErrorCode.PARTICIPANT_NOT_FOUND));
+        if (participants.stream().anyMatch(participant -> !participant.getId().equals(participantId)
+                && phone.equals(participant.getPhone()))) {
+            throw new TutoringException(TutoringErrorCode.DUPLICATE_PHONE);
+        }
+        parent.changePhone(phone);
+        log.info("[학부모 번호 수정] tutoringId={}, participantId={}", tutoringId, participantId);
+    }
+
     private Tutoring findOwned(Long teacherId, Long tutoringId) {
         return tutoringRepository.findById(tutoringId)
                 .filter(found -> !found.isDeleted() && found.getTeacher().getId().equals(teacherId))

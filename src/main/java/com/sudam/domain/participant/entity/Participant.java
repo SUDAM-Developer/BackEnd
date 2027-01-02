@@ -151,7 +151,7 @@ public class Participant extends BaseTimeEntity {
         this.linkToken = null;
     }
 
-    // 학생 번호를 바꾼다 (학생 상세). 링크 · 동의는 그대로 둔다.
+    // 학생 · 학부모 번호를 바꾼다 (학생 상세). 링크 · 동의는 그대로 둔다.
     public void changePhone(String phone) {
         this.phone = phone;
     }
