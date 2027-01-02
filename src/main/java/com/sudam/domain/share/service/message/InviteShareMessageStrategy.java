@@ -50,9 +50,9 @@ public class InviteShareMessageStrategy implements ShareMessageStrategy {
         Participant recipient = recipientFinder.find(tutoring, request.participantId(),
                 Set.of(ParticipantRole.PARENT, ParticipantRole.STUDENT));
 
-        // 과외 학생이 만 14세 미만이면 보호자 동의가 곧 초대 수락이라 초대를 보내지 않는다.
+        // 만 14세 미만 학생은 보호자 동의가 곧 초대 수락이라, 동의 전에는 보내지 않는다. 동의 후에는 학생 링크를 보낼 수 있다 (3차 QA).
         boolean student = recipient.getRole() == ParticipantRole.STUDENT;
-        if (student && tutoring.needsGuardianConsent(LocalDate.now(clock))) {
+        if (student && tutoring.needsGuardianConsent(LocalDate.now(clock)) && recipient.getGuardianConsentAt() == null) {
             throw new ShareException(ShareErrorCode.STUDENT_INVITE_BLOCKED);
         }
 
