@@ -63,7 +63,9 @@ public class ReportShareMessageStrategy implements ShareMessageStrategy {
                 .sourceType(ShareSourceType.REPORT)
                 .sourceId(reportId)
                 .url(shareLinkFactory.reportUrl(recipient.getLinkToken(), reportId))
-                .title(report.getTutoring().getStudentName() + " 학생 " + report.getTargetCount() + "회차 정산 리포트")
+                // 회차는 진행한 인정 회차다. 피그마 카드('8회차 정산 리포트')와 링크('8회차 수업을 모두 마무리했어요')가 같은 숫자를 쓰고,
+                // 수업 종료로 정산 회차를 다 채우지 못한 리포트도 링크와 어긋나지 않는다 (3차 QA).
+                .title(report.getTutoring().getStudentName() + " 학생 " + report.getCompletedCount() + "회차 정산 리포트")
                 .description(String.join(SEPARATOR, parts))
                 .buttonTitle(REPORT_BUTTON)
                 .build();
