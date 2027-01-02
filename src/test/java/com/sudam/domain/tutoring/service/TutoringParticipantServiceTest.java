@@ -36,7 +36,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("TutoringParticipantService 받는 사람 링크 끄기 · 다시 발급 · 학생 번호")
+@DisplayName("TutoringParticipantService 받는 사람 링크 끄기 · 다시 발급 · 학생 · 학부모 번호")
 class TutoringParticipantServiceTest {
 
     private static final Long TEACHER_ID = 1L;
@@ -205,6 +205,43 @@ class TutoringParticipantServiceTest {
         tutoring.end(NOW);
         assertErrorCode(() -> service.saveStudentPhone(TEACHER_ID, TUTORING_ID, "01000000003"), "TUTORING409_2");
         then(participantRepository).should(never()).save(any());
+    }
+
+    @Test
+    @DisplayName("학부모 번호를 바꾸면 번호만 바뀌고 링크는 그대로다")
+    void 학부모_번호_수정() {
+        // given
+        given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(TUTORING_ID))
+                .willReturn(List.of(parent));
+
+        // when
+        service.changeParentPhone(TEACHER_ID, TUTORING_ID, 41L, "01000000009");
+
+        // then
+        assertThat(parent.getPhone()).isEqualTo("01000000009");
+        assertThat(parent.getLinkToken()).isEqualTo("parent-token");
+    }
+
+    @Test
+    @DisplayName("학생 참여자 ID면 TUTORING404_4, 다른 받는 사람 번호와 같으면 TUTORING400_3, 종료 과외는 TUTORING409_2이고 번호는 그대로다")
+    void 학부모_번호_수정_불가() {
+        // given
+        Participant student = Participant.createStudent(tutoring, "01000000003");
+        ReflectionTestUtils.setField(student, "id", 42L);
+        given(tutoringRepository.findByIdForUpdate(TUTORING_ID)).willReturn(Optional.of(tutoring));
+        given(participantRepository.findAllByTutoringIdAndRemovedAtIsNullOrderById(TUTORING_ID))
+                .willReturn(List.of(parent, student));
+
+        // when & then
+        assertErrorCode(() -> service.changeParentPhone(TEACHER_ID, TUTORING_ID, 42L, "01000000009"),
+                "TUTORING404_4");
+        assertErrorCode(() -> service.changeParentPhone(TEACHER_ID, TUTORING_ID, 41L, "01000000003"),
+                "TUTORING400_3");
+        tutoring.end(NOW);
+        assertErrorCode(() -> service.changeParentPhone(TEACHER_ID, TUTORING_ID, 41L, "01000000009"),
+                "TUTORING409_2");
+        assertThat(parent.getPhone()).isEqualTo(PARENT_PHONE);
     }
 
     private static void assertErrorCode(ThrowingCallable call, String code) {
