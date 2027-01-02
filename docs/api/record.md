@@ -8,6 +8,8 @@
 
 기록할 회차의 기록 화면(T-10) 정보. 일정 탭(`daily`) 카드에 `sessionId`가 있으면 `sessionId`로, 없으면 (`scheduleId`, `originalDate`)로 연다. 같은 값으로 아래 `POST records`에 저장한다. 일정 탭의 '기록됨' 회차를 `sessionId`로 열면 **수정 모드**다: `record`에 저장된 값이 담기고, 고친 값은 아래 `PUT /sessions/{sessionId}/record`로 보낸다.
 
+수업을 종료한 과외는 기록한 회차만 `sessionId`로 **보기**로 열린다 (3차 QA, #246). 진행 중 사이클이 없어도 열고, `sameDayCancelRecognized`는 `false`다. 수정은 막히므로(`TUTORING409_2`) 프론트는 [기록 보기]로 띄운다. 기록하지 않은 회차 · (`scheduleId`, `originalDate`)로 열면 지금처럼 `RECORD404_4` / `RECORD400_1`이다.
+
 | 파라미터 | 필수 | 제약 |
 | --- | --- | --- |
 | `sessionId` | 조건부 | 저장된 예정(`SCHEDULED`) 회차 — 보강 · 시간을 바꾼 정규 회차, 또는 기록한(`COMPLETED`) 회차(수정 모드). 이 과외의 회차 |
@@ -78,7 +80,7 @@
 | 회차 지정 방식 조합 오류 — 여러 방식을 함께 보냄 · 아무것도 없음 · 한쪽만 (`result.lessonRef`) / 날짜 형식 · 타입 오류 (`result`에 파라미터명) | 400 | `COMMON400` |
 | 일정 요일 · 적용 기간 · 과외 기간 밖 | 400 | `RECORD400_1` |
 | 과외(없음 · 삭제 · 남의 과외) / 일정 없음 / 회차 없음 · 다른 과외의 회차 | 404 | `RECORD404_1` / `_2` / `_4` |
-| 이미 기록한 회차를 (`scheduleId`, `originalDate`)로 엶 (`sessionId`로 열면 수정 모드) / 진행 중 사이클 없음 / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
+| 이미 기록한 회차를 (`scheduleId`, `originalDate`)로 엶 (`sessionId`로 열면 수정 모드) / 진행 중 사이클 없음 (종료 과외의 기록 보기는 제외) / 휴강한 회차 / 정산된 날짜 | 409 | `RECORD409_1` / `_2` / `_3` / `_4` |
 | (`scheduleId`, `originalDate`)로 왔는데 그 날짜에 저장된 예정 회차(시간 변경)가 있음 → `sessionId`로 다시 요청 | 409 | `RECORD409_5` |
 
 ### 수업 기록 저장 — `POST /api/v1/tutorings/{tutoringId}/records` (`201`, `RECORD201_1`)
@@ -185,6 +187,7 @@
 | 시작 > 끝 진도 | 400 | `RECORD400_3` |
 | 교재 없음 · 다른 과외 교재 / 회차 없음 · 삭제된 과외 · 남의 과외 | 404 | `RECORD404_3` / `RECORD404_4` |
 | 기록하지 않은 회차 (보강 예정 · 휴강) | 409 | `RECORD409_6` |
+| 수업을 종료한 과외의 기록 (보기만 가능) | 409 | `TUTORING409_2` |
 
 ## 휴강
 
@@ -221,7 +224,7 @@
 - 저장 전 정규 회차면 CANCELED 행을 만들고, 저장된 SCHEDULED 행이면 새 행 없이 그 행을 CANCELED로 바꾼다.
 - `isRecognized`: `STUDENT_SAME_DAY`이고 진행 중 사이클 정책의 `same_day_cancel_recognized`가 TRUE일 때만 true (P0 정책은 항상 FALSE). 인정 휴강은 진행 중 사이클에 들어가고, 미인정 휴강은 `cycle_id`가 NULL이다.
 - `recognizedCount` · `settlementSessionCount`: 진행 중 사이클의 인정 회차 / 정산 회차 ('인정 회차는 그대로 0/8'). 인정 휴강이면 이번 휴강을 포함한다. 정산했으면 방금 닫은 사이클 기준.
-- `canRequestMakeup`: [보강 조율하기]를 보여 줄지. 미인정 휴강이고 수신 동의(`AGREED`)한 학부모가 있을 때 true (사유 무관). false이면서 미인정이면 '학부모 연락처 동의 후 보강 날짜를 물어볼 수 있어요.'를 보여 준다.
+- `canRequestMakeup`: [보강 조율하기]를 보여 줄지. 미인정 휴강이고 카톡을 받을 수 있는 학부모(초대 수락 전 포함, 보강 요청과 같은 기준)가 있을 때 true (사유 무관). false이면서 미인정이면 '학부모 연락처 동의 후 보강 날짜를 물어볼 수 있어요.'를 보여 준다.
 - `settlement`: 기록 저장 응답과 같은 형식. 인정 휴강으로 정산 회차에 닿았을 때만 같은 트랜잭션에서 정산하고 `settled: true`.
 
 | 상황 | HTTP | code |

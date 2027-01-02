@@ -88,9 +88,9 @@
 - `isFirstTutoring`: 이 선생님의 첫 과외면 `true` (`teacher_profiles.first_tutoring_created_at`을 처음 기록할 때).
 - `firstLesson`: 오늘을 포함해 가장 빠른 회차. 오늘 수업이 이미 지난 시간이어도 오늘로 돌려준다. `dayOfWeek`는 1(월)~7(일).
 - `participants[]`: 학부모(`PARENT`)를 요청 순서대로, 학생(`STUDENT`)은 번호가 있을 때만 마지막에. 학생의 `label`은 `null`. `linkUrl`은 참여자별 초대 링크. 학부모는 `/l/{token}`, 학생은 학생 링크 `/s/{token}`(#167).
-- `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다).
+- `firstInvoice`: **선불만** 발행하고 후불이면 `null`. `invoiceName`은 `첫 {settlementSessionCount}회차`. 계좌는 `bankCode` · `bankName` · `accountLast4` · `accountHolder`로 나눠 준다 (전체 번호는 내려주지 않는다). 선불이면 카톡을 받을 수 있는 학부모마다 첫 교육비 안내(`FIRST_INVOICE`) '발송 전' 기록을 함께 만든다. 첫 교육비 안내 창을 닫아도 홈 '안 보낸 카톡'에서 다시 보낼 수 있다 (3차 QA, #246).
 - `hasPlan`: 커리큘럼(`curriculumId`)으로 만들었으면 `true`. 초대 요약의 '함께 보내요 · 수업 계획서' 표시에 쓴다(계획서 링크 자체는 다음 작업).
-- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 · 학년 기타 학생은 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 된다.
+- `studentInviteQueued`: 학생 번호를 넣어 학생 참여자(학생 초대 링크)를 만들었고 학생이 중3 이상이면 `true`, 아니면 `false`. `true`면 프론트가 학생 초대 카톡(`POST /shares`, `INVITE`, 학생 `participantId`)을 이어서 보낸다 (#167). 초1~중2 · 학년 기타 학생은 보호자 동의 전이라 초대를 보내지 않아(`SHARE409_6`) 참여자 · 링크는 만들지만 `false`다. 학부모가 L-07에서 숙제 알림에 동의하면 바로 초대 수락이 되고, 그 뒤로는 학생 링크를 보낼 수 있다.
 - `curriculumId`로 만들 때 커리큘럼 쪽 실패는 저장 전에 난다: 없음 · 남의 것 · 생성 전 `CURRICULUM404_1`, 이미 과외로 만듦 `CURRICULUM409_3`, 생성 중 `CURRICULUM409_1`, 이미 과외 중인 학생용 `CURRICULUM409_5`. 구독 검사(402)가 먼저다.
 
 | 상황 | HTTP | code |
@@ -391,7 +391,7 @@ Notion 에러 이름 → 저장소 코드 (D9). 저장소는 코드 규칙(도�
 { "phone": "010-0000-0003" }
 ```
 
-- 학생 받는 사람이 없으면 만들고 링크를 발급한다. 이어서 학생 초대 카톡(`POST /shares`, `INVITE`, 응답의 `participantId`)을 보낼 수 있다. 만 14세 미만 학생은 초대 대신 학부모 동의로 수락된다 (`SHARE409_6`, [share.md](./share.md)).
+- 학생 받는 사람이 없으면 만들고 링크를 발급한다. 이어서 학생 초대 카톡(`POST /shares`, `INVITE`, 응답의 `participantId`)을 보낼 수 있다. 만 14세 미만 학생은 초대 대신 학부모 동의로 수락되고, 동의 전에 보내면 `SHARE409_6`이다 ([share.md](./share.md)).
 - 학생 받는 사람이 있으면 번호만 바꾼다. 링크 · 초대 수락 · 보호자 동의는 그대로다.
 - 하이픈은 지우고 저장한다. 응답은 `{ participantId }`이다.
 
