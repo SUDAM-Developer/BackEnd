@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
@@ -26,6 +27,7 @@ import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.service.ParticipantInviter;
 import com.sudam.domain.session.service.LessonCalendar;
 import com.sudam.domain.session.service.LessonSlot;
+import com.sudam.domain.share.service.LinkShareRecorder;
 import com.sudam.domain.share.service.ShareLinkFactory;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest;
 import com.sudam.domain.tutoring.dto.request.TutoringCreateRequest.Account;
@@ -112,6 +114,7 @@ class TutoringCreateServiceTest {
     @Mock SubscriptionAccessReader subscriptionAccessReader;
     @Mock TeacherProfile teacher;
     @Mock CurriculumLinker curriculumLinker;
+    @Mock LinkShareRecorder linkShareRecorder;
     @Mock Cycle cycle;
     @Mock Invoice invoice;
 
@@ -122,7 +125,7 @@ class TutoringCreateServiceTest {
         service = new TutoringCreateService(teacherProfileRepository, tutoringRepository, scheduleRepository,
                 textbookRepository, policyRepository, settingRepository, cycleOpener, participantInviter,
                 firstInvoiceIssuer, lessonCalendar, shareLinkFactory, draftRepository, subscriptionAccessReader, CLOCK,
-                curriculumLinker);
+                curriculumLinker, linkShareRecorder);
 
         given(teacherProfileRepository.findByIdForUpdate(1L)).willReturn(Optional.of(teacher));
         given(teacher.markFirstTutoringCreated(any())).willReturn(true);
@@ -462,6 +465,9 @@ class TutoringCreateServiceTest {
 
         // then
         verify(firstInvoiceIssuer).issue(any(), eq(cycle));
+        // 첫 교육비 안내 창을 닫아도 홈에서 다시 보낼 수 있게 과외를 만든 참여자로 '발송 전' 기록을 남긴다.
+        verify(linkShareRecorder).requestFirstInvoice(argThat(participants -> participants.size() == 1
+                && participants.get(0).getId().equals(140L)), eq(502L), any());
         assertThat(response.firstInvoice().invoiceId()).isEqualTo(502L);
         assertThat(response.firstInvoice().invoiceName()).isEqualTo("첫 8회차");
         assertThat(response.firstInvoice().amount()).isEqualTo(360000);
@@ -479,6 +485,7 @@ class TutoringCreateServiceTest {
 
         // then
         verify(firstInvoiceIssuer, never()).issue(any(), any());
+        verify(linkShareRecorder, never()).requestFirstInvoice(any(), any(), any());
         assertThat(response.firstInvoice()).isNull();
     }
 

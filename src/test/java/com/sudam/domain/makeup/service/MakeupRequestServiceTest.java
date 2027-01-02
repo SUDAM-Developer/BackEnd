@@ -6,8 +6,8 @@ import com.sudam.domain.makeup.entity.MakeupCandidate;
 import com.sudam.domain.makeup.entity.MakeupRequest;
 import com.sudam.domain.makeup.enums.MakeupRequestStatus;
 import com.sudam.domain.makeup.repository.MakeupRequestRepository;
-import com.sudam.domain.participant.enums.NotificationConsent;
-import com.sudam.domain.participant.enums.ParticipantRole;
+import com.sudam.domain.participant.entity.Participant;
+import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.session.dto.response.CancelSessionResponse;
 import com.sudam.domain.session.entity.Session;
@@ -101,7 +101,7 @@ class MakeupRequestServiceTest {
     void 저장_전_회차() {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
         givenNoOtherLessons();
         given(sessionCancelService.cancel(TEACHER_ID, TUTORING_ID, PLANNED_REF, CancelReason.TEACHER))
                 .willReturn(canceled(SESSION_ID));
@@ -126,7 +126,7 @@ class MakeupRequestServiceTest {
         // given
         givenLesson(STORED_REF, stored(SessionStatus.CANCELED, false));
         given(makeupRequestRepository.existsByCanceledSessionId(SESSION_ID)).willReturn(false);
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
         givenNoOtherLessons();
         givenSave();
 
@@ -203,11 +203,11 @@ class MakeupRequestServiceTest {
     }
 
     @Test
-    @DisplayName("초대를 수락한 학부모가 없으면 MAKEUP409_2이고 휴강하지 않는다")
+    @DisplayName("카톡을 받을 수 있는 학부모가 없으면 MAKEUP409_2이고 휴강하지 않는다")
     void 수락_학부모_없음() {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(false);
+        givenReceivableParent(false);
 
         // when & then
         assertError(PLANNED_REF, List.of(CANDIDATE), "MAKEUP409_2");
@@ -219,7 +219,7 @@ class MakeupRequestServiceTest {
     void 지난_후보_날짜(String date) {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
 
         // when & then
         assertError(PLANNED_REF, List.of(new CandidateRequest(LocalDate.parse(date), LocalTime.of(20, 0))),
@@ -232,7 +232,7 @@ class MakeupRequestServiceTest {
     void 고를_수_없는_시각(String time) {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
 
         // when & then
         assertError(PLANNED_REF, List.of(new CandidateRequest(CANDIDATE_DATE, LocalTime.parse(time))),
@@ -244,7 +244,7 @@ class MakeupRequestServiceTest {
     void 중복_후보() {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
         givenNoOtherLessons();
 
         // when & then
@@ -256,7 +256,7 @@ class MakeupRequestServiceTest {
     void 다른_수업과_같은_시각() {
         // given
         givenLesson(PLANNED_REF, planned(LESSON_DATE));
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
         LessonSlot other = new LessonSlot(11L, null, 41L, CANDIDATE_DATE, CANDIDATE_DATE, LocalTime.of(20, 0),
                 LocalTime.of(21, 0), SessionType.REGULAR, SessionStatus.SCHEDULED, null, null, false);
         given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, CANDIDATE_DATE)).willReturn(List.of(other));
@@ -273,7 +273,7 @@ class MakeupRequestServiceTest {
         LessonRef ref = LessonRef.ofSchedule(SCHEDULE_ID, date);
         LessonSlot self = planned(date);
         givenLesson(ref, self);
-        givenAcceptedParent(true);
+        givenReceivableParent(true);
         LessonSlot canceledOther = new LessonSlot(11L, 777L, 41L, date, date, LocalTime.of(18, 0),
                 LocalTime.of(19, 0), SessionType.REGULAR, SessionStatus.CANCELED, false, null, false);
         given(lessonCalendar.findTeacherLessonsOn(TEACHER_ID, date)).willReturn(List.of(self, canceledOther));
@@ -414,9 +414,12 @@ class MakeupRequestServiceTest {
         given(lessonCalendar.findLesson(tutoring, ref)).willReturn(Optional.of(lesson));
     }
 
-    private void givenAcceptedParent(boolean exists) {
-        given(participantRepository.existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(TUTORING_ID,
-                ParticipantRole.PARENT, NotificationConsent.AGREED)).willReturn(exists);
+    // 카톡을 받을 수 있는 학부모: 초대 수락 전(PENDING)이고 링크가 있는 어머님. 없으면 빈 목록.
+    private void givenReceivableParent(boolean exists) {
+        Participant mother = Participant.createParent(tutoring, ParticipantLabel.MOTHER, "01024680525");
+        mother.issueLinkToken("tokenA", TODAY.atStartOfDay());
+        given(participantRepository.findShareableParents(List.of(TUTORING_ID)))
+                .willReturn(exists ? List.of(mother) : List.of());
     }
 
     private void givenNoOtherLessons() {

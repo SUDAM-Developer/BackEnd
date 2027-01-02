@@ -14,6 +14,7 @@ import com.sudam.domain.participant.enums.ParticipantLabel;
 import com.sudam.domain.participant.service.LinkTokenGenerator;
 import com.sudam.domain.participant.service.ParticipantInviter;
 import com.sudam.domain.session.service.LessonCalendar;
+import com.sudam.domain.share.service.LinkShareRecorder;
 import com.sudam.domain.share.service.ShareLinkFactory;
 import com.sudam.domain.payment.config.PaymentConfig;
 import com.sudam.domain.payment.service.SubscriptionAccessReader;
@@ -66,7 +67,7 @@ import org.springframework.context.annotation.Import;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({JpaConfig.class, TutoringCreateService.class, CycleOpener.class, ParticipantInviter.class,
         LinkTokenGenerator.class, FirstInvoiceIssuer.class, LessonCalendar.class, ShareLinkFactory.class,
-        SubscriptionAccessReader.class, PaymentConfig.class, CurriculumLinker.class,
+        SubscriptionAccessReader.class, PaymentConfig.class, CurriculumLinker.class, LinkShareRecorder.class,
         TutoringCreateServiceIntegrationTest.FixedClockConfig.class})
 @DisplayName("TutoringCreateService 과외 만들기 (MySQL)")
 class TutoringCreateServiceIntegrationTest {
@@ -177,6 +178,12 @@ class TutoringCreateServiceIntegrationTest {
                                 + "and i.kind = com.sudam.domain.invoice.enums.InvoiceKind.FIRST", Long.class)
                 .setParameter("iid", response.firstInvoice().invoiceId())
                 .setParameter("cid", response.cycleId()).getSingleResult()).isEqualTo(1);
+        // 첫 교육비 안내는 학생을 빼고 학부모 2명에게 '발송 전'으로 남는다 (3차 QA).
+        assertThat(em.getEntityManager().createQuery(
+                        "select count(s) from LinkShare s where s.sourceId = :iid "
+                                + "and s.kind = com.sudam.domain.share.enums.ShareKind.FIRST_INVOICE "
+                                + "and s.status = com.sudam.domain.share.enums.ShareStatus.REQUESTED", Long.class)
+                .setParameter("iid", response.firstInvoice().invoiceId()).getSingleResult()).isEqualTo(2);
     }
 
     @Test

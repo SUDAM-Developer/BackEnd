@@ -4,6 +4,7 @@ import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
 import com.sudam.domain.session.entity.Session;
+import com.sudam.domain.session.enums.CancelReason;
 import com.sudam.domain.session.enums.SessionStatus;
 import com.sudam.domain.session.enums.SessionType;
 import com.sudam.domain.session.repository.RecognizedSession;
@@ -159,6 +160,35 @@ class LessonCalendarTest {
         assertThat(calendar.findLesson(tutoring, LessonRef.ofSession(2001L))).isEmpty();
         assertThat(calendar.findLesson(tutoring, LessonRef.ofSchedule(SCHEDULE_ID, TODAY))).isEmpty();
         then(sessionRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("기록 보기는 종료한 과외도 이 과외의 기록한 회차를 찾고, 시각은 일정에서 채운다")
+    void 기록한_회차_찾기_종료_과외() {
+        // given
+        tutoring.end(TODAY.atTime(22, 0));
+        Session recorded = withId(Session.completeRegular(tutoring, cycle(), monday, TODAY), 1001L);
+        given(sessionRepository.findById(1001L)).willReturn(Optional.of(recorded));
+
+        // when & then
+        assertThat(calendar.findRecordedLesson(tutoring, 1001L))
+                .hasValueSatisfying(slot -> assertThat(slot.startTime()).isEqualTo(LocalTime.of(18, 0)));
+    }
+
+    @Test
+    @DisplayName("기록 보기는 다른 과외의 회차나 기록하지 않은 회차를 찾지 않는다")
+    void 기록한_회차_찾기_제외() {
+        // given
+        Session recorded = withId(Session.completeRegular(tutoring, cycle(), monday, TODAY), 1001L);
+        Session canceled = withId(Session.cancelRegular(tutoring, null, monday, TODAY, CancelReason.TEACHER, false,
+                TODAY.atTime(9, 0)), 1002L);
+        given(sessionRepository.findById(1001L)).willReturn(Optional.of(recorded));
+        given(sessionRepository.findById(1002L)).willReturn(Optional.of(canceled));
+        Tutoring other = tutoring(OTHER_TUTORING_ID, LocalDateTime.of(2026, 10, 1, 9, 0));
+
+        // when & then
+        assertThat(calendar.findRecordedLesson(other, 1001L)).isEmpty();
+        assertThat(calendar.findRecordedLesson(tutoring, 1002L)).isEmpty();
     }
 
     @Test
