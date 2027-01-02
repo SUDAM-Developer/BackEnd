@@ -192,7 +192,7 @@ public class SessionTimeChangeService {
     }
 
     // 요청 · 반영 공통 검사. 통과하면 새 끝 시각(길이 그대로)을 돌려준다.
-    // 학부모가 초대를 수락하기 전에도 바꿀 수 있다 (2차 QA 결정). 수락이 필요한 것은 보강 후보 보내기뿐이다.
+    // 학부모가 초대를 수락하기 전에도 바꿀 수 있다 (2차 QA 결정). 보강 후보 보내기도 3차 QA부터 수락 전에 된다.
     private LocalTime validate(Long teacherId, LessonSlot lesson, LocalTime startTime, LocalDateTime now) {
         checkChangeable(lesson, now);
         LocalTime endTime = startTime.plus(Duration.between(lesson.startTime(), lesson.endTime()));

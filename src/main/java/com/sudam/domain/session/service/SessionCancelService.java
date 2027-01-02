@@ -3,8 +3,6 @@ package com.sudam.domain.session.service;
 import com.sudam.domain.cycle.entity.Cycle;
 import com.sudam.domain.cycle.enums.CycleStatus;
 import com.sudam.domain.cycle.repository.CycleRepository;
-import com.sudam.domain.participant.enums.NotificationConsent;
-import com.sudam.domain.participant.enums.ParticipantRole;
 import com.sudam.domain.participant.repository.ParticipantRepository;
 import com.sudam.domain.record.exception.RecordException;
 import com.sudam.domain.record.exception.code.RecordErrorCode;
@@ -17,6 +15,7 @@ import com.sudam.domain.session.exception.code.SessionErrorCode;
 import com.sudam.domain.session.repository.SessionRepository;
 import com.sudam.domain.settlement.dto.SettlementResult;
 import com.sudam.domain.settlement.service.SettlementService;
+import com.sudam.domain.share.service.message.ShareRecipientFinder;
 import com.sudam.domain.tutoring.entity.Tutoring;
 import com.sudam.domain.tutoring.entity.TutoringPolicies;
 import com.sudam.domain.tutoring.entity.TutoringPolicy;
@@ -110,10 +109,8 @@ public class SessionCancelService {
                 ? settlementService.settleIfReached(tutoringId)
                 : SettlementResult.notSettled();
 
-        // 9. [보강 조율하기]: 미인정 휴강이고 수신 동의한 학부모가 있을 때만 보여 준다.
-        boolean canRequestMakeup = !recognized && participantRepository
-                .existsByTutoringIdAndRoleAndNotificationConsentAndRemovedAtIsNull(tutoringId,
-                        ParticipantRole.PARENT, NotificationConsent.AGREED);
+        // 9. [보강 조율하기]: 미인정 휴강이고 카톡을 받을 수 있는 학부모가 있을 때만 보여 준다 (보강 요청과 같은 기준).
+        boolean canRequestMakeup = !recognized && hasReceivableParent(tutoringId);
 
         // 타임라인은 저장 전에 만들었으므로 인정 휴강이면 1을 더한다. 정산했어도 방금 닫은 사이클 기준이다.
         int recognizedCount = timeline.recognizedCount() + (recognized ? 1 : 0);
@@ -127,6 +124,12 @@ public class SessionCancelService {
                 .canRequestMakeup(canRequestMakeup)
                 .settlement(settlement)
                 .build();
+    }
+
+    // 카톡을 받을 수 있는 학부모가 있는지. 초대 수락 전이어도 받을 수 있다 (3차 QA). 공유 정보 생성(POST /shares)과 같은 기준이다.
+    private boolean hasReceivableParent(Long tutoringId) {
+        return participantRepository.findShareableParents(List.of(tutoringId)).stream()
+                .anyMatch(ShareRecipientFinder::canReceive);
     }
 
     private boolean isSameDayCancelRecognized(Long tutoringId, int cycleNo) {

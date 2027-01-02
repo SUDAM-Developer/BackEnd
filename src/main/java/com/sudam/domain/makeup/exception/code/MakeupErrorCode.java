@@ -16,7 +16,7 @@ public enum MakeupErrorCode implements BaseErrorCode {
     LESSON_NOT_FOUND(HttpStatus.NOT_FOUND, "MAKEUP404_1", "수업 회차를 찾을 수 없습니다."),
     MAKEUP_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "MAKEUP404_2", "보강 요청을 찾을 수 없습니다."),
     CANDIDATE_TIME_TAKEN(HttpStatus.CONFLICT, "MAKEUP409_1", "같은 시각에 다른 수업이 있습니다."),
-    NO_ACCEPTED_PARENT(HttpStatus.CONFLICT, "MAKEUP409_2", "초대를 수락한 학부모가 없습니다."),
+    NO_RECEIVABLE_PARENT(HttpStatus.CONFLICT, "MAKEUP409_2", "보강 날짜를 물어볼 학부모님이 없어요."),
     NOT_REQUESTABLE_LESSON(HttpStatus.CONFLICT, "MAKEUP409_3", "보강을 요청할 수 없는 수업입니다."),
     ALREADY_ANSWERED(HttpStatus.CONFLICT, "MAKEUP409_4", "이미 답변한 보강 요청입니다."),
     OPEN_CANDIDATES_LEFT(HttpStatus.CONFLICT, "MAKEUP409_5", "아직 고를 수 있는 보강 후보가 있습니다."),

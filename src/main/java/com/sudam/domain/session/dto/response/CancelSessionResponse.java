@@ -20,7 +20,7 @@ public record CancelSessionResponse(
         int recognizedCount,
         int settlementSessionCount,
 
-        // [보강 조율하기]를 보여 줄지. 미인정 휴강이고 수신 동의한 학부모가 있을 때 true
+        // [보강 조율하기]를 보여 줄지. 미인정 휴강이고 카톡을 받을 수 있는 학부모가 있을 때 true (초대 수락 전 포함)
         boolean canRequestMakeup,
 
         // 인정 휴강으로 정산 회차에 닿았을 때만 settled = true
